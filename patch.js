@@ -86105,19 +86105,20 @@ window.__perTxt = function (p) {
   var _pedidoHtmlBase = pedidoHtml; pedidoHtml = function (P) { return W(_pedidoHtmlBase(P)); };
   /* 30/11 (2): modal simples — escolhe o fornecedor, digita os kg de cada tinta e gera o pedido */
   function modalPedido() {
-    var forns = Array.from(new Set((S.lista || []).map(function (t) { return t.fornecedor; }).filter(Boolean))).sort();
-    if (!forns.length) return toast('Cadastre as tintas primeiro (Lançar compra).', 'var(--red)');
+    /* 30/11: fornecedores = os das tintas/colas + os do cadastro deste tipo; item sem fornecedor aparece para qualquer um */
+    var forns = Array.from(new Set((S.lista || []).map(function (t) { return String(t.fornecedor || '').trim(); }).concat((EM.forn || []).filter(function (f) { return window.dsFornTipo && window.dsFornTipo(f) === S.tipo; }).map(function (f) { return f.nome; })).filter(Boolean))).sort();
+    if (!(S.lista || []).length) return toast('Cadastre as tintas primeiro (＋ Nova tinta ou Lançar nota).', 'var(--red)');
     var fones = lsGet('dti_forn_fones') || {};
     var n = proxNumero();
     var ov = modal('Pedido de compra de tintas', 'Digite quantos kg quer de cada tinta e clique em "Gerar pedido".', ''
-      + '<div class="dtp-topo"><label>Fornecedor<select class="dti-in" id="dtp-forn">' + forns.map(function (f) { return '<option>' + esc(f) + '</option>'; }).join('') + '</select></label>'
+      + '<div class="dtp-topo"><label>Fornecedor *<input class="dti-in" id="dtp-forn" list="dtp-dl-forn" value="' + esc(forns[0] || '') + '" placeholder="Nome do fornecedor" autocomplete="off"><datalist id="dtp-dl-forn">' + forns.map(function (f) { return '<option value="' + esc(f) + '">'; }).join('') + '</datalist></label>'
       + '<label>WhatsApp do fornecedor <small>(opcional)</small><input class="dti-in" id="dtp-fone" inputmode="tel" placeholder="(49) 99999-9999" autocomplete="off"></label></div>'
       + '<div class="dti-tw"><table class="dti-t dti-it no-card" data-no-mobile-cards="1"><thead><tr><th>Tinta</th><th class="n">Tem hoje</th><th class="n" style="width:120px">Pedir (kg)</th></tr></thead><tbody id="dtp-lista"></tbody></table></div>'
       + '<label class="dtp-obs">Observação <small>(opcional)</small><input class="dti-in" id="dtp-obs" autocomplete="off" placeholder="Ex.: entregar pela manhã · pagamento 28/45 dias"></label>'
       + '<div class="dtp-msg" id="dtp-msg"></div>',
       '<span class="dtp-res" id="dtp-res">Nenhuma tinta escolhida</span><button type="button" class="dti-b" data-x>Cancelar</button><button type="button" class="dti-b ped" id="dtp-gerar">Gerar pedido →</button>', 720);
     var sel = ov.querySelector('#dtp-forn'), lista = ov.querySelector('#dtp-lista'), foneIn = ov.querySelector('#dtp-fone'), msg = ov.querySelector('#dtp-msg');
-    function tintasDo() { var f = norm(sel.value); return (S.lista || []).filter(function (t) { return norm(t.fornecedor) === f; }); }
+    function tintasDo() { var f = norm(sel.value); var l = (S.lista || []).filter(function (t) { return !String(t.fornecedor || '').trim() || norm(t.fornecedor) === f; }); return l.length ? l : (S.lista || []); }
     function desenhar() {
       lista.innerHTML = tintasDo().map(function (t) {
         return '<tr' + (baixo(t) ? ' class="baixo"' : '') + '><td><span class="dti-sw" style="background:' + corDe(t) + '"></span><b>' + esc(t.descricao) + '</b><small>' + esc(t.codigo || '') + '</small></td><td class="n">' + kg(t.estoque_kg) + '</td>'
@@ -86137,14 +86138,15 @@ window.__perTxt = function (p) {
       ov.querySelector('#dtp-res').textContent = e.length ? e.length + ' tinta(s) · ' + kg(tkg) + ' · ' + rs(tv) : 'Nenhuma tinta escolhida';
       if (e.length) msg.textContent = '';
     }
-    sel.onchange = desenhar; lista.addEventListener('input', resumo);
+    var _ultF = sel.value; sel.onchange = sel.oninput = function () { if (norm(sel.value) === norm(_ultF)) return; _ultF = sel.value; desenhar(); }; lista.addEventListener('input', resumo);
     desenhar();
     ov.querySelector('#dtp-gerar').onclick = function () {
       try {
         var itens = escolhidos();
-        if (!itens.length) { msg.textContent = '⚠️ Digite a quantidade (kg) de pelo menos uma tinta.'; var f1 = lista.querySelector('input'); if (f1) f1.focus(); return; }
+        if (!sel.value.trim()) { msg.textContent = W('⚠️ Digite o nome do fornecedor.'); sel.focus(); return; }
+        if (!itens.length) { msg.textContent = W('⚠️ Digite a quantidade (kg) de pelo menos uma tinta.'); var f1 = lista.querySelector('input'); if (f1) f1.focus(); return; }
         var fone = foneIn.value.trim(); if (fone) { fones[norm(sel.value)] = fone; lsSet('dti_forn_fones', fones); }
-        var P = { numero: numeroLabel(n), fornecedor: sel.value, empresa: (EMPS || []).filter(function (e) { return /italy/i.test(e.nome); })[0] || { nome: 'Italy Embalagens', cidade: 'São Miguel do Oeste', uf: 'SC' },
+        var P = { numero: numeroLabel(n), fornecedor: sel.value.trim(), empresa: (EMPS || []).filter(function (e) { return /italy/i.test(e.nome); })[0] || { nome: 'Italy Embalagens', cidade: 'São Miguel do Oeste', uf: 'SC' },
           fone: fone, data: hoje(), obs: ov.querySelector('#dtp-obs').value.trim(), itens: itens };
         lsSet('dti_ped_seq', n);
         previaDoc({ fornecedor: P.fornecedor, titulo: 'Pedido ' + P.numero + ' · ' + P.fornecedor, html: pedidoHtml(P), nome: W(nomeArq(P)), wpp: W(msgWpp(P)), fone: P.fone, assunto: W('Pedido de compra ' + P.numero + ' — Tintas — Italy Embalagens'), mensagem: W(msgWpp(P)).replace(/\*/g, '') });
