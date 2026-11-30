@@ -36425,6 +36425,8 @@ console.log('[PATCH] versão ' + Date.now() + ' carregado');
       ensureStyles();
       var page = ensurePage('toneladas-vendidas');
       showOnlyPage('toneladas-vendidas');
+      // 30/11: a página precisa rolar (antes a tabela ficava cortada embaixo)
+      try { page.style.overflowY = 'auto'; page.style.minHeight = '0'; page.style.flexDirection = 'column'; page.style.webkitOverflowScrolling = 'touch'; } catch (_) {}
       var st = tonesState();
       // #region debug-point T:toneladas-page-fetch-start
       try { if (typeof window.__erpRuntimeDebug === 'function') window.__erpRuntimeDebug('T', 'render toneladas iniciado', { periodo: st && st.periodo ? String(st.periodo) : '', mes: st && st.mes ? String(st.mes) : '', ano: st && st.ano ? String(st.ano) : '' }); } catch (_) {}
@@ -36444,8 +36446,11 @@ console.log('[PATCH] versão ' + Date.now() + ' carregado');
       var tonEstoqueResumo = pair[2] && typeof pair[2] === 'object' ? pair[2] : { ton_estoque_atual: 0 };
       var mesAtual = _mesAtualRefEstoque();
       var tonMes = ofRows.filter(function(r) { return String(r.data_conclusao || '').slice(0, 7) === mesAtual; }).reduce(function(s, r) { return s + (Number(r.toneladas || 0) || 0); }, 0);
-      var saidasMes = movRows.filter(function(r) { return String(r.tipo || '') === 'saida' && String(r.data || '').slice(0, 7) === mesAtual; });
-      var entradasMes = movRows.filter(function(r) { return String(r.tipo || '') === 'entrada' && String(r.data || '').slice(0, 7) === mesAtual; });
+      // 30/11: só conta saídas/entradas de verdade (fora cadastros iniciais, ajustes e reversões), pelo dia local do lançamento
+      var _movOk = function(r) { var o = String(r && r.mov && r.mov.origem || ''); return !/^(entrada_inicial|reversao_movimento|ajuste_edicao|ajuste|ajuste_movimento)$/.test(o); };
+      var _mesLocal = function(v) { try { var d = new Date(v); if (isNaN(d)) return String(v || '').slice(0, 7); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); } catch (_) { return String(v || '').slice(0, 7); } };
+      var saidasMes = movRows.filter(function(r) { return String(r.tipo || '') === 'saida' && _movOk(r) && _mesLocal(r.data) === mesAtual; });
+      var entradasMes = movRows.filter(function(r) { return String(r.tipo || '') === 'entrada' && _movOk(r) && _mesLocal(r.data) === mesAtual; });
       var saidasOfMes = ofRows.filter(function(r) { return String(r.data_conclusao || '').slice(0, 7) === mesAtual; });
       var valorVendidoPorM2 = tonesValorVendidoPorM2(saidasOfMes);
       var saidaFornecedor = _resumoTopPorValor(saidasOfMes, function(r) { return r.fornecedor_nome || r.fornecedor || 'Sem fornecedor'; }, function(r) { return Number(r.toneladas || 0) || 0; });
@@ -36458,10 +36463,19 @@ console.log('[PATCH] versão ' + Date.now() + ' carregado');
         { label: 'Toneladas em Estoque', value: num(tonEstoque || 0, 3), sub: 'Saldo atual do estoque' },
         { label: 'Valor Vendido por m²', value: money(valorVendidoPorM2 || 0) + '/m²', sub: 'Valor vendido ÷ área produzida' }
       ];
+      // 30/11: a tabela principal mostra só as OFs vendidas; as chapas que entraram/saíram do estoque ficam num quadro separado por fornecedor
+      var movForn = {};
+      saidasMes.concat(entradasMes).forEach(function(r) {
+        var f = String(r.fornecedor || '—').toUpperCase();
+        var x = movForn[f] = movForn[f] || { nome: f, ent: 0, sai: 0, entQ: 0, saiQ: 0 };
+        if (r.tipo === 'saida') { x.sai += Number(r.toneladas || 0) || 0; x.saiQ += Number(r.quantidade || 0) || 0; }
+        else { x.ent += Number(r.toneladas || 0) || 0; x.entQ += Number(r.quantidade || 0) || 0; }
+      });
+      var movFornRows = Object.keys(movForn).map(function(k) { return movForn[k]; }).sort(function(a, b) { return (b.sai + b.ent) - (a.sai + a.ent); });
+      var totSaiMov = movFornRows.reduce(function(s, x) { return s + x.sai; }, 0), totEntMov = movFornRows.reduce(function(s, x) { return s + x.ent; }, 0);
+      cardsResumo[1] = { label: 'Chapas que saíram do estoque', value: num(totSaiMov, 3), sub: movFornRows.filter(function(x) { return x.sai; }).map(function(x) { return x.nome + ' ' + num(x.sai, 1); }).join(' · ') || 'Nenhuma saída' };
+      cardsResumo[2] = { label: 'Chapas que entraram no estoque', value: num(totEntMov, 3), sub: movFornRows.filter(function(x) { return x.ent; }).map(function(x) { return x.nome + ' ' + num(x.ent, 1); }).join(' · ') || 'Nenhuma entrada' };
       var tabela = []
-        .concat(saidasMes.map(function(r) {
-          return { data: r.data, tipo: 'Saída', fornecedor: r.fornecedor, cliente: '—', produto: r.chapa_label || '—', gramatura_nome: '—', toneladas: r.toneladas, qtd_caixas_produzidas: '—', of_numero: r.of_numero || '—' };
-        }))
         .concat(saidasOfMes.map(function(r) {
           var clienteLinha = String((r && (r.cliente_nome || r.cliente || '—')) || '—').trim() || '—';
           return {
@@ -36498,14 +36512,18 @@ console.log('[PATCH] versão ' + Date.now() + ' carregado');
         + (tonError ? ('  <div class="pep-panel" style="margin-bottom:14px;border-color:rgba(239,68,68,.38);background:rgba(127,29,29,.18)"><div class="pep-title" style="font-size:16px;color:#fecaca">Toneladas Vendidas Indisponível</div><div class="pep-sub" style="margin-top:6px;color:#fecaca">A consulta falhou e entrou em cooldown temporário para evitar loop de retries. Detalhe: ' + esc(tonError) + '</div></div>') : '')
         + '  <div class="pep-head" style="margin-bottom:14px"><div><div class="pep-title">Toneladas Vendidas</div><div class="pep-sub">' + esc(tonesPeriodoLabel(mesAtual)) + '</div></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="pep-btn" id="tones-exportar">Exportar Excel</button><button class="pep-btn primary" id="tones-imprimir">Imprimir Relatório</button></div></div>'
         + '  <div class="pep-cards">'
-        + '    <div class="pep-card"><div class="pep-card-label">Toneladas Vendidas no Mês</div><div class="pep-card-val">' + num(tonMes || 0, 3) + '</div><div class="pep-card-sub">OFs concluídas em ' + esc(mesAtual) + '</div></div>'
-        + '    <div class="pep-card"><div class="pep-card-label">Toneladas Saíram por Fornecedor</div><div class="pep-card-val">' + num((saidaFornecedor[0] && saidaFornecedor[0].valor) || 0, 3) + '</div><div class="pep-card-sub">' + esc((saidaFornecedor[0] && saidaFornecedor[0].nome) || 'Sem fornecedor') + '</div></div>'
-        + '    <div class="pep-card"><div class="pep-card-label">Toneladas Entraram por Fornecedor</div><div class="pep-card-val">' + num((entradaFornecedor[0] && entradaFornecedor[0].valor) || 0, 3) + '</div><div class="pep-card-sub">' + esc((entradaFornecedor[0] && entradaFornecedor[0].nome) || 'Sem fornecedor') + '</div></div>'
-        + '    <div class="pep-card"><div class="pep-card-label">Toneladas em Estoque</div><div class="pep-card-val">' + num(tonEstoque || 0, 3) + '</div><div class="pep-card-sub">Saldo atual do estoque</div></div>'
-        + '    <div class="pep-card"><div class="pep-card-label">Valor Vendido por m²</div><div class="pep-card-val">' + esc(money(valorVendidoPorM2 || 0) + '/m²') + '</div><div class="pep-card-sub">Valor vendido ÷ área produzida</div></div>'
+        + cardsResumo.map(function(c) { return '    <div class="pep-card"><div class="pep-card-label">' + esc(c.label) + '</div><div class="pep-card-val">' + esc(c.value) + (/tonelad|chapas/i.test(c.label) ? ' <small style="font-size:14px;color:#94a3b8">t</small>' : '') + '</div><div class="pep-card-sub">' + esc(c.sub) + '</div></div>'; }).join('')
+        + '  </div>'
+        + '  <div class="pep-panel" style="margin-bottom:14px">'
+        + '    <div class="pep-head" style="margin-bottom:10px"><div><div class="pep-title" style="font-size:18px">Chapas do estoque no mês, por fornecedor</div><div class="pep-sub">Toneladas de chapa que entraram e saíram do estoque (sem cadastros iniciais, ajustes e lançamentos desfeitos)</div></div></div>'
+        + '    <div style="overflow:auto"><table class="pep-table"><thead><tr><th>Fornecedor</th><th style="text-align:right">Entrou (chapas)</th><th style="text-align:right">Entrou (t)</th><th style="text-align:right">Saiu (chapas)</th><th style="text-align:right">Saiu (t)</th></tr></thead><tbody>'
+        + (movFornRows.length ? movFornRows.map(function(x) { return '<tr><td><b>' + esc(x.nome) + '</b></td><td style="text-align:right">' + num(x.entQ, 0) + '</td><td style="text-align:right;color:#22c55e;font-weight:800">' + num(x.ent, 3) + '</td><td style="text-align:right">' + num(x.saiQ, 0) + '</td><td style="text-align:right;color:#ef4444;font-weight:800">' + num(x.sai, 3) + '</td></tr>'; }).join('')
+            + '<tr><td><b>Total</b></td><td style="text-align:right"><b>' + num(movFornRows.reduce(function(s, x) { return s + x.entQ; }, 0), 0) + '</b></td><td style="text-align:right"><b>' + num(totEntMov, 3) + '</b></td><td style="text-align:right"><b>' + num(movFornRows.reduce(function(s, x) { return s + x.saiQ; }, 0), 0) + '</b></td><td style="text-align:right"><b>' + num(totSaiMov, 3) + '</b></td></tr>'
+            : '<tr><td colspan="5" style="text-align:center;color:#94a3b8">Nenhuma entrada ou saída de chapa neste mês.</td></tr>')
+        + '    </tbody></table></div>'
         + '  </div>'
         + '  <div class="pep-panel">'
-        + '    <div class="pep-head" style="margin-bottom:10px"><div class="pep-title" style="font-size:18px">Tabela de Toneladas</div><div class="pep-sub">Movimentações do mês atual</div></div>'
+        + '    <div class="pep-head" style="margin-bottom:10px"><div><div class="pep-title" style="font-size:18px">OFs vendidas no mês</div><div class="pep-sub">' + tabela.length + ' OF(s) concluída(s) · ' + num(tonMes || 0, 3) + ' t · a mais recente primeiro</div></div></div>'
         + '    <div style="overflow:auto"><table class="pep-table"><thead><tr><th>Data</th><th>OF vinculada</th><th>Cliente</th><th>Produto</th><th>Gramatura</th><th>Fornecedor</th><th>Qtd caixas produzidas</th><th>Toneladas</th><th>Ações</th></tr></thead><tbody>'
         + (tabela.length ? tabela.map(function(r) {
           var id = String(r && r.id || '').trim();
@@ -85512,6 +85530,42 @@ window.__perTxt = function (p) {
         summaryTitle: 'Por usuário', summaryHeaders: ['Usuário', 'Entradas', 'Saídas', 'Cadastros/ajustes', 'Lançamentos que foram desfeitos', 'Conferências (checklist)'],
         summaryRows: l.map(function (x) { return [esc(x.nome), esc(n0(x.ent)), esc(n0(x.sai)), esc(n0(x.aj)), esc(n0(x.desf)), esc(n0(x.ck))]; }),
         emptySummaryCols: 6, hideDetails: true });
+    } });
+
+  /* 30/11: toneladas vendidas por cliente, mês a mês, no ano do período escolhido */
+  X.push({ id: 'x-toneladas-cliente', cat: 'vendas', novo: true, icon: '⚖️', label: 'Toneladas Vendidas por Cliente (mês a mês)',
+    desc: 'Quantas toneladas cada cliente comprou em cada mês do ano e qual cliente mais comprou toneladas no ano.',
+    run: async function () {
+      var r = A().range(), ano = String(r.data_inicio || hoje()).slice(0, 4);
+      var j = await A().fetch('/api/analises/toneladas-vendidas?' + A().empresaQS().concat(['data_inicio=' + ano + '-01-01', 'data_fim=' + ano + '-12-31']).join('&'));
+      var l = (j.rows || j.detalhamento || []).filter(function (x) { return String(x.data_conclusao || '').slice(0, 4) === ano && !/teste/i.test(String(x.cliente_nome || x.cliente || '')); });
+      var MES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+      var cli = {}, porMes = new Array(12).fill(0);
+      l.forEach(function (x) {
+        var nome = String(x.cliente_nome || x.cliente || 'Sem cliente').trim().toUpperCase(), m = Number(String(x.data_conclusao).slice(5, 7)) - 1, t = Number(x.toneladas) || 0;
+        if (m < 0 || m > 11) return;
+        var c = cli[nome] = cli[nome] || { nome: nome, m: new Array(12).fill(0), tot: 0, ofs: 0 };
+        c.m[m] += t; c.tot += t; c.ofs++; porMes[m] += t;
+      });
+      var lc = Object.keys(cli).map(function (k) { return cli[k]; }).sort(function (a, b) { return b.tot - a.tot; });
+      var tot = porMes.reduce(function (s, v) { return s + v; }, 0);
+      var meses = []; porMes.forEach(function (v, i) { if (v > 0) meses.push(i); });
+      if (!meses.length) meses = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+      function t3(v) { return v ? A().num(v, 3) : '—'; }
+      var top = lc[0];
+      return imprimir({ title: 'Toneladas Vendidas por Cliente — ' + ano, periodo: 'Ano de ' + ano + ' (OFs concluídas)',
+        cards: [{ label: 'Cliente que mais comprou', value: top ? top.nome : '—', sub: top ? A().num(top.tot, 3) + ' t · ' + pct(top.tot, tot) + ' do ano' : '' },
+          { label: 'Toneladas no ano', value: A().num(tot, 3) + ' t' }, { label: 'Clientes', value: n0(lc.length) },
+          { label: 'Média por mês', value: A().num(tot / Math.max(1, meses.length), 3) + ' t', sub: meses.length + ' mês(es) com venda' }],
+        summaryTitle: 'Por mês — total e cliente que mais comprou', summaryHeaders: ['Mês', 'Toneladas', 'Clientes', 'Cliente que mais comprou', 'Toneladas dele'],
+        summaryRows: meses.map(function (i) {
+          var best = null, n = 0; lc.forEach(function (c) { if (c.m[i] > 0) { n++; if (!best || c.m[i] > best.m[i]) best = c; } });
+          return [esc(MES[i] + '/' + ano), esc(t3(porMes[i])), esc(n0(n)), esc(best ? best.nome : '—'), esc(best ? t3(best.m[i]) : '—')];
+        }).concat([[ '<b>Total do ano</b>', '<b>' + esc(t3(tot)) + '</b>', '<b>' + esc(n0(lc.length)) + '</b>', '<b>' + esc(top ? top.nome : '—') + '</b>', '<b>' + esc(top ? t3(top.tot) : '—') + '</b>' ]]),
+        detailTitle: 'Toneladas por cliente em cada mês (do que mais comprou para o que menos comprou)',
+        detailHeaders: ['#', 'Cliente'].concat(meses.map(function (i) { return MES[i]; })).concat(['Total (t)', '% do ano']),
+        detailRows: lc.map(function (c, k) { return [esc(k + 1 + 'º'), esc(c.nome)].concat(meses.map(function (i) { return esc(t3(c.m[i])); })).concat(['<b>' + esc(t3(c.tot)) + '</b>', esc(pct(c.tot, tot))]); }),
+        emptySummaryCols: 5, emptyDetailCols: meses.length + 4 });
     } });
 
   window.__dsRelExtras = X;
