@@ -86321,6 +86321,7 @@ window.__perTxt = function (p) {
   setInterval(function () {
     [['page-facas1', 'faca'], ['page-cliches', 'cliche']].forEach(function (x) {
       var p = document.getElementById(x[0]); if (!p || p.offsetParent === null) return;
+      if (x[1] === 'cliche' && document.getElementById('ds-cli')) p = document.getElementById('ds-cli'); // a tela de clichês esconde o que não for dela
       var ab = p.querySelector(':scope > [data-dos-abas]');
       if (!ab) { var d = document.createElement('div'); d.innerHTML = abasHtml(x[1]); p.insertBefore(d.firstChild, p.firstChild); }
       else if (ab !== p.firstElementChild) p.insertBefore(ab, p.firstChild);
