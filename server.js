@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261130114202';
-const SW_RUNTIME_VERSION = '20261130114202';
+const PATCH_RUNTIME_VERSION = '20261130114453';
+const SW_RUNTIME_VERSION = '20261130114453';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -29512,8 +29512,10 @@ app.get('/api/analises/toneladas-vendidas', authMiddleware, async (req, res) => 
       if (compRaw > 0 && largRaw > 0) {
         let areaMm = (compRaw / 1000) * (largRaw / 1000);
         let areaCm = (compRaw / 100) * (largRaw / 100);
-        const areaFromDesc = (compCmFromDesc > 0 && largCmFromDesc > 0) ? ((compCmFromDesc / 100) * (largCmFromDesc / 100)) : 0;
-        if (areaFromDesc > 0 && Math.abs(areaCm - areaFromDesc) < Math.abs(areaMm - areaFromDesc) * 0.5) {
+        // 30/11: medidas da descrição (ex.: "1950x4100") são em mm quando os números são grandes — antes eram lidas como cm e a área saía 100x maior
+        const descMm = compCmFromDesc >= 200 && largCmFromDesc >= 200;
+        const areaFromDesc = (compCmFromDesc > 0 && largCmFromDesc > 0) ? (descMm ? ((compCmFromDesc / 1000) * (largCmFromDesc / 1000)) : ((compCmFromDesc / 100) * (largCmFromDesc / 100))) : 0;
+        if (areaFromDesc > 0 && areaCm <= 12 && Math.abs(areaCm - areaFromDesc) < Math.abs(areaMm - areaFromDesc) * 0.5) {
           areaUnitM2 = areaCm;
         } else if (areaMm < 0.005 && areaCm >= 0.01) {
           areaUnitM2 = areaCm;
@@ -29522,7 +29524,7 @@ app.get('/api/analises/toneladas-vendidas', authMiddleware, async (req, res) => 
         }
       }
       if (!(areaUnitM2 > 0) && compCmFromDesc > 0 && largCmFromDesc > 0) {
-        areaUnitM2 = (compCmFromDesc / 100) * (largCmFromDesc / 100);
+        areaUnitM2 = (compCmFromDesc >= 200 && largCmFromDesc >= 200) ? ((compCmFromDesc / 1000) * (largCmFromDesc / 1000)) : ((compCmFromDesc / 100) * (largCmFromDesc / 100));
       }
       const areaTotalM2 = areaUnitM2 > 0 ? (areaUnitM2 * qtd) : 0;
       const tonRecalc = areaTotalM2 > 0 ? ((areaTotalM2 * gramatura) / 1000000) : 0;
