@@ -33555,9 +33555,9 @@ console.log('[PATCH] versão ' + Date.now() + ' carregado');
       });
       return Object.keys(mapa).map(function(nome) { return { nome: nome, valor: mapa[nome] }; }).sort(function(a, b) { return b.valor - a.valor; });
     }
-    function _carregarDadosMovimentacaoEstoque(tipo) {
+    function _carregarDadosMovimentacaoEstoque(tipo, opts) {
       var fn = _estoqueSharedFn('__estoqueCarregarMovimentacao', null);
-      return fn ? fn(tipo) : Promise.resolve([]);
+      return fn ? fn(tipo, opts) : Promise.resolve([]);
     }
     function _estoqueFetchChapasList(limit) {
       var fn = _estoqueSharedFn('__estoqueFetchChapasList', null);
@@ -33770,8 +33770,18 @@ console.log('[PATCH] versão ' + Date.now() + ' carregado');
       return window.__toneladasVendidasFetchState;
     }
 
-    async function _fetchToneladasVendidasSafe(force) {
+    async function _fetchToneladasVendidasSafe(force, mes) {
       var state = _toneladasVendidasFetchState();
+      // 30/11: busca o mês escolhido na tela (cache separado por mês)
+      if (mes && /^\d{4}-\d{2}$/.test(mes)) {
+        state.porMes = state.porMes || {};
+        var cm = state.porMes[mes];
+        if (!force && cm && Date.now() - cm.t < 30000) return cm.res;
+        var ult = new Date(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0).getDate();
+        return apiJson('/api/analises/toneladas-vendidas?todas_empresas=1&data_inicio=' + mes + '-01&data_fim=' + mes + '-' + String(ult).padStart(2, '0'))
+          .then(function(res) { state.porMes[mes] = { t: Date.now(), res: res || { ok: true, rows: [] } }; return state.porMes[mes].res; })
+          .catch(function(err) { return { ok: false, rows: [], error: String(err && err.message || err || 'Falha ao carregar toneladas vendidas') }; });
+      }
       if (state.inFlight) return state.inFlight;
       var now = Date.now();
       if (!force && state.lastErrorAt && (now - state.lastErrorAt) < 20000) {
@@ -36254,6 +36264,116 @@ console.log('[PATCH] versão ' + Date.now() + ' carregado');
       var r = toneDateRange(periodo);
       return d >= r.ini && d <= r.fim;
     }
+    /* ===== 30/11: Toneladas — escolher o mês e quadros que abrem detalhes ===== */
+    var TONES_MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+    function tonesNomeMes(m) { m = String(m || ''); var i = Number(m.slice(5, 7)) - 1; return (TONES_MESES[i] || m) + ' de ' + m.slice(0, 4); }
+    function tonesMesSomar(m, d) { var dt = new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1 + d, 1); return dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0'); }
+    function tonesSeletorMes(mes) {
+      var atual = _mesAtualRefEstoque(), ops = [], m = atual;
+      for (var i = 0; i < 24 && m >= '2026-06'; i++) { ops.push(m); m = tonesMesSomar(m, -1); }
+      if (ops.indexOf(mes) < 0) ops.push(mes);
+      return '<div class="tones-mes"><button type="button" class="pep-btn" data-tones-mes="-1" title="Mês anterior" aria-label="Mês anterior">◀</button>'
+        + '<select class="pep-select" id="tones-mes-sel" aria-label="Mês">' + ops.map(function(x) { return '<option value="' + x + '"' + (x === mes ? ' selected' : '') + '>' + tonesNomeMes(x) + (x === atual ? ' (atual)' : '') + '</option>'; }).join('') + '</select>'
+        + '<button type="button" class="pep-btn" data-tones-mes="1" title="Próximo mês" aria-label="Próximo mês"' + (mes >= atual ? ' disabled' : '') + '>▶</button></div>';
+    }
+    function tonesLigarMes(page, mes, render) {
+      var ir = function(novo) { if (!novo || novo === mes || novo > _mesAtualRefEstoque()) return; window.__tonesMes = novo; var v = page.querySelector('.pep-card-val'); if (v) v.textContent = '…'; render().catch(function() {}); };
+      var sel = page.querySelector('#tones-mes-sel'); if (sel) sel.onchange = function() { ir(sel.value); };
+      Array.prototype.slice.call(page.querySelectorAll('[data-tones-mes]')).forEach(function(b) { b.onclick = function() { ir(tonesMesSomar(mes, Number(b.getAttribute('data-tones-mes')))); }; });
+      if (!document.getElementById('tones-v2-css')) {
+        var st = document.createElement('style'); st.id = 'tones-v2-css';
+        st.textContent = '.tones-mes{display:flex;gap:6px;align-items:center}.tones-mes .pep-btn{min-width:40px}.tones-mes .pep-btn[disabled]{opacity:.4;cursor:not-allowed}.tones-mes select{min-width:200px;font-weight:800}'
+          + '.tones-card{cursor:pointer;transition:transform .14s,border-color .14s,box-shadow .14s;position:relative}.tones-card:hover,.tones-card:focus-visible{transform:translateY(-2px);border-color:rgba(96,165,250,.6)!important;box-shadow:0 12px 26px rgba(37,99,235,.18);outline:none}'
+          + '.tones-card-mais{margin-top:10px;font-size:12px;font-weight:800;color:#60a5fa}'
+          + '.tmod-ov{position:fixed;inset:0;z-index:100500;background:rgba(2,6,23,.72);display:flex;align-items:center;justify-content:center;padding:16px}'
+          + '.tmod{width:min(980px,100%);max-height:92vh;display:flex;flex-direction:column;border-radius:18px;border:1px solid rgba(148,163,184,.2);background:#0b1220;color:#e2e8f0;box-shadow:0 30px 80px rgba(0,0,0,.5);overflow:hidden}'
+          + '.tmod>header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px 20px;border-bottom:1px solid rgba(148,163,184,.14)}.tmod>header h2{margin:0;font-size:19px;font-weight:900}.tmod>header small{display:block;font-size:12.5px;color:#94a3b8;font-weight:600;margin-top:2px}'
+          + '.tmod-x{width:40px;height:40px;border-radius:11px;border:1px solid rgba(148,163,184,.25);background:transparent;color:inherit;font-size:18px;cursor:pointer}'
+          + '.tmod-body{padding:18px 20px;overflow-y:auto;display:grid;gap:16px}'
+          + '.tmod-exp{padding:12px 14px;border-radius:12px;background:rgba(59,130,246,.1);border:1px solid rgba(59,130,246,.3);font-size:13.5px;line-height:1.55}.tmod-exp b{color:#93c5fd}'
+          + '.tmod-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}.tmod-kpi{padding:12px 14px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid rgba(148,163,184,.16)}.tmod-kpi span{display:block;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#94a3b8}.tmod-kpi b{display:block;font-size:22px;font-weight:900;margin-top:4px}.tmod-kpi em{display:block;font-style:normal;font-size:12px;color:#94a3b8;margin-top:2px}'
+          + '.tmod h3{margin:0 0 8px;font-size:15px;font-weight:900}.tmod-rank{display:grid;gap:7px}.tmod-ri{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;font-size:13px}.tmod-ri i{font-style:normal;font-weight:900;color:#94a3b8;text-align:right}.tmod-ri .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}.tmod-ri .bar{grid-column:2/4;height:7px;border-radius:5px;background:rgba(148,163,184,.15);overflow:hidden}.tmod-ri .bar>span{display:block;height:100%;border-radius:5px;background:var(--bc,linear-gradient(90deg,#3b82f6,#22c55e))}.tmod-ri .vl{font-weight:900;font-variant-numeric:tabular-nums;white-space:nowrap}'
+          + '.tmod-2{display:grid;grid-template-columns:1fr 1fr;gap:16px}.tmod-box{padding:14px;border-radius:12px;border:1px solid rgba(148,163,184,.16);background:rgba(255,255,255,.02)}'
+          + '.tmod>footer{display:flex;justify-content:flex-end;gap:10px;padding:12px 20px;border-top:1px solid rgba(148,163,184,.14)}'
+          + 'html[data-theme="light"] .tmod,body.light .tmod{background:#fff;color:#0f172a;border-color:#cbd5e1}html[data-theme="light"] .tmod-kpi,body.light .tmod-kpi,html[data-theme="light"] .tmod-box,body.light .tmod-box{background:#f8fafc;border-color:#e2e8f0}html[data-theme="light"] .tmod-exp b{color:#1d4ed8}html[data-theme="light"] .tmod-kpi span,html[data-theme="light"] .tmod-kpi em,html[data-theme="light"] .tmod>header small{color:#475569}html[data-theme="light"] .tones-card-mais{color:#1d4ed8}'
+          + '@media (max-width:720px){.tmod-2{grid-template-columns:1fr}.tmod-ov{padding:0;align-items:stretch}.tmod{max-height:100vh;border-radius:0}.tones-mes select{min-width:0;flex:1}.tones-mes{width:100%}}';
+        document.head.appendChild(st);
+      }
+    }
+    function tonesRank(lista, fmt, cor) {
+      if (!lista.length) return '<div style="color:#94a3b8;font-size:13px">Nada no período.</div>';
+      var max = Math.max.apply(null, lista.map(function(x) { return x.v; })) || 1;
+      return '<div class="tmod-rank">' + lista.map(function(x, i) {
+        return '<div class="tmod-ri"><i>' + (i + 1) + 'º</i><span class="nm" title="' + escAttr(x.n) + '">' + esc(x.n) + '</span><span class="vl">' + esc(fmt(x.v)) + (x.extra ? ' <small style="color:#94a3b8;font-weight:700">' + esc(x.extra) + '</small>' : '') + '</span><div class="bar"><span style="width:' + Math.max(2, Math.round(x.v * 100 / max)) + '%;' + (cor ? '--bc:' + cor : '') + '"></span></div></div>';
+      }).join('') + '</div>';
+    }
+    function tonesAgrupar(arr, kf, vf) { var m = {}; arr.forEach(function(r) { var k = String(kf(r) || '—').trim() || '—'; m[k] = (m[k] || 0) + (Number(vf(r)) || 0); }); return Object.keys(m).map(function(k) { return { n: k, v: m[k] }; }).filter(function(x) { return x.v > 0; }).sort(function(a, b) { return b.v - a.v; }); }
+    function tonesModal(titulo, sub, corpo) {
+      var old = document.querySelector('.tmod-ov'); if (old) old.remove();
+      var ov = document.createElement('div'); ov.className = 'tmod-ov';
+      ov.innerHTML = '<div class="tmod" role="dialog" aria-modal="true"><header><div><h2>' + esc(titulo) + '</h2><small>' + esc(sub) + '</small></div><button type="button" class="tmod-x" data-x aria-label="Fechar">✕</button></header><div class="tmod-body">' + corpo + '</div><footer><button type="button" class="pep-btn" data-imp>🖨 Imprimir</button><button type="button" class="pep-btn primary" data-x>Fechar</button></footer></div>';
+      var fechar = function() { ov.remove(); document.removeEventListener('keydown', esc1, true); };
+      var esc1 = function(e) { if (e.key === 'Escape') { e.stopPropagation(); fechar(); } };
+      document.addEventListener('keydown', esc1, true);
+      ov.addEventListener('click', function(e) { if (e.target === ov || e.target.closest('[data-x]')) fechar(); if (e.target.closest('[data-imp]')) { try { var w = window.open('', '_blank'); w.document.write('<html><head><meta charset="utf-8"><title>' + esc(titulo) + '</title><style>body{font-family:Arial,sans-serif;color:#0f172a;padding:20px}' + (document.getElementById('tones-v2-css') || {}).textContent + '.tmod{max-height:none;background:#fff;color:#0f172a;box-shadow:none;border:0}.tmod>footer,.tmod-x{display:none}.tmod-kpi,.tmod-box{background:#f8fafc;border-color:#e2e8f0}.tmod-body{overflow:visible}</style></head><body>' + ov.innerHTML + '</body></html>'); w.document.close(); setTimeout(function() { w.print(); }, 300); } catch (_) {} } });
+      document.body.appendChild(ov);
+      try { ov.querySelector('.tmod-x').focus(); } catch (_) {}
+    }
+    function tonesKpi(rot, val, sub) { return '<div class="tmod-kpi"><span>' + esc(rot) + '</span><b>' + esc(val) + '</b>' + (sub ? '<em>' + esc(sub) + '</em>' : '') + '</div>'; }
+    async function tonesAbrirCard(i, D) {
+      var num = D.num, money = D.money, t3 = function(v) { return num(v, 3) + ' t'; }, nm = tonesNomeMes(D.mes);
+      var ofs = D.ofs || [];
+      var cli = function(r) { return String(r.cliente_nome || r.cliente || '—').toUpperCase(); };
+      if (i === 0) {
+        var caixas = ofs.reduce(function(s, r) { return s + (Number(r.qtd_caixas_produzidas || r.quantidade) || 0); }, 0);
+        var area = ofs.reduce(function(s, r) { return s + (Number(r.area_total_m2) || 0); }, 0);
+        var porDia = tonesAgrupar(ofs, function(r) { return String(r.data_conclusao || '').slice(0, 10); }, function(r) { return r.toneladas; }).sort(function(a, b) { return a.n.localeCompare(b.n); });
+        var melhorDia = porDia.slice().sort(function(a, b) { return b.v - a.v; })[0];
+        return tonesModal('Toneladas vendidas', nm, ''
+          + '<div class="tmod-exp">É o <b>peso de papelão</b> que foi vendido nas OFs <b>concluídas</b> neste mês. Para cada OF o sistema calcula: <b>área da caixa (m²) × quantidade de caixas × gramatura (g/m²)</b>, e transforma em toneladas.</div>'
+          + '<div class="tmod-kpis">' + tonesKpi('Toneladas vendidas', t3(D.tonMes)) + tonesKpi('OFs concluídas', num(ofs.length, 0)) + tonesKpi('Caixas produzidas', num(caixas, 0)) + tonesKpi('Área produzida', num(area, 0) + ' m²') + tonesKpi('Melhor dia', melhorDia ? t3(melhorDia.v) : '—', melhorDia ? melhorDia.n.split('-').reverse().join('/') : '') + '</div>'
+          + '<div class="tmod-2"><div class="tmod-box"><h3>🏆 Clientes que mais compraram (toneladas)</h3>' + tonesRank(tonesAgrupar(ofs, cli, function(r) { return r.toneladas; }).slice(0, 10), t3) + '</div>'
+          + '<div class="tmod-box"><h3>📏 Por gramatura</h3>' + tonesRank(tonesAgrupar(ofs, function(r) { return r.gramatura_nome || (r.gramatura ? r.gramatura + ' g' : '—'); }, function(r) { return r.toneladas; }).slice(0, 10), t3, 'linear-gradient(90deg,#8b5cf6,#3b82f6)') + '</div></div>'
+          + '<div class="tmod-box"><h3>📅 Toneladas por dia</h3>' + tonesRank(porDia.map(function(x) { return { n: x.n.split('-').reverse().join('/'), v: x.v }; }), t3, 'linear-gradient(90deg,#0ea5e9,#22c55e)') + '</div>');
+      }
+      if (i === 1 || i === 2) {
+        var sai = i === 1, L = sai ? (D.saidas || []) : (D.entradas || []), tot = L.reduce(function(s, r) { return s + (Number(r.toneladas) || 0); }, 0), q = L.reduce(function(s, r) { return s + (Number(r.quantidade) || 0); }, 0);
+        var cor = sai ? 'linear-gradient(90deg,#ef4444,#f97316)' : 'linear-gradient(90deg,#16a34a,#22c55e)';
+        return tonesModal(sai ? 'Chapas que saíram do estoque' : 'Chapas que entraram no estoque', nm, ''
+          + '<div class="tmod-exp">' + (sai ? 'Soma do peso das <b>chapas que saíram do estoque</b> neste mês (saídas lançadas em Entradas e Saídas, para produzir).' : 'Soma do peso das <b>chapas que entraram no estoque</b> neste mês (compras recebidas e lançadas em Entradas e Saídas).') + ' O peso de cada chapa é <b>largura × comprimento × gramatura</b>. Não entram cadastros iniciais, ajustes nem lançamentos desfeitos.</div>'
+          + '<div class="tmod-kpis">' + tonesKpi('Toneladas', t3(tot)) + tonesKpi('Chapas', num(q, 0)) + tonesKpi('Lançamentos', num(L.length, 0)) + tonesKpi('Fornecedores', num(tonesAgrupar(L, function(r) { return r.fornecedor; }, function(r) { return r.toneladas; }).length, 0)) + '</div>'
+          + '<div class="tmod-2"><div class="tmod-box"><h3>🏭 Por fornecedor</h3>' + tonesRank(tonesAgrupar(L, function(r) { return String(r.fornecedor || '—').toUpperCase(); }, function(r) { return r.toneladas; }), t3, cor) + '</div>'
+          + '<div class="tmod-box"><h3>📦 Chapas com mais peso</h3>' + tonesRank(tonesAgrupar(L, function(r) { return r.chapa_label; }, function(r) { return r.toneladas; }).slice(0, 10), t3, cor) + '</div></div>'
+          + '<div class="tmod-box"><h3>📅 Por dia</h3>' + tonesRank(tonesAgrupar(L, function(r) { var d = new Date(r.data); return isNaN(d) ? '—' : d.toLocaleDateString('pt-BR'); }, function(r) { return r.toneladas; }).sort(function(a, b) { return a.n.split('/').reverse().join('').localeCompare(b.n.split('/').reverse().join('')); }), t3, cor) + '</div>');
+      }
+      if (i === 3) {
+        tonesModal('Toneladas em estoque', 'Agora', '<div class="tmod-exp">Carregando…</div>');
+        var lst = []; try { var j = await apiJson('/api/chapas_estoque?limit=5000'); lst = (j && (j.data || j.rows)) || (Array.isArray(j) ? j : []); } catch (_) {}
+        lst = lst.filter(function(c) { return !c.deleted_at; });
+        var tonC = function(c) { var qq = Number(c.quantidade != null ? c.quantidade : c.qtd) || 0, kg = Number(c.peso_kg_unidade) || 0; if (!kg) { var g = parseFloat(String(c.gramatura || '').replace(',', '.')) || 0, mm = String(c.tamanho || '').match(/(\d+)\s*[xX]\s*(\d+)/); if (g && mm) kg = (Number(mm[1]) / 1000) * (Number(mm[2]) / 1000) * g / 1000; } return qq * kg / 1000; };
+        var inteiras = lst.filter(function(c) { return !/^retalho/i.test(String(c.categoria || '')); }), ret = lst.filter(function(c) { return /^retalho/i.test(String(c.categoria || '')); });
+        var tI = inteiras.reduce(function(s, c) { return s + tonC(c); }, 0), tR = ret.reduce(function(s, c) { return s + tonC(c); }, 0);
+        return tonesModal('Toneladas em estoque', 'Posição de agora', ''
+          + '<div class="tmod-exp">É o <b>peso de todas as chapas paradas no estoque agora</b>: para cada chapa, <b>quantidade × peso de uma chapa</b> (largura × comprimento × gramatura). Não depende do mês escolhido.</div>'
+          + '<div class="tmod-kpis">' + tonesKpi('Total no estoque', t3(D.tonEstoque || (tI + tR))) + tonesKpi('Chapas inteiras', t3(tI), num(inteiras.length, 0) + ' itens') + tonesKpi('Retalhos', t3(tR), num(ret.length, 0) + ' itens') + '</div>'
+          + '<div class="tmod-2"><div class="tmod-box"><h3>🏭 Por fornecedor</h3>' + tonesRank(tonesAgrupar(lst, function(c) { return String(c.fornecedor || c.forn || '—').toUpperCase(); }, tonC), t3) + '</div>'
+          + '<div class="tmod-box"><h3>🗂 Por categoria</h3>' + tonesRank(tonesAgrupar(lst, function(c) { return c.categoria || '—'; }, tonC), t3, 'linear-gradient(90deg,#8b5cf6,#3b82f6)') + '</div></div>'
+          + '<div class="tmod-box"><h3>📦 Chapas com mais peso no estoque</h3>' + tonesRank(tonesAgrupar(inteiras, function(c) { return [c.fornecedor, c.nomenclatura, c.tamanho].filter(Boolean).join(' · '); }, tonC).slice(0, 12), t3) + '</div>');
+      }
+      if (i === 4) {
+        var vt = ofs.reduce(function(s, r) { return s + (Number(r.valor_total) || 0); }, 0), ar = ofs.reduce(function(s, r) { return s + (Number(r.area_total_m2) || 0); }, 0);
+        var m2de = function(kf) { var m = {}; ofs.forEach(function(r) { var k = String(kf(r) || '—'); m[k] = m[k] || { v: 0, a: 0 }; m[k].v += Number(r.valor_total) || 0; m[k].a += Number(r.area_total_m2) || 0; }); return Object.keys(m).filter(function(k) { return m[k].a > 50; }).map(function(k) { return { n: k, v: m[k].v / m[k].a, extra: num(m[k].a, 0) + ' m²' }; }).sort(function(a, b) { return b.v - a.v; }); };
+        var mf = function(v) { return money(v) + '/m²'; };
+        var porCli = m2de(cli);
+        return tonesModal('Valor vendido por m²', nm, ''
+          + '<div class="tmod-exp">Mostra <b>quanto a empresa recebeu, em média, por metro quadrado de papelão vendido</b>: <b>valor total vendido ÷ área total produzida</b> nas OFs concluídas no mês. Quanto maior, melhor o preço que está sendo cobrado.</div>'
+          + '<div class="tmod-kpis">' + tonesKpi('Valor por m²', mf(D.valorM2)) + tonesKpi('Valor vendido', money(vt)) + tonesKpi('Área vendida', num(ar, 0) + ' m²') + '</div>'
+          + '<div class="tmod-2"><div class="tmod-box"><h3>💰 Clientes que pagam mais por m²</h3>' + tonesRank(porCli.slice(0, 10), mf, 'linear-gradient(90deg,#16a34a,#22c55e)') + '</div>'
+          + '<div class="tmod-box"><h3>⚠️ Clientes que pagam menos por m²</h3>' + tonesRank(porCli.slice(-10).reverse(), mf, 'linear-gradient(90deg,#f59e0b,#ef4444)') + '</div></div>'
+          + '<div class="tmod-box"><h3>📏 Por gramatura</h3>' + tonesRank(m2de(function(r) { return r.gramatura_nome || (r.gramatura ? r.gramatura + ' g' : '—'); }), mf, 'linear-gradient(90deg,#8b5cf6,#3b82f6)') + '</div>'
+          + '<div style="font-size:12px;color:#94a3b8">Entram nas listas só clientes/gramaturas com mais de 50 m² no mês, para não distorcer.</div>');
+      }
+    }
     function tonesPeriodoLabel(mesAtual) {
       return 'Período: ' + String(mesAtual || _mesAtualRefEstoque() || '').trim();
     }
@@ -36431,9 +36551,15 @@ console.log('[PATCH] versão ' + Date.now() + ' carregado');
       // #region debug-point T:toneladas-page-fetch-start
       try { if (typeof window.__erpRuntimeDebug === 'function') window.__erpRuntimeDebug('T', 'render toneladas iniciado', { periodo: st && st.periodo ? String(st.periodo) : '', mes: st && st.mes ? String(st.mes) : '', ano: st && st.ano ? String(st.ano) : '' }); } catch (_) {}
       // #endregion
+      var mesSel = (window.__tonesMes && /^\d{4}-\d{2}$/.test(window.__tonesMes)) ? window.__tonesMes : _mesAtualRefEstoque();
+      var _ultDia = new Date(Number(mesSel.slice(0, 4)), Number(mesSel.slice(5, 7)), 0).getDate();
+      var _de = mesSel + '-01', _ate = mesSel + '-' + String(_ultDia).padStart(2, '0');
+      // dá uma margem de 1 dia nas pontas (fuso horário); o filtro por mês local acontece depois
+      var _deM = new Date(Number(mesSel.slice(0, 4)), Number(mesSel.slice(5, 7)) - 1, 0), _ateM = new Date(Number(mesSel.slice(0, 4)), Number(mesSel.slice(5, 7)), 1);
+      var _iso = function(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
       var pair = await Promise.all([
-        _fetchToneladasVendidasSafe(false),
-        _carregarDadosMovimentacaoEstoque('').catch(function() { return []; }),
+        _fetchToneladasVendidasSafe(false, mesSel),
+        _carregarDadosMovimentacaoEstoque('', { de: _iso(_deM), ate: _iso(_ateM), limit: 5000 }).catch(function() { return []; }),
         _fetchToneladasEstoqueResumoSafe(false).catch(function() { return { ok: false, ton_estoque_atual: 0 }; })
       ]);
       var tonApi = pair[0] || null;
@@ -36444,7 +36570,7 @@ console.log('[PATCH] versão ' + Date.now() + ' carregado');
       // #endregion
       var movRows = Array.isArray(pair[1]) ? pair[1] : [];
       var tonEstoqueResumo = pair[2] && typeof pair[2] === 'object' ? pair[2] : { ton_estoque_atual: 0 };
-      var mesAtual = _mesAtualRefEstoque();
+      var mesAtual = mesSel;
       var tonMes = ofRows.filter(function(r) { return String(r.data_conclusao || '').slice(0, 7) === mesAtual; }).reduce(function(s, r) { return s + (Number(r.toneladas || 0) || 0); }, 0);
       // 30/11: só conta saídas/entradas de verdade (fora cadastros iniciais, ajustes e reversões), pelo dia local do lançamento
       var _movOk = function(r) { var o = String(r && r.mov && r.mov.origem || ''); return !/^(entrada_inicial|reversao_movimento|ajuste_edicao|ajuste|ajuste_movimento)$/.test(o); };
@@ -36510,9 +36636,9 @@ console.log('[PATCH] versão ' + Date.now() + ' carregado');
       page.innerHTML = ''
         + '<div class="pep-wrap">'
         + (tonError ? ('  <div class="pep-panel" style="margin-bottom:14px;border-color:rgba(239,68,68,.38);background:rgba(127,29,29,.18)"><div class="pep-title" style="font-size:16px;color:#fecaca">Toneladas Vendidas Indisponível</div><div class="pep-sub" style="margin-top:6px;color:#fecaca">A consulta falhou e entrou em cooldown temporário para evitar loop de retries. Detalhe: ' + esc(tonError) + '</div></div>') : '')
-        + '  <div class="pep-head" style="margin-bottom:14px"><div><div class="pep-title">Toneladas Vendidas</div><div class="pep-sub">' + esc(tonesPeriodoLabel(mesAtual)) + '</div></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="pep-btn" id="tones-exportar">Exportar Excel</button><button class="pep-btn primary" id="tones-imprimir">Imprimir Relatório</button></div></div>'
+        + '  <div class="pep-head" style="margin-bottom:14px"><div><div class="pep-title">Toneladas Vendidas</div><div class="pep-sub">' + esc(tonesNomeMes(mesAtual)) + ' · clique nos quadros para ver os detalhes</div></div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' + tonesSeletorMes(mesAtual) + '<button class="pep-btn" id="tones-exportar">Exportar Excel</button><button class="pep-btn primary" id="tones-imprimir">Imprimir Relatório</button></div></div>'
         + '  <div class="pep-cards">'
-        + cardsResumo.map(function(c) { return '    <div class="pep-card"><div class="pep-card-label">' + esc(c.label) + '</div><div class="pep-card-val">' + esc(c.value) + (/tonelad|chapas/i.test(c.label) ? ' <small style="font-size:14px;color:#94a3b8">t</small>' : '') + '</div><div class="pep-card-sub">' + esc(c.sub) + '</div></div>'; }).join('')
+        + cardsResumo.map(function(c, ci) { return '    <div class="pep-card tones-card" role="button" tabindex="0" data-tones-card="' + ci + '" title="Clique para ver os detalhes"><div class="pep-card-label">' + esc(c.label) + '</div><div class="pep-card-val">' + esc(c.value) + (/tonelad|chapas/i.test(c.label) ? ' <small style="font-size:14px;color:#94a3b8">t</small>' : '') + '</div><div class="pep-card-sub">' + esc(c.sub) + '</div><div class="tones-card-mais">Ver detalhes →</div></div>'; }).join('')
         + '  </div>'
         + '  <div class="pep-panel" style="margin-bottom:14px">'
         + '    <div class="pep-head" style="margin-bottom:10px"><div><div class="pep-title" style="font-size:18px">Chapas do estoque no mês, por fornecedor</div><div class="pep-sub">Toneladas de chapa que entraram e saíram do estoque (sem cadastros iniciais, ajustes e lançamentos desfeitos)</div></div></div>'
@@ -36536,6 +36662,16 @@ console.log('[PATCH] versão ' + Date.now() + ' carregado');
         + '  </div>'
         + '</div>';
       try { var _pw = page.querySelector('.pep-wrap'); if (_pw) _pw.style.flexShrink = '0'; } catch (_) {}
+      // 30/11: troca de mês e quadros clicáveis
+      try {
+        tonesLigarMes(page, mesAtual, renderToneladasPage);
+        var _dadosModal = { mes: mesAtual, ofs: saidasOfMes, saidas: saidasMes, entradas: entradasMes, movForn: movFornRows, tonMes: tonMes, tonEstoque: tonEstoque, valorM2: valorVendidoPorM2, num: num, money: money };
+        Array.prototype.slice.call(page.querySelectorAll('[data-tones-card]')).forEach(function(el) {
+          var abrir = function() { tonesAbrirCard(Number(el.getAttribute('data-tones-card')), _dadosModal); };
+          el.onclick = abrir;
+          el.onkeydown = function(ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); abrir(); } };
+        });
+      } catch (eTon) { try { console.warn('[toneladas] quadros', eTon); } catch (_) {} }
       var exportBtn = document.getElementById('tones-exportar');
       if (exportBtn) exportBtn.onclick = function() { tonesExportCsv(tabela, mesAtual); };
       var printBtn = document.getElementById('tones-imprimir');
@@ -46950,10 +47086,12 @@ console.log('[PATCH] versão ' + Date.now() + ' carregado');
     return (Array.isArray(listaOut) ? listaOut : []).slice(0, requested);
   }
 
-  async function _estoqueFetchMovimentos(tipo, limit) {
+  async function _estoqueFetchMovimentos(tipo, limit, opts) {
     var qs = new URLSearchParams();
     qs.set('limit', String(limit || 400));
     if (tipo) qs.set('tipo', tipo);
+    if (opts && opts.de) qs.set('de', opts.de); // 30/11: período (tela de Toneladas por mês)
+    if (opts && opts.ate) qs.set('ate', opts.ate);
     var empId = _estoqueAtualEmpId();
     if (empId) qs.set('empId', empId);
     var json = await _apiFetchJson('/api/chapas_estoque_movimentos?' + qs.toString());
@@ -47480,9 +47618,9 @@ console.log('[PATCH] versão ' + Date.now() + ' carregado');
     }
   }
 
-  async function _carregarDadosMovimentacaoEstoque(tipo) {
+  async function _carregarDadosMovimentacaoEstoque(tipo, opts) {
     var pair = await Promise.all([
-      _estoqueFetchMovimentos(tipo, 500),
+      _estoqueFetchMovimentos(tipo, (opts && opts.limit) || 500, opts),
       _estoqueFetchChapasList(1000)
     ]);
     var movs = Array.isArray(pair[0]) ? pair[0].filter(function(mov) { return !(mov && mov.reverted); }) : [];
