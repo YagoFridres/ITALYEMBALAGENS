@@ -86062,7 +86062,7 @@ window.__perTxt = function (p) {
       + '.num{text-align:right}.num span{display:block;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#64748b;font-weight:700}.num b{display:block;font-size:30px;font-weight:900;color:#0f172a;margin-top:2px}.num small{display:block;font-size:13px;color:#334155;margin-top:4px}'
       + 'h1{font-size:22px;margin:22px 0 4px;letter-spacing:.02em}.sub{color:#475569;font-size:13px;margin:0 0 18px}'
       + '.boxes{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:18px}.box{border:1.5px solid #e2e8f0;border-radius:12px;padding:14px 16px}.box span{display:block;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#16a34a;font-weight:800;margin-bottom:6px}.box b{display:block;font-size:17px}.box div{font-size:13px;color:#334155;margin-top:3px;line-height:1.45}'
-      + '.cond{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px}.cond div{background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:10px 12px}.cond span{display:block;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:#15803d;font-weight:800}.cond b{display:block;font-size:15px;margin-top:3px}'
+      + '.cond{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:18px}.cond div{background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:10px 12px}.cond span{display:block;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:#15803d;font-weight:800}.cond b{display:block;font-size:15px;margin-top:3px}'
       + 'table{width:100%;border-collapse:collapse;font-size:14px}thead th{background:#14532d;color:#fff;text-align:left;padding:11px 12px;font-size:12px;letter-spacing:.06em;text-transform:uppercase}thead th:first-child{border-radius:10px 0 0 0}thead th:last-child{border-radius:0 10px 0 0}'
       + 'tbody td{padding:11px 12px;border-bottom:1px solid #e2e8f0}tbody tr:nth-child(even) td{background:#f8fafc}.n{text-align:right;white-space:nowrap}.cod{font-family:Consolas,monospace;font-weight:700}.sw{display:inline-block;width:13px;height:13px;border-radius:50%;margin-right:8px;vertical-align:-1px;border:1px solid #cbd5e1}'
       + 'tfoot td{padding:13px 12px;font-weight:900;font-size:15px;border-top:2.5px solid #14532d}.tot{font-size:20px!important;color:#14532d}'
@@ -86076,7 +86076,7 @@ window.__perTxt = function (p) {
       + '<h1>Pedido de compra de tintas</h1><p class="sub">Por favor, confirme o recebimento deste pedido, o preço e o prazo de entrega.</p>'
       + '<div class="boxes"><div class="box"><span>Comprador</span><b>' + esc(E.nome || 'Italy Embalagens') + '</b>' + linhaEmp.slice(1).map(function (l) { return '<div>' + esc(l) + '</div>'; }).join('') + (P.solicitante ? '<div>Solicitado por: <b style="display:inline;font-size:13px">' + esc(P.solicitante) + '</b></div>' : '') + '</div>'
       + '<div class="box"><span>Fornecedor</span><b>' + esc(P.fornecedor) + '</b>' + (P.contato ? '<div>A/C: ' + esc(P.contato) + '</div>' : '') + (P.fone ? '<div>WhatsApp: ' + esc(P.fone) + '</div>' : '') + '</div></div>'
-      + '<div class="cond"><div><span>Pagamento</span><b>' + esc(P.pagamento || '—') + '</b></div><div><span>Frete</span><b>' + esc(P.frete || '—') + '</b></div><div><span>Entrega desejada</span><b>' + esc(P.entrega ? dataBR(P.entrega) : 'A combinar') + '</b></div><div><span>Total em kg</span><b>' + esc(kg(tkg)) + '</b></div></div>'
+      + '<div class="cond">' + [['Data', dataBR(P.data)], P.pagamento ? ['Pagamento', P.pagamento] : null, P.frete ? ['Frete', P.frete] : null, ['Entrega', P.entrega ? dataBR(P.entrega) : 'A combinar'], ['Total em kg', kg(tkg)]].filter(Boolean).map(function (c) { return '<div><span>' + esc(c[0]) + '</span><b>' + esc(c[1]) + '</b></div>'; }).join('') + '</div>'
       + '<table><thead><tr><th style="width:42px">#</th><th style="width:150px">Código</th><th>Descrição</th><th class="n">Qtd (kg)</th>' + (P.semPreco ? '' : '<th class="n">Valor por kg</th><th class="n">Total</th>') + '</tr></thead><tbody>'
       + P.itens.map(function (i, n) { return '<tr><td>' + (n + 1) + '</td><td class="cod">' + esc(i.codigo || '—') + '</td><td><span class="sw" style="background:' + corDe({ descricao: i.desc, cor: i.cor }) + '"></span><b>' + esc(i.desc) + '</b></td><td class="n">' + esc(num(i.qtd, i.qtd % 1 ? 2 : 0)) + '</td>' + (P.semPreco ? '' : '<td class="n">' + esc(rs(i.vkg)) + '</td><td class="n"><b>' + esc(rs(i.qtd * i.vkg)) + '</b></td>') + '</tr>'; }).join('')
       + '</tbody><tfoot><tr><td colspan="3">Total do pedido</td><td class="n">' + esc(kg(tkg)) + '</td>' + (P.semPreco ? '' : '<td></td><td class="n tot">' + esc(rs(tot)) + '</td>') + '</tr></tfoot></table>'
@@ -86086,84 +86086,63 @@ window.__perTxt = function (p) {
       + '<div class="rod"><span>' + esc(E.nome || 'Italy Embalagens') + ' · Pedido ' + esc(P.numero) + '</span><span>Gerado pelo PCP Italy em ' + esc(new Date().toLocaleString('pt-BR')) + '</span></div>'
       + '</div></body></html>';
   }
+  /* 30/11 (2): modal simples — escolhe o fornecedor, digita os kg de cada tinta e gera o pedido */
   function modalPedido() {
     var forns = Array.from(new Set((S.lista || []).map(function (t) { return t.fornecedor; }).filter(Boolean))).sort();
+    if (!forns.length) return toast('Cadastre as tintas primeiro (Lançar compra).', 'var(--red)');
     var fones = lsGet('dti_forn_fones') || {};
-    var linha = function (it) { it = it || {}; return '<tr><td><input class="dti-in sm" data-k="codigo" list="dtp-dl-cod" placeholder="Código" value="' + esc(it.codigo || '') + '" autocomplete="off"></td><td><input class="dti-in sm" data-k="desc" list="dtp-dl-desc" placeholder="Tinta" value="' + esc(it.desc || '') + '" autocomplete="off"></td><td class="n dti-sal">' + (it.saldo != null ? kg(it.saldo) : '—') + '</td><td><input class="dti-in sm n" data-k="qtd" inputmode="decimal" placeholder="0" value="' + esc(it.qtd ? String(it.qtd).replace('.', ',') : '') + '"></td><td><input class="dti-in sm n" data-k="vkg" inputmode="decimal" placeholder="0,00" value="' + esc(it.vkg ? String(it.vkg).replace('.', ',') : '') + '"></td><td class="n dti-tot">—</td><td><button type="button" class="dti-ic" data-rm title="Tirar linha">✕</button></td></tr>'; };
     var n = proxNumero();
-    var ov = modal('Pedido de compra de tintas', 'Monte o pedido, confira e gere o PDF com a logo da Italy — dá para imprimir, baixar ou mandar pelo WhatsApp.', ''
-      + '<div class="dti-g"><label>Fornecedor *<input class="dti-in" id="dtp-forn" list="dtp-dl-forn" autocomplete="off" value="' + esc(forns.length === 1 ? forns[0] : '') + '"></label><label>Empresa que compra<select class="dti-in" id="dtp-emp"><option>Carregando…</option></select></label><label>Nº do pedido<input class="dti-in" id="dtp-num" value="' + esc(numeroLabel(n)) + '"></label>'
-      + '<label>WhatsApp do fornecedor<input class="dti-in" id="dtp-fone" inputmode="tel" placeholder="(49) 99999-9999" autocomplete="off"></label><label>A/C (contato)<input class="dti-in" id="dtp-cont" autocomplete="off"></label><label>Data<input class="dti-in" id="dtp-data" type="date" value="' + hoje() + '"></label>'
-      + '<label>Pagamento<input class="dti-in" id="dtp-pag" placeholder="Ex.: 28/45 dias" autocomplete="off"></label><label>Frete<select class="dti-in" id="dtp-frete"><option value="">—</option><option>CIF</option><option>FOB</option></select></label><label>Entrega desejada<input class="dti-in" id="dtp-ent" type="date"></label>'
-      + '<label>Solicitado por<input class="dti-in" id="dtp-sol" autocomplete="off" value="' + esc((window.USUARIO_ATUAL && (window.USUARIO_ATUAL.nome || window.USUARIO_ATUAL.name)) || '') + '"></label><label class="w2">Observações<input class="dti-in" id="dtp-obs" autocomplete="off" placeholder="Ex.: entregar pela manhã"></label></div>'
-      + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"><button type="button" class="dti-b" data-sug>⚠️ Pôr as que estão abaixo do mínimo</button><button type="button" class="dti-b" data-todas>Pôr todas deste fornecedor</button><label class="dti-ck"><input type="checkbox" id="dtp-sempreco"> Não mostrar preços no pedido</label></div>'
-      + '<div class="dti-tw"><table class="dti-t dti-it no-card" data-no-mobile-cards="1"><thead><tr><th style="width:130px">Código</th><th>Tinta</th><th class="n" style="width:90px">Tem hoje</th><th class="n" style="width:100px">Pedir (kg)</th><th class="n" style="width:110px">Valor por kg</th><th class="n" style="width:110px">Total</th><th style="width:44px"></th></tr></thead><tbody>' + linha() + linha() + linha() + '</tbody></table></div>'
-      + '<button type="button" class="dti-b" data-add style="margin-top:8px">＋ Mais um item</button>'
-      + '<div class="dti-soma">Total do pedido: <b id="dtp-total">R$ 0,00</b> · <span id="dtp-kg">0 kg</span></div>'
-      + '<datalist id="dtp-dl-forn">' + forns.map(function (f) { return '<option value="' + esc(f) + '">'; }).join('') + '</datalist>'
-      + '<datalist id="dtp-dl-cod">' + (S.lista || []).filter(function (t) { return t.codigo; }).map(function (t) { return '<option value="' + esc(t.codigo) + '">' + esc(t.descricao) + '</option>'; }).join('') + '</datalist>'
-      + '<datalist id="dtp-dl-desc">' + (S.lista || []).map(function (t) { return '<option value="' + esc(t.descricao) + '">' + esc(t.codigo || '') + '</option>'; }).join('') + '</datalist>',
-      '<button type="button" class="dti-b" data-x>Fechar</button><button type="button" class="dti-b" data-ver>🖨 Ver e imprimir</button><button type="button" class="dti-b" data-pdf>📄 Baixar PDF</button><button type="button" class="dti-b wpp" data-wpp>🟢 Enviar pelo WhatsApp</button>', 1080);
-    var tb = ov.querySelector('.dti-it tbody'), fIn = ov.querySelector('#dtp-forn'), foneIn = ov.querySelector('#dtp-fone');
-    empresas().then(function (l) { var s = ov.querySelector('#dtp-emp'); s.innerHTML = l.map(function (e) { return '<option value="' + esc(e.id) + '"' + (/italy/i.test(e.nome) ? ' selected' : '') + '>' + esc(e.nome) + '</option>'; }).join(''); });
-    function porFornecedor() { var f = norm(fIn.value); return (S.lista || []).filter(function (t) { return !f || norm(t.fornecedor) === f; }); }
-    function acharTinta(campo, v) { v = norm(v); if (!v) return null; return porFornecedor().filter(function (t) { return campo === 'codigo' ? norm(t.codigo) === v : norm(t.descricao) === v; })[0] || (S.lista || []).filter(function (t) { return campo === 'codigo' ? norm(t.codigo) === v : norm(t.descricao) === v; })[0] || null; }
-    function preencherFone() { var f = norm(fIn.value); if (f && fones[f] && !foneIn.value) foneIn.value = fones[f]; }
-    fIn.addEventListener('change', preencherFone); preencherFone();
-    function recalc() {
-      var tot = 0, tkg = 0;
-      tb.querySelectorAll('tr').forEach(function (tr) { var q = pnum(tr.querySelector('[data-k=qtd]').value), v = pnum(tr.querySelector('[data-k=vkg]').value); tr.querySelector('.dti-tot').textContent = q && v ? rs(q * v) : '—'; tot += q * v; tkg += q; });
-      ov.querySelector('#dtp-total').textContent = rs(tot); ov.querySelector('#dtp-kg').textContent = kg(tkg);
+    var ov = modal('Pedido de compra de tintas', 'Digite quantos kg quer de cada tinta e clique em "Gerar pedido".', ''
+      + '<div class="dtp-topo"><label>Fornecedor<select class="dti-in" id="dtp-forn">' + forns.map(function (f) { return '<option>' + esc(f) + '</option>'; }).join('') + '</select></label>'
+      + '<label>WhatsApp do fornecedor <small>(opcional)</small><input class="dti-in" id="dtp-fone" inputmode="tel" placeholder="(49) 99999-9999" autocomplete="off"></label></div>'
+      + '<div class="dti-tw"><table class="dti-t dti-it no-card" data-no-mobile-cards="1"><thead><tr><th>Tinta</th><th class="n">Tem hoje</th><th class="n" style="width:120px">Pedir (kg)</th></tr></thead><tbody id="dtp-lista"></tbody></table></div>'
+      + '<label class="dtp-obs">Observação <small>(opcional)</small><input class="dti-in" id="dtp-obs" autocomplete="off" placeholder="Ex.: entregar pela manhã · pagamento 28/45 dias"></label>'
+      + '<div class="dtp-msg" id="dtp-msg"></div>',
+      '<span class="dtp-res" id="dtp-res">Nenhuma tinta escolhida</span><button type="button" class="dti-b" data-x>Cancelar</button><button type="button" class="dti-b ped" id="dtp-gerar">Gerar pedido →</button>', 720);
+    var sel = ov.querySelector('#dtp-forn'), lista = ov.querySelector('#dtp-lista'), foneIn = ov.querySelector('#dtp-fone'), msg = ov.querySelector('#dtp-msg');
+    function tintasDo() { var f = norm(sel.value); return (S.lista || []).filter(function (t) { return norm(t.fornecedor) === f; }); }
+    function desenhar() {
+      lista.innerHTML = tintasDo().map(function (t) {
+        return '<tr' + (baixo(t) ? ' class="baixo"' : '') + '><td><span class="dti-sw" style="background:' + corDe(t) + '"></span><b>' + esc(t.descricao) + '</b><small>' + esc(t.codigo || '') + '</small></td><td class="n">' + kg(t.estoque_kg) + '</td>'
+          + '<td><input class="dti-in sm n" data-id="' + esc(t.id) + '" inputmode="decimal" placeholder="0" autocomplete="off"></td></tr>';
+      }).join('');
+      foneIn.value = fones[norm(sel.value)] || '';
+      resumo();
     }
-    function preencherLinha(tr, t) { if (!t) return; var c = tr.querySelector('[data-k=codigo]'), d = tr.querySelector('[data-k=desc]'), v = tr.querySelector('[data-k=vkg]'); if (!c.value) c.value = t.codigo || ''; if (!d.value) d.value = t.descricao; if (!v.value && t.custo_kg) v.value = String(t.custo_kg).replace('.', ','); tr.querySelector('.dti-sal').textContent = kg(t.estoque_kg); tr.__tinta = t; if (!fIn.value && t.fornecedor) { fIn.value = t.fornecedor; preencherFone(); } }
-    function adicionarTintas(l) {
-      var vazias = Array.prototype.filter.call(tb.querySelectorAll('tr'), function (tr) { return !tr.querySelector('[data-k=codigo]').value && !tr.querySelector('[data-k=desc]').value; });
-      var ja = Array.prototype.map.call(tb.querySelectorAll('tr'), function (tr) { return tr.__tinta && tr.__tinta.id; });
-      l.filter(function (t) { return ja.indexOf(t.id) < 0; }).forEach(function (t) {
-        var tr = vazias.shift(); if (!tr) { tb.insertAdjacentHTML('beforeend', linha()); tr = tb.lastElementChild; }
-        preencherLinha(tr, t);
-        var falta = Math.max(0, (Number(t.estoque_minimo_kg) || 0) * 2 - (Number(t.estoque_kg) || 0));
-        if (falta > 0) tr.querySelector('[data-k=qtd]').value = String(Math.ceil(falta)).replace('.', ',');
-      });
-      recalc();
+    function escolhidos() {
+      return Array.prototype.map.call(lista.querySelectorAll('input[data-id]'), function (i) {
+        var t = (S.lista || []).filter(function (x) { return String(x.id) === i.getAttribute('data-id'); })[0];
+        return t ? { codigo: t.codigo, desc: t.descricao, qtd: pnum(i.value), vkg: Number(t.custo_kg) || 0, cor: t.cor } : null;
+      }).filter(function (x) { return x && x.qtd > 0; });
     }
-    tb.addEventListener('input', function (e) {
-      var tr = e.target.closest('tr'), k = e.target.getAttribute('data-k');
-      if (tr && (k === 'codigo' || k === 'desc')) preencherLinha(tr, acharTinta(k === 'codigo' ? 'codigo' : 'desc', e.target.value));
-      recalc();
-    });
-    function coletar() {
-      var empSel = ov.querySelector('#dtp-emp'), emp = (EMPS || []).filter(function (e) { return String(e.id) === String(empSel.value); })[0] || { nome: empSel.options[empSel.selectedIndex] ? empSel.options[empSel.selectedIndex].text : 'Italy Embalagens' };
-      var itens = Array.prototype.map.call(tb.querySelectorAll('tr'), function (tr) { var g = function (k) { return tr.querySelector('[data-k=' + k + ']').value.trim(); }; return { codigo: g('codigo'), desc: g('desc') || g('codigo'), qtd: pnum(g('qtd')), vkg: pnum(g('vkg')), cor: tr.__tinta && tr.__tinta.cor }; }).filter(function (i) { return i.desc && i.qtd > 0; });
-      var P = { numero: ov.querySelector('#dtp-num').value.trim() || numeroLabel(n), fornecedor: fIn.value.trim().toUpperCase(), empresa: emp, fone: foneIn.value.trim(), contato: ov.querySelector('#dtp-cont').value.trim(), data: ov.querySelector('#dtp-data').value || hoje(),
-        pagamento: ov.querySelector('#dtp-pag').value.trim(), frete: ov.querySelector('#dtp-frete').value, entrega: ov.querySelector('#dtp-ent').value, solicitante: ov.querySelector('#dtp-sol').value.trim(), obs: ov.querySelector('#dtp-obs').value.trim(), semPreco: ov.querySelector('#dtp-sempreco').checked, itens: itens };
-      var falta = []; if (!P.fornecedor) falta.push('fornecedor'); if (!itens.length) falta.push('pelo menos uma tinta com quantidade');
-      if (falta.length) { toast('Falta: ' + falta.join(', '), 'var(--red)'); return null; }
-      if (P.fone) { fones[norm(P.fornecedor)] = P.fone; lsSet('dti_forn_fones', fones); }
-      return P;
+    function resumo() {
+      var e = escolhidos(), tkg = e.reduce(function (s, i) { return s + i.qtd; }, 0), tv = e.reduce(function (s, i) { return s + i.qtd * i.vkg; }, 0);
+      ov.querySelector('#dtp-res').textContent = e.length ? e.length + ' tinta(s) · ' + kg(tkg) + ' · ' + rs(tv) : 'Nenhuma tinta escolhida';
+      if (e.length) msg.textContent = '';
     }
-    function usouNumero() { lsSet('dti_ped_seq', n); }
-    function nomeArq(P) { return 'Pedido ' + P.numero + ' - Tintas ' + P.fornecedor.replace(/[\\/:*?"<>|]/g, '') + '.pdf'; }
+    sel.onchange = desenhar; lista.addEventListener('input', resumo);
+    desenhar();
+    ov.querySelector('#dtp-gerar').onclick = function () {
+      try {
+        var itens = escolhidos();
+        if (!itens.length) { msg.textContent = '⚠️ Digite a quantidade (kg) de pelo menos uma tinta.'; var f1 = lista.querySelector('input'); if (f1) f1.focus(); return; }
+        var fone = foneIn.value.trim(); if (fone) { fones[norm(sel.value)] = fone; lsSet('dti_forn_fones', fones); }
+        var P = { numero: numeroLabel(n), fornecedor: sel.value, empresa: (EMPS || []).filter(function (e) { return /italy/i.test(e.nome); })[0] || { nome: 'Italy Embalagens', cidade: 'São Miguel do Oeste', uf: 'SC' },
+          fone: fone, data: hoje(), obs: ov.querySelector('#dtp-obs').value.trim(), itens: itens };
+        lsSet('dti_ped_seq', n);
+        previa(P, 'ver');
+      } catch (er) { msg.textContent = 'Erro: ' + (er && er.message || er); }
+    };
+    empresas();
+    function nomeArq(P) { return 'Pedido ' + P.numero + ' - Tintas ' + String(P.fornecedor).replace(/[\\/:*?"<>|]/g, '') + '.pdf'; }
     function msgWpp(P) {
       var tot = P.itens.reduce(function (s, i) { return s + i.qtd * i.vkg; }, 0);
-      return 'Olá' + (P.contato ? ' ' + P.contato : '') + '! Segue o *pedido de compra ' + P.numero + '* da *' + (P.empresa.nome || 'Italy Embalagens') + '*:\n\n'
-        + P.itens.map(function (i) { return '• ' + (i.codigo ? i.codigo + ' – ' : '') + i.desc + ': *' + num(i.qtd, i.qtd % 1 ? 2 : 0) + ' kg*' + (P.semPreco || !i.vkg ? '' : ' (' + rs(i.vkg) + '/kg)'); }).join('\n')
-        + (P.semPreco ? '' : '\n\nTotal: *' + rs(tot) + '*') + (P.pagamento ? '\nPagamento: ' + P.pagamento : '') + (P.frete ? '\nFrete: ' + P.frete : '') + (P.entrega ? '\nEntrega desejada: ' + dataBR(P.entrega) : '') + (P.obs ? '\nObs.: ' + P.obs : '')
+      return 'Olá! Segue o *pedido de compra ' + P.numero + '* da *' + (P.empresa.nome || 'Italy Embalagens') + '*:\n\n'
+        + P.itens.map(function (i) { return '• ' + (i.codigo ? i.codigo + ' – ' : '') + i.desc + ': *' + num(i.qtd, i.qtd % 1 ? 2 : 0) + ' kg*'; }).join('\n')
+        + '\n\nTotal: *' + kg(P.itens.reduce(function (s, i) { return s + i.qtd; }, 0)) + '*' + (tot ? ' (referência ' + rs(tot) + ')' : '') + (P.obs ? '\nObs.: ' + P.obs : '')
         + '\n\nPor favor, confirme o recebimento. Obrigado!';
     }
     async function pdfBlob(P) { if (typeof window.dsGerarPdfBlob !== 'function') throw new Error('Gerador de PDF não carregou. Recarregue a página.'); return window.dsGerarPdfBlob(pedidoHtml(P), { retrato: true }); }
-    function baixar(blob, nome) { var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 4000); }
-    ov.addEventListener('click', async function (e) {
-      if (e.target.closest('[data-add]')) { tb.insertAdjacentHTML('beforeend', linha()); tb.lastElementChild.querySelector('input').focus(); return; }
-      var rm = e.target.closest('[data-rm]'); if (rm) { if (tb.children.length > 1) rm.closest('tr').remove(); else rm.closest('tr').querySelectorAll('input').forEach(function (i) { i.value = ''; }); recalc(); return; }
-      if (e.target.closest('[data-sug]')) { var b = porFornecedor().filter(baixo); if (!b.length) toast('Nenhuma tinta abaixo do mínimo' + (fIn.value ? ' deste fornecedor' : '') + '. (Defina o mínimo em ✏️ Alterar.)'); adicionarTintas(b); return; }
-      if (e.target.closest('[data-todas]')) { if (!fIn.value) return toast('Escolha o fornecedor primeiro', 'var(--red)'); adicionarTintas(porFornecedor()); return; }
-      var bt = e.target.closest('[data-ver],[data-pdf],[data-wpp]'); if (!bt) return;
-      var P = coletar(); if (!P) return;
-      usouNumero();
-      // 30/11: tudo acontece numa pré-visualização dentro do próprio sistema (sem janela "pop-up", que o navegador/app bloqueava)
-      previa(P, bt.hasAttribute('data-pdf') ? 'pdf' : (bt.hasAttribute('data-wpp') ? 'wpp' : 'ver'));
-    });
     function previa(P, acao) {
       var old = document.getElementById('dti-prev'); if (old) old.remove();
       var nome = nomeArq(P), BLOB = null, URLB = '';
@@ -86323,7 +86302,7 @@ window.__perTxt = function (p) {
 
   var css = document.createElement('style'); css.id = 'ds-tintas-css';
   css.textContent = '#page-tintas{padding:20px}.dti{display:grid;gap:14px;color:var(--text,#e2e8f0)}.dti-hd{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start}.dti-hd h1{margin:0;font-size:24px;font-weight:900}.dti-hd p{margin:4px 0 0;color:var(--text2,#94a3b8);font-size:13px}'
-    + '.dti-acts{display:flex;gap:8px;flex-wrap:wrap}.dti-b{min-height:42px;padding:0 16px;border-radius:11px;border:1px solid var(--border,#334155);background:var(--s2,#1e293b);color:var(--text,#e2e8f0);font:inherit;font-weight:800;cursor:pointer;width:auto}.dti-b:hover{border-color:#3b82f6}.dti-b.pri{background:linear-gradient(135deg,#2563eb,#1d4ed8);border-color:#2563eb;color:#fff}#dti-prev{position:fixed;inset:0;z-index:100600;background:#334155;display:flex;flex-direction:column}#dti-prev .dtp-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 14px;background:#0f172a;color:#e2e8f0;border-bottom:1px solid #1e293b}#dti-prev .dtp-bar>b{font-size:15px}#dti-prev .dtp-st{font-size:13px;font-weight:700;flex:1;min-width:180px}#dti-prev .dtp-st a{color:#60a5fa}#dti-prev .dtp-bts{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}#dti-prev .dtp-area{flex:1;overflow:auto;padding:16px;display:flex;justify-content:center}#dti-prev iframe{width:min(940px,100%);height:100%;min-height:1250px;border:0;background:#fff;border-radius:6px;box-shadow:0 10px 40px rgba(0,0,0,.4)}.dti-b.ped{background:linear-gradient(135deg,#16a34a,#15803d);border-color:#16a34a;color:#fff}.dti-b.wpp{background:#25d366;border-color:#25d366;color:#052e16}.dti-ck{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;cursor:pointer}.dti-b.del{color:#ef4444;border-color:rgba(239,68,68,.5);margin-right:auto}.dti-b[disabled]{opacity:.6;cursor:wait}'
+    + '.dti-acts{display:flex;gap:8px;flex-wrap:wrap}.dti-b{min-height:42px;padding:0 16px;border-radius:11px;border:1px solid var(--border,#334155);background:var(--s2,#1e293b);color:var(--text,#e2e8f0);font:inherit;font-weight:800;cursor:pointer;width:auto}.dti-b:hover{border-color:#3b82f6}.dti-b.pri{background:linear-gradient(135deg,#2563eb,#1d4ed8);border-color:#2563eb;color:#fff}#toast{z-index:2147483600!important}#dti-prev{position:fixed;inset:0;z-index:100600;background:#334155;display:flex;flex-direction:column}#dti-prev .dtp-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 14px;background:#0f172a;color:#e2e8f0;border-bottom:1px solid #1e293b}#dti-prev .dtp-bar>b{font-size:15px}#dti-prev .dtp-st{font-size:13px;font-weight:700;flex:1;min-width:180px}#dti-prev .dtp-st a{color:#60a5fa}#dti-prev .dtp-bts{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}#dti-prev .dtp-area{flex:1;overflow:auto;padding:16px;display:flex;justify-content:center}#dti-prev iframe{width:min(940px,100%);height:100%;min-height:1250px;border:0;background:#fff;border-radius:6px;box-shadow:0 10px 40px rgba(0,0,0,.4)}.dtp-topo{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}.dtp-topo label,.dtp-obs{display:grid;gap:5px;font-size:12px;font-weight:800;color:var(--text2,#94a3b8)}.dtp-topo small,.dtp-obs small{font-weight:600;opacity:.8}.dtp-obs{margin-top:12px}.dtp-msg{margin-top:10px;color:#ef4444;font-weight:800;font-size:14px;min-height:1em}.dtp-res{margin-right:auto;font-weight:800;font-size:13.5px;align-self:center}#dtp-lista td small{display:block;font-size:11px;color:var(--text2,#94a3b8);margin-left:22px}@media (max-width:760px){.dtp-topo{grid-template-columns:1fr}}.dti-b.ped{background:linear-gradient(135deg,#16a34a,#15803d);border-color:#16a34a;color:#fff}.dti-b.wpp{background:#25d366;border-color:#25d366;color:#052e16}.dti-ck{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;cursor:pointer}.dti-b.del{color:#ef4444;border-color:rgba(239,68,68,.5);margin-right:auto}.dti-b[disabled]{opacity:.6;cursor:wait}'
     + '.dti-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.dti-cards.sm{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.dti-c{padding:14px 16px;border-radius:14px;border:1px solid var(--border,#334155);background:var(--s1,#111827)}.dti-c span{display:block;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--text2,#94a3b8)}.dti-c b{display:block;font-size:22px;font-weight:900;margin-top:4px}.dti-c small{display:block;font-size:12px;color:var(--text2,#94a3b8);margin-top:2px}.dti-c.al{border-color:rgba(245,158,11,.6)}.dti-c.al b{color:#f59e0b}'
     + '.dti-bar{display:grid;gap:8px}.dti-in{width:100%;min-height:42px;padding:0 12px;border-radius:10px;border:1px solid var(--border,#334155);background:var(--s1,#0f172a);color:inherit;font:inherit;box-sizing:border-box}.dti-in.sm{min-height:38px}.dti-in.n{text-align:right}'
     + '.dti-ch{display:flex;gap:6px;flex-wrap:wrap}.dti-ch button{min-height:34px;padding:0 12px;border-radius:999px;border:1px solid var(--border,#334155);background:transparent;color:inherit;font:inherit;font-size:12.5px;font-weight:800;cursor:pointer;width:auto}.dti-ch button.on{background:#2563eb;border-color:#2563eb;color:#fff}'
