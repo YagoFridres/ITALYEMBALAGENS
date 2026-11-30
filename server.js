@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261130161630';
-const SW_RUNTIME_VERSION = '20261130161630';
+const PATCH_RUNTIME_VERSION = '20261130162541';
+const SW_RUNTIME_VERSION = '20261130162541';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -27943,7 +27943,7 @@ app.post('/api/chapas_estoque', authMiddleware, async (req, res) => {
       if (!_forcarNovo) {
         try {
           const ehRetN = /^retalho/i.test(String(payload.categoria || ''));
-          const { data: parecidos } = await supabase.from('chapas_estoque_v2').select('id,nome_uso,nome,categoria,quantidade,quantidade_atual,fornecedor,nomenclatura,tamanho,deleted_at').eq('fornecedor', payload.fornecedor).eq('nomenclatura', payload.nomenclatura).eq('tamanho', payload.tamanho).limit(20);
+          const { data: parecidos } = await supabase.from('chapas_estoque_v2').select('*').eq('fornecedor', payload.fornecedor).eq('nomenclatura', payload.nomenclatura).eq('tamanho', payload.tamanho).limit(20);
           const existente = (parecidos || []).find((r) => !r.deleted_at && /^retalho/i.test(String(r.categoria || '')) === ehRetN) || null;
           if (existente) {
             const qtdEx = Math.trunc(Number(existente.quantidade_atual ?? existente.quantidade ?? 0));
