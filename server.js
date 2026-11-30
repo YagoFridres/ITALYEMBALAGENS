@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261130165102';
-const SW_RUNTIME_VERSION = '20261130165102';
+const PATCH_RUNTIME_VERSION = '20261130170429';
+const SW_RUNTIME_VERSION = '20261130170429';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -28425,7 +28425,8 @@ app.get('/api/tintas', authMiddleware, async (req, res) => {
     const { data, error } = await supabase.from('tintas_estoque').select('*').order('fornecedor', { ascending: true }).order('descricao', { ascending: true }).limit(5000);
     if (error) throw error;
     setNoCache(res);
-    return ok(res, (data || []).filter((t) => req.query.inativas === '1' || t.ativo !== false));
+    const tipoQ = String(req.query.tipo || '').trim(); // 30/11: tinta | cola
+    return ok(res, (data || []).filter((t) => (req.query.inativas === '1' || t.ativo !== false) && (!tipoQ || String(t.tipo || 'tinta') === tipoQ)));
   } catch (e) { return res.status(500).json({ ok: false, error: String(e.message || e) }); }
 });
 app.get('/api/tintas_movimentos', authMiddleware, async (req, res) => {
@@ -28444,11 +28445,11 @@ app.post('/api/tintas', authMiddleware, _chapaDedupeMw, async (req, res) => {
   try {
     const b = req.body || {};
     const row = { codigo: _tStr(b.codigo).toUpperCase() || null, descricao: _tStr(b.descricao).toUpperCase(), fornecedor: _tStr(b.fornecedor).toUpperCase() || null, cor: _tStr(b.cor) || null,
-      custo_kg: _tNum(b.custo_kg), estoque_minimo_kg: _tNum(b.estoque_minimo_kg), estoque_kg: 0, obs: _tStr(b.obs) || null, ativo: true };
+      custo_kg: _tNum(b.custo_kg), estoque_minimo_kg: _tNum(b.estoque_minimo_kg), estoque_kg: 0, obs: _tStr(b.obs) || null, ativo: true, tipo: b.tipo === 'cola' ? 'cola' : 'tinta' };
     if (!row.descricao) return res.status(400).json({ ok: false, error: 'Informe a descrição da tinta' });
     if (row.codigo) {
       const { data: ex } = await supabase.from('tintas_estoque').select('id,descricao,fornecedor').eq('codigo', row.codigo).eq('ativo', true).limit(5);
-      const igual = (ex || []).find((t) => _tStr(t.fornecedor).toUpperCase() === _tStr(row.fornecedor).toUpperCase());
+      const igual = (ex || []).find((t) => _tStr(t.fornecedor).toUpperCase() === _tStr(row.fornecedor).toUpperCase() && String(t.tipo || 'tinta') === row.tipo);
       if (igual && b.forcar_novo !== true) return res.status(409).json({ ok: false, duplicado: true, existente: igual, error: `Já existe a tinta ${row.codigo} (${igual.descricao}) do fornecedor ${igual.fornecedor || '—'}.` });
     }
     const { data, error } = await supabase.from('tintas_estoque').insert([row]).select().single();
@@ -28482,8 +28483,9 @@ app.post('/api/tintas/compra', authMiddleware, _chapaDedupeMw, async (req, res) 
     const itens = (Array.isArray(b.itens) ? b.itens : []).map((it) => ({ tinta_id: _tStr(it.tinta_id), codigo: _tStr(it.codigo).toUpperCase(), descricao: _tStr(it.descricao).toUpperCase(), qtd_kg: _tNum(it.qtd_kg), valor_kg: _tNum(it.valor_kg) })).filter((it) => (it.descricao || it.codigo || it.tinta_id) && it.qtd_kg > 0);
     if (!fornecedor) return res.status(400).json({ ok: false, error: 'Informe o fornecedor' });
     if (!itens.length) return res.status(400).json({ ok: false, error: 'Coloque pelo menos um item com quantidade' });
+    const tipoC = b.tipo === 'cola' ? 'cola' : 'tinta';
     const { data: todas } = await supabase.from('tintas_estoque').select('*').eq('ativo', true).limit(5000);
-    const lista = todas || [];
+    const lista = (todas || []).filter((t) => String(t.tipo || 'tinta') === tipoC);
     const usuario = _comprasChapasUser(req), compraRef = 'TC-' + Date.now().toString(36).toUpperCase();
     const out = [];
     for (const it of itens) {
@@ -28491,7 +28493,7 @@ app.post('/api/tintas/compra', authMiddleware, _chapaDedupeMw, async (req, res) 
       if (!t && it.codigo) t = lista.find((x) => _tStr(x.codigo).toUpperCase() === it.codigo && _tStr(x.fornecedor).toUpperCase() === fornecedor);
       if (!t && !it.codigo && it.descricao) t = lista.find((x) => _tStr(x.descricao).toUpperCase() === it.descricao && _tStr(x.fornecedor).toUpperCase() === fornecedor);
       if (!t) {
-        const ins = await supabase.from('tintas_estoque').insert([{ codigo: it.codigo || null, descricao: it.descricao || it.codigo, fornecedor, custo_kg: it.valor_kg, estoque_kg: 0, estoque_minimo_kg: 0, ativo: true }]).select().single();
+        const ins = await supabase.from('tintas_estoque').insert([{ codigo: it.codigo || null, descricao: it.descricao || it.codigo, fornecedor, custo_kg: it.valor_kg, estoque_kg: 0, estoque_minimo_kg: 0, ativo: true, tipo: tipoC }]).select().single();
         if (ins.error) throw ins.error;
         t = ins.data; lista.push(t);
       }
@@ -28521,6 +28523,11 @@ app.post('/api/tintas/:id/movimento', authMiddleware, _chapaDedupeMw, async (req
     const novo = await _tintaAplicarMov(t, delta, tipo === 'entrada' && _tNum(b.valor_kg) > 0 ? _tNum(b.valor_kg) : 0);
     return ok(res, { estoque_kg: novo, movimento: mv.data });
   } catch (e) { return res.status(500).json({ ok: false, error: String(e.message || e) }); }
+});
+/* 30/11: estoques (tintas, colas, facas, clichês) — manda o PDF pelo e-mail do ATENDIMENTO */
+app.post('/api/estoques/enviar-email', authMiddleware, async (req, res) => {
+  try { return ok(res, await _emailEnviarPdf('orcamentos', req.body || {})); }
+  catch (e) { return res.status(e.status || 500).json({ ok: false, error: String(e.message || e) }); }
 });
 app.post('/api/tintas_movimentos/:id/desfazer', authMiddleware, _chapaDedupeMw, async (req, res) => {
   try {

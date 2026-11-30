@@ -71433,7 +71433,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     'vendedores': ['maleta', 'Vendedores'], 'comissoes': ['pct', 'Comissões'],
     '@papelao': ['carrinho', 'Compra de Papelão'], 'fornecedores': ['caminhao', 'Fornecedores'], 'estoque': ['camadas', 'Estoque de Chapas'],
     'entradas-estoque': ['entrada', 'Entradas e Saídas'], 'saidas-estoque': ['saida', 'Entradas e Saídas'], 'checklist-recebimento': ['check', 'Checklist de Recebimento'],
-    'facas1': ['faca', 'Estoque de Facas'], 'tintas': ['paleta', 'Estoque de Tintas'], 'cliches': ['carimbo', 'Estoque de Clichês'], 'gramaturas': ['balanca', 'Gramaturas'],
+    'facas1': ['faca', 'Estoque de Facas'], 'tintas': ['paleta', 'Outros Estoques'], 'cliches': ['carimbo', 'Estoque de Clichês'], 'gramaturas': ['balanca', 'Gramaturas'],
     'simd': ['reciclar', 'Simulador de Desperdício'], 'almoxarifado': ['caixa', 'Almoxarifado'],
     'inconformidades': ['alerta', 'Inconformidades'], 'caixas-perdidas': ['caixax', 'Caixas Perdidas'],
     'maquinas': ['maquina', 'Máquinas'], 'fluxos': ['fluxo', 'Fluxos'], 'tipos-caixa': ['caixa', 'Tipos de Caixa'], 'cores-impressao': ['paleta', 'Cores de Impressão'],
@@ -71447,7 +71447,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     { id: 'ng-ds-producao', nome: 'Produção', ico: 'fabrica', itens: ['pcp', 'ofmaq', 'historico-passagens'] },
     { id: 'ng-ds-comercial', nome: 'Cadastros', ico: 'pessoas', itens: ['clientes', 'tipos-caixa', 'cores-impressao', 'gramaturas', 'operadores', 'vendedores', 'mapa-clientes', 'roteiro-semana'] },
     { id: 'ng-ds-compras', nome: 'Compras', ico: 'carrinho', itens: ['@papelao', 'almoxarifado', 'fornecedores'] },
-    { id: 'ng-ds-estoque', nome: 'Estoque', ico: 'camadas', itens: ['estoque', 'entradas-estoque', 'checklist-recebimento', 'facas1', 'tintas', 'cliches', 'simd'] },
+    { id: 'ng-ds-estoque', nome: 'Estoque', ico: 'camadas', itens: ['estoque', 'entradas-estoque', 'checklist-recebimento', 'tintas', 'simd'] },
     { id: 'ng-ds-qualidade', nome: 'Qualidade', ico: 'escudo', itens: ['inconformidades', 'caixas-perdidas'] },
     { id: 'ng-ds-fabrica', nome: 'Máquinas', ico: 'maquina', itens: ['maquinas', 'tempos-reais'] },
     { id: 'ng-ds-gestao', nome: 'Financeiro', ico: 'carteira', itens: ['orcamentos', 'comissoes', 'toneladas-vendidas', 'central-custos', 'relatorios'] },
@@ -71455,12 +71455,12 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     { id: 'ng-ds-sistema', nome: 'Sistema', ico: 'ajustes', itens: ['usuarios', 'configuracoes'] }
   ];
   var CENTRAL = ['pcp'];
-  var ESCONDER = ['dashboard', 'lancamento', '@jarvis', 'fluxos'];
+  var ESCONDER = ['dashboard', 'lancamento', '@jarvis', 'fluxos', 'facas1', 'cliches']; // 30/11: Facas e Clichês viraram abas de "Outros Estoques"
 
   // um emoji por área — o mesmo no computador, tablet e celular
   var EMO = { 'hub': '🏠', 'pcp': '📋', 'ofmaq': '🛠️', 'historico-passagens': '🕒', 'roteiro-semana': '🗓️', 'clientes': '👥', 'tipos-caixa': '🗃️', 'cores-impressao': '🎨',
     'operadores': '👷', 'vendedores': '💼', 'mapa-clientes': '🗺️', '@papelao': '🛒', 'compras': '🛒', 'almoxarifado': '🧰', 'fornecedores': '🚚', 'estoque': '🧱',
-    'entradas-estoque': '🔄', 'saidas-estoque': '🔄', 'checklist-recebimento': '✅', 'facas1': '🔪', 'tintas': '🖌️', 'cliches': '🖋️', 'gramaturas': '⚖️',
+    'entradas-estoque': '🔄', 'saidas-estoque': '🔄', 'checklist-recebimento': '✅', 'facas1': '🔪', 'tintas': '🗄️', 'cliches': '🖋️', 'gramaturas': '⚖️',
     'toneladas-vendidas': '🏋️', 'simd': '♻️', 'inconformidades': '⚠️', 'caixas-perdidas': '🗑️', 'maquinas': '🖨️', 'fluxos': '🔀', 'tempos-reais': '⏱️',
     'orcamentos': '🧾', 'comissoes': '💵', 'central-custos': '🏦', 'relatorios': '📊', '@chat': '💬', 'agenda': '📅', 'usuarios': '👤', 'configuracoes': '🔧',
     'dashboard': '📈', 'lancamento': '🗄️', '@jarvis': '🤖' };
@@ -85877,7 +85877,11 @@ window.__perTxt = function (p) {
 (function () {
   if (window.__dsTintasOk) return; window.__dsTintasOk = true;
   var PG = 'tintas';
-  var S = { lista: null, movs: null, q: '', forn: '', baixo: false, carregando: false };
+  var S = { lista: null, movs: null, q: '', forn: '', baixo: false, carregando: false, tipo: 'tinta' };
+  try { var _tp = localStorage.getItem('dos_tipo'); if (_tp === 'cola') S.tipo = 'cola'; } catch (_) {}
+  /* 30/11: a mesma tela serve para TINTAS e COLAS (mesmo gênero: só troca a palavra) */
+  function W(s) { return S.tipo === 'cola' ? String(s == null ? '' : s).replace(/TINTAS/g, 'COLAS').replace(/Tintas/g, 'Colas').replace(/tintas/g, 'colas').replace(/Tinta/g, 'Cola').replace(/tinta/g, 'cola') : s; }
+  function ICO() { return S.tipo === 'cola' ? '🧪' : '🖌️'; }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function num(v, d) { return (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: d || 0, maximumFractionDigits: d == null ? 3 : d }); }
   function kg(v) { return num(v, Number(v) % 1 ? 2 : 0) + ' kg'; }
@@ -85886,7 +85890,7 @@ window.__perTxt = function (p) {
   function norm(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase(); }
   function hoje() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   function dataBR(v) { var s = String(v || '').slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s.split('-').reverse().join('/') : '—'; }
-  function toast(m, c) { try { window.toast(m, c); } catch (_) { alert(m); } }
+  function toast(m, c) { m = W(m); try { window.toast(m, c); } catch (_) { alert(m); } }
   function api(m, u, b) { return window.apiFetch(u, b !== undefined ? { method: m, body: b } : { method: m }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok || (j && j.ok === false)) { var e = new Error((j && j.error) || ('Falha (' + r.status + ')')); e.j = j; throw e; } return j && j.data !== undefined ? j.data : j; }); }); }
   var CORES = [[/PRETO/, '#111827'], [/BRANC/, '#f8fafc'], [/VERMELH/, '#dc2626'], [/VERDE LIM/, '#84cc16'], [/VERDE BAND/, '#15803d'], [/VERDE/, '#16a34a'], [/AZUL/, '#2563eb'], [/MARROM/, '#7c2d12'], [/AMAREL/, '#facc15'], [/LARANJ/, '#f97316'], [/ROX|VIOLET/, '#7c3aed'], [/ROSA|MAGENT/, '#db2777'], [/CINZ/, '#6b7280'], [/DOURAD|OURO/, '#ca8a04'], [/PRATA/, '#9ca3af'], [/BORDO|VINHO/, '#7f1d1d'], [/CYAN|CIANO/, '#06b6d4']];
   function corDe(t) { if (t && t.cor && /^#[0-9a-f]{3,8}$/i.test(t.cor)) return t.cor; var d = norm(t && t.descricao); for (var i = 0; i < CORES.length; i++) if (CORES[i][0].test(d)) return CORES[i][1]; return '#94a3b8'; }
@@ -85903,8 +85907,8 @@ window.__perTxt = function (p) {
   function carregar(forcar) {
     if (S.lista && !forcar) return Promise.resolve();
     S.carregando = true;
-    return Promise.all([api('GET', '/api/tintas?_=' + Date.now()), api('GET', '/api/tintas_movimentos?limit=3000&_=' + Date.now()).catch(function () { return []; })]).then(function (r) {
-      S.lista = Array.isArray(r[0]) ? r[0] : []; S.movs = Array.isArray(r[1]) ? r[1] : [];
+    return Promise.all([api('GET', '/api/tintas?tipo=' + S.tipo + '&_=' + Date.now()), api('GET', '/api/tintas_movimentos?limit=3000&_=' + Date.now()).catch(function () { return []; })]).then(function (r) {
+      S.lista = Array.isArray(r[0]) ? r[0] : []; var _ids = {}; S.lista.forEach(function (t) { _ids[t.id] = 1; }); S.movs = (Array.isArray(r[1]) ? r[1] : []).filter(function (m) { return _ids[m.tinta_id]; });
     }).finally(function () { S.carregando = false; });
   }
   function filtradas() {
@@ -85919,16 +85923,16 @@ window.__perTxt = function (p) {
   function ultimaCompra(t) { var m = (S.movs || []).filter(function (x) { return x.tinta_id === t.id && x.tipo === 'entrada' && !x.desfeito && x.origem === 'compra'; })[0]; return m; }
   function render() {
     var p = document.getElementById('page-' + PG); if (!p) return;
-    if (!S.lista) { p.innerHTML = '<div class="dti"><div class="dti-vz">Carregando tintas…</div></div>'; return; }
+    if (!S.lista) { p.innerHTML = W('<div class="dti">' + abasHtml(S.tipo) + '<div class="dti-vz">Carregando tintas…</div></div>'); return; }
     var todas = S.lista, l = filtradas();
     var totKg = todas.reduce(function (s, t) { return s + (Number(t.estoque_kg) || 0); }, 0), totV = todas.reduce(function (s, t) { return s + valorEst(t); }, 0);
     var nBaixo = todas.filter(baixo).length;
     var forns = Array.from(new Set(todas.map(function (t) { return norm(t.fornecedor); }).filter(Boolean))).sort();
     var ultC = (S.movs || []).filter(function (m) { return m.origem === 'compra' && !m.desfeito; })[0];
     var foco = document.activeElement && document.activeElement.id === 'dti-q';
-    p.innerHTML = '<div class="dti">'
-      + '<div class="dti-hd"><div><h1>🖌️ Estoque de Tintas</h1><p>Guarde o custo por kg de cada tinta e lance as notas de compra — não precisa mais procurar as notas.</p></div>'
-      + '<div class="dti-acts"><button type="button" class="dti-b ped" data-a="pedido">🛒 Pedido de compra (PDF / WhatsApp)</button><button type="button" class="dti-b pri" data-a="compra">🧾 Lançar compra (nota)</button><button type="button" class="dti-b" data-a="nova">＋ Nova tinta</button><button type="button" class="dti-b" data-a="hist">📜 Histórico</button><button type="button" class="dti-b" data-a="print">🖨 Imprimir</button></div></div>'
+    p.innerHTML = W('<div class="dti">' + abasHtml(S.tipo)
+      + '<div class="dti-hd"><div><h1>' + ICO() + ' Estoque de Tintas</h1><p>Guarde o custo por kg de cada tinta e lance as notas de compra — não precisa mais procurar as notas.</p></div>'
+      + '<div class="dti-acts"><button type="button" class="dti-b ent" data-a="ent">＋ Dar entrada</button><button type="button" class="dti-b sai" data-a="sai">－ Dar saída</button><button type="button" class="dti-b ped" data-a="pedido">🛒 Pedido de compra</button><button type="button" class="dti-b pri" data-a="compra">🧾 Lançar nota</button><button type="button" class="dti-b" data-a="nova">＋ Nova tinta</button><button type="button" class="dti-b" data-a="hist">📜 Histórico</button></div></div>'
       + '<div class="dti-cards">'
       + '<div class="dti-c"><span>Tintas cadastradas</span><b>' + num(todas.length, 0) + '</b><small>' + forns.length + ' fornecedor(es)</small></div>'
       + '<div class="dti-c"><span>Em estoque</span><b>' + kg(totKg) + '</b><small>Soma de todas as tintas</small></div>'
@@ -85952,7 +85956,7 @@ window.__perTxt = function (p) {
             + '<td data-l="Última compra">' + (uc ? dataBR(uc.data) + '<small>' + kg(uc.qtd_kg) + ' a ' + rs(uc.valor_kg) + '/kg' + (uc.nf ? ' · NF ' + esc(uc.nf) : '') + '</small>' : (t.ultima_compra ? dataBR(t.ultima_compra) : '—')) + '</td>'
             + '<td data-l="" class="dti-ac"><button type="button" class="dti-ic sai" data-mov="saida" data-id="' + esc(t.id) + '" title="Usar / dar saída">－ Saída</button><button type="button" class="dti-ic ent" data-mov="entrada" data-id="' + esc(t.id) + '" title="Dar entrada avulsa">＋ Entrada</button><button type="button" class="dti-ic" data-hist="' + esc(t.id) + '" title="Histórico e preços">📜</button><button type="button" class="dti-ic" data-edit="' + esc(t.id) + '" title="Alterar">✏️</button></td></tr>';
         }).join('') : '<tr><td colspan="8" class="dti-vz">' + (todas.length ? 'Nenhuma tinta com esse filtro.' : 'Nenhuma tinta cadastrada ainda. Clique em <b>🧾 Lançar compra (nota)</b> para cadastrar várias de uma vez.') + '</td></tr>')
-      + '</tbody></table></div></div></div>';
+      + '</tbody></table></div></div></div>');
     var q = document.getElementById('dti-q');
     if (q) { q.oninput = function () { S.q = q.value; clearTimeout(q.__t); q.__t = setTimeout(function () { render(); var q2 = document.getElementById('dti-q'); if (q2) { q2.focus(); q2.setSelectionRange(q2.value.length, q2.value.length); } }, 150); }; if (foco) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
   }
@@ -85965,6 +85969,7 @@ window.__perTxt = function (p) {
     if (a === 'nova') return modalTinta(null);
     if (a === 'hist') return modalHist(null);
     if (a === 'print') return imprimir();
+    if (a === 'ent' || a === 'sai') return modalMovRapido(a === 'ent' ? 'entrada' : 'saida');
     if (b.hasAttribute('data-forn')) { S.forn = b.getAttribute('data-forn'); return render(); }
     if (b.hasAttribute('data-baixo')) { S.baixo = !S.baixo; return render(); }
     var t = function (id) { return (S.lista || []).filter(function (x) { return String(x.id) === String(id); })[0]; };
@@ -85975,6 +85980,7 @@ window.__perTxt = function (p) {
 
   /* ---------- modais ---------- */
   function modal(titulo, sub, corpo, botoes, largura) {
+    titulo = W(titulo); sub = W(sub); corpo = W(corpo); botoes = botoes && W(botoes);
     var ov = document.createElement('div'); ov.className = 'dti-ov';
     ov.innerHTML = '<div class="dti-m" role="dialog" aria-modal="true" style="max-width:' + (largura || 640) + 'px"><header><div><h2>' + esc(titulo) + '</h2>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div><button type="button" class="dti-x" data-x aria-label="Fechar">✕</button></header><div class="dti-mb">' + corpo + '</div><footer>' + (botoes || '<button type="button" class="dti-b" data-x>Fechar</button>') + '</footer></div>';
     var fechar = function () { ov.remove(); document.removeEventListener('keydown', k, true); };
@@ -86035,7 +86041,7 @@ window.__perTxt = function (p) {
       if (falta.length) return toast('Falta: ' + falta.join(', '), 'var(--red)');
       if (!(e.isTrusted && e.detail > 0)) return;
       var solta = travar(sv, 'Lançando…');
-      api('POST', '/api/tintas/compra', { fornecedor: forn, data: ov.querySelector('#dtc-data').value, nf: ov.querySelector('#dtc-nf').value.trim(), pagamento: ov.querySelector('#dtc-pag').value.trim(), frete: ov.querySelector('#dtc-frete').value, obs: ov.querySelector('#dtc-obs').value.trim(), itens: itens })
+      api('POST', '/api/tintas/compra', { tipo: S.tipo, fornecedor: forn, data: ov.querySelector('#dtc-data').value, nf: ov.querySelector('#dtc-nf').value.trim(), pagamento: ov.querySelector('#dtc-pag').value.trim(), frete: ov.querySelector('#dtc-frete').value, obs: ov.querySelector('#dtc-obs').value.trim(), itens: itens })
         .then(function (r) { toast('✓ Compra lançada: ' + itens.length + ' item(ns), ' + rs(r && r.total), 'var(--green)'); ov.fechar(); return carregar(true).then(render); })
         .catch(function (er) { solta(); toast('Erro: ' + er.message, 'var(--red)'); });
     });
@@ -86086,6 +86092,7 @@ window.__perTxt = function (p) {
       + '<div class="rod"><span>' + esc(E.nome || 'Italy Embalagens') + ' · Pedido ' + esc(P.numero) + '</span><span>Gerado pelo PCP Italy em ' + esc(new Date().toLocaleString('pt-BR')) + '</span></div>'
       + '</div></body></html>';
   }
+  var _pedidoHtmlBase = pedidoHtml; pedidoHtml = function (P) { return W(_pedidoHtmlBase(P)); };
   /* 30/11 (2): modal simples — escolhe o fornecedor, digita os kg de cada tinta e gera o pedido */
   function modalPedido() {
     var forns = Array.from(new Set((S.lista || []).map(function (t) { return t.fornecedor; }).filter(Boolean))).sort();
@@ -86130,7 +86137,7 @@ window.__perTxt = function (p) {
         var P = { numero: numeroLabel(n), fornecedor: sel.value, empresa: (EMPS || []).filter(function (e) { return /italy/i.test(e.nome); })[0] || { nome: 'Italy Embalagens', cidade: 'São Miguel do Oeste', uf: 'SC' },
           fone: fone, data: hoje(), obs: ov.querySelector('#dtp-obs').value.trim(), itens: itens };
         lsSet('dti_ped_seq', n);
-        previa(P, 'ver');
+        previaDoc({ titulo: 'Pedido ' + P.numero + ' · ' + P.fornecedor, html: pedidoHtml(P), nome: W(nomeArq(P)), wpp: W(msgWpp(P)), fone: P.fone, assunto: W('Pedido de compra ' + P.numero + ' — Tintas — Italy Embalagens'), mensagem: W(msgWpp(P)).replace(/\*/g, '') });
       } catch (er) { msg.textContent = 'Erro: ' + (er && er.message || er); }
     };
     empresas();
@@ -86215,7 +86222,7 @@ window.__perTxt = function (p) {
       var sv = e.target.closest('[data-salvar]'); if (!sv) return;
       var g = function (id) { var el = ov.querySelector('#' + id); return el ? el.value.trim() : ''; };
       if (!g('dtt-desc')) return toast('Informe a descrição da tinta', 'var(--red)');
-      var body = { codigo: g('dtt-cod'), descricao: g('dtt-desc'), fornecedor: g('dtt-forn'), custo_kg: pnum(g('dtt-custo')), estoque_minimo_kg: pnum(g('dtt-min')), obs: g('dtt-obs'), cor: corMexida ? g('dtt-cor') : (t.cor || null) };
+      var body = { tipo: S.tipo, codigo: g('dtt-cod'), descricao: g('dtt-desc'), fornecedor: g('dtt-forn'), custo_kg: pnum(g('dtt-custo')), estoque_minimo_kg: pnum(g('dtt-min')), obs: g('dtt-obs'), cor: corMexida ? g('dtt-cor') : (t.cor || null) };
       if (!ed) body.estoque_kg = pnum(g('dtt-qtd'));
       var solta = travar(sv);
       var ir = function (extra) { return api(ed ? 'PUT' : 'POST', ed ? '/api/tintas/' + encodeURIComponent(t.id) : '/api/tintas', Object.assign({}, body, extra || {})); };
@@ -86290,11 +86297,182 @@ window.__perTxt = function (p) {
     } catch (e) { toast('Não consegui abrir a impressão: ' + (e && e.message || e), 'var(--red)'); }
   }
 
+  /* ===== 30/11: OUTROS ESTOQUES — abas (Tintas · Colas · Facas · Clichês) + enviar/imprimir PDF de cada estoque ===== */
+  var ABAS = [['tinta', '🖌️', 'Tintas'], ['cola', '🧪', 'Colas'], ['faca', '🔪', 'Facas'], ['cliche', '🖋️', 'Clichês']];
+  function abasHtml(atual) {
+    return '<div class="dos-abas" data-dos-abas>' + ABAS.map(function (a) { return '<button type="button" class="dos-aba' + (a[0] === atual ? ' on' : '') + '" data-dos-aba="' + a[0] + '">' + a[1] + ' ' + a[2] + '</button>'; }).join('')
+      + '<button type="button" class="dos-env" data-dos-env="' + atual + '">📤 Enviar / Imprimir</button></div>';
+  }
+  function irAba(a) {
+    if (a === 'faca') return window.go('facas1');
+    if (a === 'cliche') return window.go('cliches');
+    var mudou = S.tipo !== a; S.tipo = a; try { localStorage.setItem('dos_tipo', a); } catch (_) {}
+    if (mudou) { S.lista = null; S.movs = null; S.q = ''; S.forn = ''; S.baixo = false; }
+    if (String(window._PAGE_ATUAL || '') !== PG) window.go(PG);
+    render(); carregar(true).then(render).catch(function () {});
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-dos-aba],[data-dos-env]'); if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    if (b.hasAttribute('data-dos-aba')) return irAba(b.getAttribute('data-dos-aba'));
+    enviarEstoque(b.getAttribute('data-dos-env'));
+  }, true);
+  // Facas e Clichês ganham as mesmas abas no topo
+  setInterval(function () {
+    [['page-facas1', 'faca'], ['page-cliches', 'cliche']].forEach(function (x) {
+      var p = document.getElementById(x[0]); if (!p || p.offsetParent === null) return;
+      var ab = p.querySelector(':scope > [data-dos-abas]');
+      if (!ab) { var d = document.createElement('div'); d.innerHTML = abasHtml(x[1]); p.insertBefore(d.firstChild, p.firstChild); }
+      else if (ab !== p.firstElementChild) p.insertBefore(ab, p.firstChild);
+    });
+  }, 500);
+
+  /* entrada / saída rápida: escolhe o item, digita os kg */
+  function modalMovRapido(tipo) {
+    var l = (S.lista || []).slice().sort(function (a, b) { return String(a.descricao).localeCompare(String(b.descricao), 'pt-BR'); });
+    if (!l.length) return toast('Nenhuma tinta cadastrada ainda.', 'var(--red)');
+    var sai = tipo === 'saida';
+    var ov = modal(sai ? 'Dar saída de tinta' : 'Dar entrada de tinta', sai ? 'Escolha a tinta e quantos kg foram usados.' : 'Escolha a tinta e quantos kg chegaram.', ''
+      + '<div class="dti-g"><label class="w3">Tinta *<select class="dti-in" id="dtr-t">' + l.map(function (t) { return '<option value="' + esc(t.id) + '">' + esc(t.descricao + (t.codigo ? ' · ' + t.codigo : '') + ' — tem ' + kg(t.estoque_kg)) + '</option>'; }).join('') + '</select></label>'
+      + '<label>Quantidade (kg) *<input class="dti-in" id="dtr-q" inputmode="decimal" autocomplete="off" placeholder="0"></label>'
+      + '<label class="w2">' + (sai ? 'Para que / qual OF' : 'NF / observação') + ' <small>(opcional)</small><input class="dti-in" id="dtr-o" autocomplete="off"></label></div><div class="dtp-msg" id="dtr-msg"></div>',
+      '<button type="button" class="dti-b" data-x>Cancelar</button><button type="button" class="dti-b ' + (sai ? 'sai' : 'ent') + '" id="dtr-ok">' + (sai ? '－ Dar saída' : '＋ Dar entrada') + '</button>', 560);
+    var msg = ov.querySelector('#dtr-msg');
+    setTimeout(function () { var q = ov.querySelector('#dtr-q'); if (q) q.focus(); }, 60);
+    ov.querySelector('#dtr-ok').onclick = function () {
+      var t = l.filter(function (x) { return String(x.id) === ov.querySelector('#dtr-t').value; })[0], q = pnum(ov.querySelector('#dtr-q').value), o = ov.querySelector('#dtr-o').value.trim();
+      if (!t) return; if (!(q > 0)) { msg.textContent = W('⚠️ Digite quantos kg.'); return; }
+      if (sai && q > (Number(t.estoque_kg) || 0) + 0.0001) { msg.textContent = W('⚠️ Só tem ' + kg(t.estoque_kg) + ' dessa tinta.'); return; }
+      var bt = this, solta = travar(bt);
+      api('POST', '/api/tintas/' + encodeURIComponent(t.id) + '/movimento', { tipo: tipo, qtd_kg: q, obs: sai ? o : '', nf: sai ? '' : o, data: hoje() })
+        .then(function (r) { toast('✓ ' + (sai ? 'Saída' : 'Entrada') + ' de ' + kg(q) + ' · ' + t.descricao + ' agora tem ' + kg(r && r.estoque_kg), 'var(--green)'); ov.fechar(); return carregar(true).then(render); })
+        .catch(function (er) { solta(); msg.textContent = 'Erro: ' + er.message; });
+    };
+  }
+
+  /* documento padrão Italy para relatórios de estoque */
+  function docHtml(o) {
+    var logo = location.origin + '/logo-italy.png';
+    return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>' + esc(o.titulo) + '</title><style>'
+      + '*{box-sizing:border-box}body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#0f172a;background:#fff}.pg{width:900px;margin:0 auto;padding:34px 40px}'
+      + '.top{display:flex;justify-content:space-between;align-items:center;gap:20px;padding-bottom:16px;border-bottom:4px solid #16a34a}.top img{height:70px;width:auto;display:block}.top b{display:block;font-size:12px;letter-spacing:.14em;color:#16a34a;text-transform:uppercase;margin-top:6px}.dt{text-align:right;font-size:13px;color:#334155}.dt b{display:block;font-size:18px;color:#0f172a;letter-spacing:0;text-transform:none}'
+      + 'h1{font-size:22px;margin:20px 0 4px}.sub{color:#475569;font-size:13px;margin:0 0 16px}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:16px}.cards div{background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:10px 12px}.cards span{display:block;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:#15803d;font-weight:800}.cards b{display:block;font-size:18px;margin-top:3px}'
+      + 'table{width:100%;border-collapse:collapse;font-size:13px}thead th{background:#14532d;color:#fff;text-align:left;padding:10px;font-size:11px;letter-spacing:.06em;text-transform:uppercase}tbody td{padding:9px 10px;border-bottom:1px solid #e2e8f0;vertical-align:top}tbody tr:nth-child(even) td{background:#f8fafc}.n{text-align:right;white-space:nowrap}.sw{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:7px;vertical-align:-1px;border:1px solid #cbd5e1}'
+      + '.rod{margin-top:24px;padding-top:10px;border-top:1px solid #e2e8f0;display:flex;justify-content:space-between;font-size:11px;color:#94a3b8}@media print{@page{size:A4;margin:10mm}.pg{width:auto;padding:0}}'
+      + '</style></head><body><div class="pg"><div class="top"><div><img src="' + esc(logo) + '" alt="Italy Embalagens"><b>' + esc(o.marca || 'Relatório de estoque') + '</b></div><div class="dt">Posição de<b>' + esc(dataBR(hoje())) + '</b></div></div>'
+      + '<h1>' + esc(o.titulo) + '</h1>' + (o.sub ? '<p class="sub">' + esc(o.sub) + '</p>' : '')
+      + (o.cards && o.cards.length ? '<div class="cards">' + o.cards.map(function (c) { return '<div><span>' + esc(c[0]) + '</span><b>' + esc(c[1]) + '</b></div>'; }).join('') + '</div>' : '')
+      + '<table><thead><tr>' + o.cols.map(function (c) { return '<th' + (c.n ? ' class="n"' : '') + '>' + esc(c.t) + '</th>'; }).join('') + '</tr></thead><tbody>'
+      + (o.linhas.length ? o.linhas.map(function (l) { return '<tr>' + l.map(function (v, i) { return '<td' + (o.cols[i] && o.cols[i].n ? ' class="n"' : '') + '>' + v + '</td>'; }).join('') + '</tr>'; }).join('') : '<tr><td colspan="' + o.cols.length + '" style="text-align:center;color:#94a3b8;padding:20px">Nada cadastrado.</td></tr>')
+      + '</tbody></table><div class="rod"><span>Italy Embalagens</span><span>Gerado pelo PCP Italy em ' + esc(new Date().toLocaleString('pt-BR')) + '</span></div></div></body></html>';
+  }
+  function lista2(j) { return Array.isArray(j) ? j : ((j && (j.data || j.rows || j.items)) || []); }
+  async function enviarEstoque(aba) {
+    try {
+      var o;
+      if (aba === 'tinta' || aba === 'cola') {
+        var velho = S.tipo; S.tipo = aba;
+        var l = S.lista && velho === aba ? S.lista : await api('GET', '/api/tintas?tipo=' + aba);
+        S.tipo = velho;
+        var totKg = l.reduce(function (s, t) { return s + (Number(t.estoque_kg) || 0); }, 0);
+        var nome = aba === 'cola' ? 'Colas' : 'Tintas';
+        o = { titulo: 'Estoque de ' + nome, marca: 'Estoque de ' + nome, sub: l.length + ' item(ns) cadastrados', cards: [['Itens', num(l.length, 0)], ['Em estoque', kg(totKg)]],
+          cols: [{ t: 'Código' }, { t: aba === 'cola' ? 'Cola' : 'Tinta' }, { t: 'Fornecedor' }, { t: 'Em estoque', n: 1 }],
+          linhas: l.slice().sort(function (a, b) { return String(a.descricao).localeCompare(String(b.descricao), 'pt-BR'); }).map(function (t) { return [esc(t.codigo || '—'), '<span class="sw" style="background:' + corDe(t) + '"></span><b>' + esc(t.descricao) + '</b>', esc(t.fornecedor || '—'), '<b>' + esc(kg(t.estoque_kg)) + '</b>']; }) };
+      } else if (aba === 'faca') {
+        var f = lista2(await api('GET', '/api/facas_estoque?limit=3000')).filter(function (x) { return x.ativo !== false; });
+        o = { titulo: 'Estoque de Facas', marca: 'Estoque de Facas', sub: f.length + ' faca(s)', cards: [['Facas', num(f.length, 0)]],
+          cols: [{ t: 'Nº' }, { t: 'Nome' }, { t: 'Medidas' }, { t: 'Clientes' }, { t: 'Localização' }],
+          linhas: f.map(function (x) { return [esc(x.numero || x.codigo || '—'), '<b>' + esc(x.nome || '—') + '</b>', esc(x.medidas || '—'), esc([].concat(x.clientes || []).map(function (c) { return c && (c.nome || c); }).join(', ') || '—'), esc(x.localizacao || x.local_armazenamento || '—')]; }) };
+      } else {
+        var c = lista2(await api('GET', '/api/cliches_estoque?limit=3000')).filter(function (x) { return x.ativo !== false; });
+        o = { titulo: 'Estoque de Clichês', marca: 'Estoque de Clichês', sub: c.length + ' clichê(s)', cards: [['Clichês', num(c.length, 0)], ['Unidades', num(c.reduce(function (s, x) { return s + (Number(x.quantidade_atual) || 0); }, 0), 0)]],
+          cols: [{ t: 'Código' }, { t: 'Nome' }, { t: 'Medidas' }, { t: 'Clientes' }, { t: 'Qtd', n: 1 }, { t: 'Local' }],
+          linhas: c.map(function (x) { return [esc(x.codigo || '—'), '<b>' + esc(x.nome || '—') + '</b>', esc(x.medidas || x.medida_produto || '—'), esc([].concat(x.clientes || []).map(function (k) { return k && (k.nome || k); }).join(', ') || '—'), esc(num(x.quantidade_atual, 0)), esc(x.localizacao || x.local_armazenamento || '—')]; }) };
+      }
+      var html = docHtml(o), arq = o.titulo + ' - Italy Embalagens - ' + dataBR(hoje()).replace(/\//g, '-') + '.pdf';
+      previaDoc({ titulo: o.titulo, html: html, nome: arq, wpp: 'Olá! Segue o *' + o.titulo.toLowerCase() + '* da *Italy Embalagens* (posição de ' + dataBR(hoje()) + ').', assunto: o.titulo + ' — Italy Embalagens', mensagem: 'Olá!\n\nSegue em anexo o ' + o.titulo.toLowerCase() + ' da Italy Embalagens (posição de ' + dataBR(hoje()) + ').\n\nQualquer dúvida, estamos à disposição.\n\nAtenciosamente,\nItaly Embalagens' });
+    } catch (er) { toast('Erro: ' + (er && er.message || er), 'var(--red)'); }
+  }
+
+  /* pré-visualização genérica: Imprimir · Baixar PDF · WhatsApp · E-mail (atendimento) */
+  function previaDoc(D) {
+    var old = document.getElementById('dti-prev'); if (old) old.remove();
+    var BLOB = null, URLB = '';
+    var pv = document.createElement('div'); pv.id = 'dti-prev';
+    pv.innerHTML = '<div class="dtp-bar"><b>' + esc(D.titulo) + '</b><span class="dtp-st" data-st></span>'
+      + '<div class="dtp-bts"><button type="button" class="dti-b" data-imp>🖨 Imprimir</button><button type="button" class="dti-b" data-pdf2>📄 Baixar PDF</button><button type="button" class="dti-b wpp" data-wpp2>🟢 WhatsApp</button><button type="button" class="dti-b mail" data-mail>✉️ E-mail</button><button type="button" class="dti-b" data-fe>✕ Fechar</button></div></div>'
+      + '<div class="dtp-area"><iframe title="Documento" data-fr></iframe></div>';
+    document.body.appendChild(pv);
+    var fr = pv.querySelector('[data-fr]'), st = pv.querySelector('[data-st]');
+    fr.srcdoc = D.html;
+    function status(t, cor) { st.innerHTML = t; st.style.color = cor || ''; }
+    function fechar() { pv.remove(); document.removeEventListener('keydown', k, true); if (URLB) setTimeout(function () { URL.revokeObjectURL(URLB); }, 60000); }
+    function k(ev) { if (ev.key === 'Escape' && !document.querySelector('.dti-ov.dos-mail')) { ev.stopPropagation(); fechar(); } }
+    document.addEventListener('keydown', k, true);
+    async function gerar() {
+      if (BLOB) return BLOB;
+      if (typeof window.dsGerarPdfBlob !== 'function') throw new Error('Gerador de PDF não carregou. Recarregue a página.');
+      status('Gerando o PDF…');
+      BLOB = await window.dsGerarPdfBlob(D.html, { retrato: true }); URLB = URL.createObjectURL(BLOB);
+      status('PDF pronto · <a href="' + URLB + '" download="' + esc(D.nome) + '" target="_blank" rel="noopener">clique aqui se não baixar sozinho</a>', '#22c55e');
+      return BLOB;
+    }
+    function clicar(href, baixarComo) { var a = document.createElement('a'); a.href = href; if (baixarComo) a.download = baixarComo; else { a.target = '_blank'; } a.rel = 'noopener'; document.body.appendChild(a); a.click(); setTimeout(function () { a.remove(); }, 2000); }
+    async function fazer(qual, btn) {
+      var solta = travar(btn, '…');
+      try {
+        if (qual === 'imp') { fr.contentWindow.focus(); fr.contentWindow.print(); return; }
+        await gerar();
+        if (qual === 'pdf') { clicar(URLB, D.nome); toast('✓ PDF baixado: ' + D.nome, 'var(--green)'); return; }
+        if (qual === 'mail') return emailForm(D, BLOB);
+        var arq = null; try { arq = new File([BLOB], D.nome, { type: 'application/pdf' }); } catch (_) {}
+        if (arq && navigator.canShare && navigator.canShare({ files: [arq] }) && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) {
+          try { await navigator.share({ files: [arq], title: D.titulo, text: D.wpp }); return; } catch (er) { if (er && er.name === 'AbortError') return; }
+        }
+        clicar(URLB, D.nome);
+        var fone = String(D.fone || '').replace(/\D/g, ''); if (fone && fone.length <= 11) fone = '55' + fone;
+        var link = 'https://wa.me/' + (fone || '') + '?text=' + encodeURIComponent(D.wpp || '');
+        clicar(link);
+        status('PDF baixado · no WhatsApp clique no 📎 e anexe "' + esc(D.nome) + '" · <a href="' + link + '" target="_blank" rel="noopener">abrir o WhatsApp de novo</a> · <a href="' + URLB + '" download="' + esc(D.nome) + '">baixar o PDF de novo</a>', '#22c55e');
+      } catch (er) { status('Não deu certo: ' + esc(er && er.message || er), '#ef4444'); }
+      finally { solta(); }
+    }
+    pv.addEventListener('click', function (ev) {
+      var b = ev.target.closest('button'); if (!b) return;
+      if (b.hasAttribute('data-fe')) return fechar();
+      if (b.hasAttribute('data-imp')) return fazer('imp', b);
+      if (b.hasAttribute('data-pdf2')) return fazer('pdf', b);
+      if (b.hasAttribute('data-wpp2')) return fazer('wpp', b);
+      if (b.hasAttribute('data-mail')) return fazer('mail', b);
+    });
+  }
+  function emailForm(D, blob) {
+    var ov = modal('Enviar por e-mail', 'Sai pelo e-mail do atendimento da Italy, com o PDF em anexo.', ''
+      + '<div class="dti-g"><label class="w3">Para *<input class="dti-in" id="dem-para" type="email" inputmode="email" placeholder="email@cliente.com.br (vários: separe com vírgula)" autocomplete="email"></label>'
+      + '<label class="w3">Assunto<input class="dti-in" id="dem-ass" value="' + esc(D.assunto || D.titulo) + '"></label>'
+      + '<label class="w3">Mensagem<textarea class="dti-in" id="dem-msg" rows="6" style="padding:10px;min-height:120px">' + esc(D.mensagem || '') + '</textarea></label></div>'
+      + '<div class="dti-dica">📎 ' + esc(D.nome) + '</div><div class="dtp-msg" id="dem-err"></div>',
+      '<button type="button" class="dti-b" data-x>Cancelar</button><button type="button" class="dti-b pri" id="dem-ok">✉️ Enviar</button>', 600);
+    ov.classList.add('dos-mail'); ov.style.zIndex = '100700';
+    var err = ov.querySelector('#dem-err');
+    try { api('GET', '/api/email-config/orcamentos').then(function (c) { if (c && c.user) ov.querySelector('header small').textContent = 'Sai de ' + c.user + (c.tem_senha ? '' : ' — ⚠️ este e-mail ainda não foi configurado no sistema') + ', com o PDF em anexo.'; }).catch(function () {}); } catch (_) {}
+    ov.querySelector('#dem-ok').onclick = function () {
+      var para = ov.querySelector('#dem-para').value.trim();
+      if (!para) { err.textContent = '⚠️ Digite o e-mail de quem vai receber.'; return; }
+      var bt = this, solta = travar(bt, 'Enviando…');
+      new Promise(function (ok, no) { var fr = new FileReader(); fr.onload = function () { ok(String(fr.result).split(',')[1]); }; fr.onerror = no; fr.readAsDataURL(blob); })
+        .then(function (b64) { return api('POST', '/api/estoques/enviar-email', { para: para, assunto: ov.querySelector('#dem-ass').value.trim(), mensagem: ov.querySelector('#dem-msg').value, pdf_base64: b64, nome_arquivo: D.nome }); })
+        .then(function (r) { toast('✓ E-mail enviado para ' + ((r && r.para) || [para]).join(', '), 'var(--green)'); ov.fechar(); })
+        .catch(function (er) { solta(); err.textContent = 'Não enviou: ' + er.message; });
+    };
+  }
+
   /* ---------- ciclo ---------- */
   var era = false;
   setInterval(function () {
     var a = ativa();
-    if (a && !era) { if (!/Estoque de Tintas/.test(document.title)) document.title = 'Estoque de Tintas — Italy PCP'; render(); carregar(true).then(render).catch(function (e) { var p = document.getElementById('page-' + PG); if (p) p.innerHTML = '<div class="dti"><div class="dti-vz">Erro ao carregar as tintas: ' + esc(e.message) + '</div></div>'; }); }
+    if (a && !era) { document.title = 'Outros Estoques — Italy PCP'; render(); carregar(true).then(render).catch(function (e) { var p = document.getElementById('page-' + PG); if (p) p.innerHTML = '<div class="dti"><div class="dti-vz">Erro ao carregar as tintas: ' + esc(e.message) + '</div></div>'; }); }
     else if (a && !document.querySelector('#page-' + PG + ' .dti')) render();
     era = a;
   }, 600);
@@ -86302,7 +86480,7 @@ window.__perTxt = function (p) {
 
   var css = document.createElement('style'); css.id = 'ds-tintas-css';
   css.textContent = '#page-tintas{padding:20px}.dti{display:grid;gap:14px;color:var(--text,#e2e8f0)}.dti-hd{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start}.dti-hd h1{margin:0;font-size:24px;font-weight:900}.dti-hd p{margin:4px 0 0;color:var(--text2,#94a3b8);font-size:13px}'
-    + '.dti-acts{display:flex;gap:8px;flex-wrap:wrap}.dti-b{min-height:42px;padding:0 16px;border-radius:11px;border:1px solid var(--border,#334155);background:var(--s2,#1e293b);color:var(--text,#e2e8f0);font:inherit;font-weight:800;cursor:pointer;width:auto}.dti-b:hover{border-color:#3b82f6}.dti-b.pri{background:linear-gradient(135deg,#2563eb,#1d4ed8);border-color:#2563eb;color:#fff}#toast{z-index:2147483600!important}#dti-prev{position:fixed;inset:0;z-index:100600;background:#334155;display:flex;flex-direction:column}#dti-prev .dtp-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 14px;background:#0f172a;color:#e2e8f0;border-bottom:1px solid #1e293b}#dti-prev .dtp-bar>b{font-size:15px}#dti-prev .dtp-st{font-size:13px;font-weight:700;flex:1;min-width:180px}#dti-prev .dtp-st a{color:#60a5fa}#dti-prev .dtp-bts{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}#dti-prev .dtp-area{flex:1;overflow:auto;padding:16px;display:flex;justify-content:center}#dti-prev iframe{width:min(940px,100%);height:100%;min-height:1250px;border:0;background:#fff;border-radius:6px;box-shadow:0 10px 40px rgba(0,0,0,.4)}.dtp-topo{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}.dtp-topo label,.dtp-obs{display:grid;gap:5px;font-size:12px;font-weight:800;color:var(--text2,#94a3b8)}.dtp-topo small,.dtp-obs small{font-weight:600;opacity:.8}.dtp-obs{margin-top:12px}.dtp-msg{margin-top:10px;color:#ef4444;font-weight:800;font-size:14px;min-height:1em}.dtp-res{margin-right:auto;font-weight:800;font-size:13.5px;align-self:center}#dtp-lista td small{display:block;font-size:11px;color:var(--text2,#94a3b8);margin-left:22px}@media (max-width:760px){.dtp-topo{grid-template-columns:1fr}}.dti-b.ped{background:linear-gradient(135deg,#16a34a,#15803d);border-color:#16a34a;color:#fff}.dti-b.wpp{background:#25d366;border-color:#25d366;color:#052e16}.dti-ck{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;cursor:pointer}.dti-b.del{color:#ef4444;border-color:rgba(239,68,68,.5);margin-right:auto}.dti-b[disabled]{opacity:.6;cursor:wait}'
+    + '.dti-acts{display:flex;gap:8px;flex-wrap:wrap}.dti-b{min-height:42px;padding:0 16px;border-radius:11px;border:1px solid var(--border,#334155);background:var(--s2,#1e293b);color:var(--text,#e2e8f0);font:inherit;font-weight:800;cursor:pointer;width:auto}.dti-b:hover{border-color:#3b82f6}.dti-b.pri{background:linear-gradient(135deg,#2563eb,#1d4ed8);border-color:#2563eb;color:#fff}#toast{z-index:2147483600!important}.dos-abas{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:6px;border-radius:14px;background:var(--s1,#111827);border:1px solid var(--border,#334155);margin-bottom:14px}.dos-aba{min-height:42px;padding:0 18px;border-radius:10px;border:0;background:transparent;color:var(--text2,#94a3b8);font:inherit;font-size:14px;font-weight:800;cursor:pointer;width:auto}.dos-aba:hover{color:var(--text,#e2e8f0);background:var(--s2,#1e293b)}.dos-aba.on{background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff}.dos-env{margin-left:auto;min-height:42px;padding:0 16px;border-radius:10px;border:1px solid rgba(34,197,94,.5);background:rgba(34,197,94,.12);color:#22c55e;font:inherit;font-weight:800;cursor:pointer;width:auto}html[data-theme="light"] .dos-abas{background:#fff;border-color:#e2e8f0}html[data-theme="light"] .dos-env{color:#15803d}@media (max-width:760px){.dos-abas{overflow-x:auto;flex-wrap:nowrap}.dos-aba,.dos-env{flex:0 0 auto}}.dti-b.ent{background:linear-gradient(135deg,#16a34a,#15803d);border-color:#16a34a;color:#fff}.dti-b.sai{background:linear-gradient(135deg,#dc2626,#b91c1c);border-color:#dc2626;color:#fff}.dti-b.mail{background:#0ea5e9;border-color:#0ea5e9;color:#fff}.dti-g .w3{grid-column:1/-1}#dti-prev{position:fixed;inset:0;z-index:100600;background:#334155;display:flex;flex-direction:column}#dti-prev .dtp-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 14px;background:#0f172a;color:#e2e8f0;border-bottom:1px solid #1e293b}#dti-prev .dtp-bar>b{font-size:15px}#dti-prev .dtp-st{font-size:13px;font-weight:700;flex:1;min-width:180px}#dti-prev .dtp-st a{color:#60a5fa}#dti-prev .dtp-bts{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}#dti-prev .dtp-area{flex:1;overflow:auto;padding:16px;display:flex;justify-content:center}#dti-prev iframe{width:min(940px,100%);height:100%;min-height:1250px;border:0;background:#fff;border-radius:6px;box-shadow:0 10px 40px rgba(0,0,0,.4)}.dtp-topo{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}.dtp-topo label,.dtp-obs{display:grid;gap:5px;font-size:12px;font-weight:800;color:var(--text2,#94a3b8)}.dtp-topo small,.dtp-obs small{font-weight:600;opacity:.8}.dtp-obs{margin-top:12px}.dtp-msg{margin-top:10px;color:#ef4444;font-weight:800;font-size:14px;min-height:1em}.dtp-res{margin-right:auto;font-weight:800;font-size:13.5px;align-self:center}#dtp-lista td small{display:block;font-size:11px;color:var(--text2,#94a3b8);margin-left:22px}@media (max-width:760px){.dtp-topo{grid-template-columns:1fr}}.dti-b.ped{background:linear-gradient(135deg,#16a34a,#15803d);border-color:#16a34a;color:#fff}.dti-b.wpp{background:#25d366;border-color:#25d366;color:#052e16}.dti-ck{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;cursor:pointer}.dti-b.del{color:#ef4444;border-color:rgba(239,68,68,.5);margin-right:auto}.dti-b[disabled]{opacity:.6;cursor:wait}'
     + '.dti-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.dti-cards.sm{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.dti-c{padding:14px 16px;border-radius:14px;border:1px solid var(--border,#334155);background:var(--s1,#111827)}.dti-c span{display:block;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--text2,#94a3b8)}.dti-c b{display:block;font-size:22px;font-weight:900;margin-top:4px}.dti-c small{display:block;font-size:12px;color:var(--text2,#94a3b8);margin-top:2px}.dti-c.al{border-color:rgba(245,158,11,.6)}.dti-c.al b{color:#f59e0b}'
     + '.dti-bar{display:grid;gap:8px}.dti-in{width:100%;min-height:42px;padding:0 12px;border-radius:10px;border:1px solid var(--border,#334155);background:var(--s1,#0f172a);color:inherit;font:inherit;box-sizing:border-box}.dti-in.sm{min-height:38px}.dti-in.n{text-align:right}'
     + '.dti-ch{display:flex;gap:6px;flex-wrap:wrap}.dti-ch button{min-height:34px;padding:0 12px;border-radius:999px;border:1px solid var(--border,#334155);background:transparent;color:inherit;font:inherit;font-size:12.5px;font-weight:800;cursor:pointer;width:auto}.dti-ch button.on{background:#2563eb;border-color:#2563eb;color:#fff}'
@@ -86315,7 +86493,7 @@ window.__perTxt = function (p) {
     + '.dti-mb{padding:16px 18px;overflow-y:auto}.dti-m footer{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;padding:12px 18px;border-top:1px solid var(--border,#334155)}'
     + '.dti-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:12px}.dti-g label{display:grid;gap:5px;font-size:12px;font-weight:800;color:var(--text2,#94a3b8)}.dti-g label .dti-in{color:var(--text,#e2e8f0);font-weight:600}.dti-g .w2{grid-column:span 2}'
     + '.dti-soma{margin-top:12px;text-align:right;font-size:15px}.dti-soma b{font-size:19px}.dti-dica{font-size:12.5px;color:var(--text2,#94a3b8);margin:4px 0 0}.dti-it td{padding:6px}'
-    + 'html[data-theme="light"] .dti-c,html[data-theme="light"] .dti-panel,html[data-theme="light"] .dti-m{background:#fff;border-color:#e2e8f0;color:#0f172a}html[data-theme="light"] .dti-in{background:#f8fafc;border-color:#cbd5e1;color:#0f172a}html[data-theme="light"] .dti-g label .dti-in{color:#0f172a}html[data-theme="light"] .dti-b:not(.pri):not(.ped):not(.wpp){background:#f1f5f9;border-color:#cbd5e1;color:#0f172a}html[data-theme="light"] .dti{color:#0f172a}'
+    + 'html[data-theme="light"] .dti-c,html[data-theme="light"] .dti-panel,html[data-theme="light"] .dti-m{background:#fff;border-color:#e2e8f0;color:#0f172a}html[data-theme="light"] .dti-in{background:#f8fafc;border-color:#cbd5e1;color:#0f172a}html[data-theme="light"] .dti-g label .dti-in{color:#0f172a}html[data-theme="light"] .dti-b:not(.pri):not(.ped):not(.wpp):not(.ent):not(.sai):not(.mail){background:#f1f5f9;border-color:#cbd5e1;color:#0f172a}html[data-theme="light"] .dti{color:#0f172a}'
     + '@media (max-width:760px){#page-tintas{padding:12px}.dti-g{grid-template-columns:1fr 1fr}.dti-g .w2{grid-column:span 2}.dti-acts .dti-b{flex:1 1 45%}.dti-ov{padding:0;align-items:stretch}.dti-m{max-height:100vh;border-radius:0;max-width:none!important}'
     + '.dti-t:not(.dti-it) thead{display:none}.dti-t:not(.dti-it) tr{display:block;border-bottom:1px solid var(--border,#334155);padding:8px 4px}.dti-t:not(.dti-it) td{display:flex;justify-content:space-between;gap:10px;border:0;padding:4px 8px;text-align:right}.dti-t:not(.dti-it) td::before{content:attr(data-l);font-size:11px;font-weight:800;color:var(--text2,#94a3b8);text-transform:uppercase;text-align:left}.dti-t td.dti-ac{justify-content:flex-end}}';
   (document.head || document.documentElement).appendChild(css);
