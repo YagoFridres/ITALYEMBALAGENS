@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261130161415';
-const SW_RUNTIME_VERSION = '20261130161415';
+const PATCH_RUNTIME_VERSION = '20261130161630';
+const SW_RUNTIME_VERSION = '20261130161630';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -27936,6 +27936,21 @@ app.post('/api/chapas_estoque', authMiddleware, async (req, res) => {
       if (empresaCtx.emp_id && !String(payload.emp_id || '').trim()) payload.emp_id = empresaCtx.emp_id;
       const qtdInicial = Math.trunc(Number(payload.quantidade ?? 0) || 0);
       if (qtdInicial > 0) payload.quantidade = 0;
+      // 30/11: o banco não bloqueia mais chapas/retalhos com a mesma medida. Aqui só AVISA (a pessoa escolhe somar ou criar nova);
+      // com forcar_novo=true cria separado mesmo existindo um parecido.
+      const _forcarNovo = b.forcar_novo === true || String(b.forcar_novo || '') === '1' || String(b.forcar_novo || '') === 'true';
+      delete payload.forcar_novo;
+      if (!_forcarNovo) {
+        try {
+          const ehRetN = /^retalho/i.test(String(payload.categoria || ''));
+          const { data: parecidos } = await supabase.from('chapas_estoque_v2').select('id,nome_uso,nome,categoria,quantidade,quantidade_atual,fornecedor,nomenclatura,tamanho,deleted_at').eq('fornecedor', payload.fornecedor).eq('nomenclatura', payload.nomenclatura).eq('tamanho', payload.tamanho).limit(20);
+          const existente = (parecidos || []).find((r) => !r.deleted_at && /^retalho/i.test(String(r.categoria || '')) === ehRetN) || null;
+          if (existente) {
+            const qtdEx = Math.trunc(Number(existente.quantidade_atual ?? existente.quantidade ?? 0));
+            return res.status(409).json({ ok: false, duplicado: true, existente, error: `Já existe ${ehRetN ? 'um retalho' : 'uma chapa'} ${payload.fornecedor} ${payload.nomenclatura} ${payload.tamanho} no estoque (${existente.nome_uso || existente.nome || ''}, ${qtdEx} un.).` });
+          }
+        } catch (_) {}
+      }
       let { data, error } = await supabase.from('chapas_estoque_v2').insert([payload]).select().single();
       if (error) {
         const msg = String(error.message || error);
@@ -27954,7 +27969,7 @@ app.post('/api/chapas_estoque', authMiddleware, async (req, res) => {
         const ehRet = /^retalho/i.test(String(payload.categoria || ''));
         try {
           const { data: rows } = await supabase.from('chapas_estoque_v2').select('id,nome_uso,nome,categoria,quantidade,quantidade_atual,fornecedor,nomenclatura,tamanho').eq('fornecedor', payload.fornecedor).eq('nomenclatura', payload.nomenclatura).eq('tamanho', payload.tamanho).limit(5);
-          existente = (rows || []).find((r) => /^retalho/i.test(String(r.categoria || '')) === ehRet) || (rows || [])[0] || null;
+          existente = (rows || []).find((r) => /^retalho/i.test(String(r.categoria || '')) === ehRet) || null; // 30/11: nunca aponta um retalho para uma chapa (nem o contrário)
         } catch (_) {}
         const qtdEx = existente ? Math.trunc(Number(existente.quantidade_atual ?? existente.quantidade ?? 0)) : 0;
         return res.status(409).json({ ok: false, duplicado: true, existente, error: `Já existe ${ehRet ? 'um retalho' : 'uma chapa'} ${payload.fornecedor} ${payload.nomenclatura} ${payload.tamanho} no estoque${existente ? ' (' + (existente.nome_uso || existente.nome || '') + ', ' + qtdEx + ' un.)' : ''}.` });

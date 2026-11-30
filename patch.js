@@ -48405,7 +48405,10 @@ console.log('[PATCH] versão ' + Date.now() + ' carregado');
           var modal = document.getElementById('modal-nova-chapa');
           var modalAberto = !!(modal && modal.style.display === 'flex');
           if (modalAberto && /^\/api\/chapas_estoque(?:\/[^/]+)?$/.test(u) && (m === 'POST' || m === 'PUT' || m === 'PATCH') && opts && opts.body) {
-            var editIdAtual = String((document.getElementById('chapa-edit-id') || {}).value || window.__estoqueModalChapaEditId || '').trim();
+            // 30/11: só trata como ALTERAÇÃO se o modal estiver mesmo em modo edição (antes um id "esquecido" de um Alterar anterior
+            // transformava o cadastro NOVO numa gravação por cima de uma chapa/retalho que já existia)
+            var _modoEd = String(modal.getAttribute('data-modal-mode') || window.__estoqueModalChapaMode || '').toLowerCase() === 'edit';
+            var editIdAtual = _modoEd ? String((document.getElementById('chapa-edit-id') || {}).value || window.__estoqueModalChapaEditId || '').trim() : '';
             if (editIdAtual && /^(PUT|PATCH)$/.test(m) && /^\/api\/chapas_estoque(?:\?.*)?$/.test(u)) {
               u = '/api/chapas_estoque/' + encodeURIComponent(editIdAtual);
               url = u;
@@ -85011,22 +85014,29 @@ window.__perTxt = function (p) {
 (function () {
   if (window.dsChapaConfirmarSomar) return;
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  /* 30/11: três escolhas — é uma chapa/retalho NOVO (cria mesmo assim), é o mesmo (soma) ou voltar. Devolve 'novo' | 'somar' | false */
   window.dsChapaConfirmarSomar = function (r, qAdd, payload) {
     return new Promise(function (res) {
       var ex = (r && r.existente) || {};
+      var ret = /^retalho/i.test(String((payload && payload.categoria) || ex.categoria || ''));
+      var oQue = ret ? 'retalho' : 'chapa', um = ret ? 'um retalho' : 'uma chapa';
       var ov = document.createElement('div'); ov.setAttribute('data-ds-sem-resp', '1');
       ov.style.cssText = 'position:fixed;inset:0;z-index:100400;background:rgba(2,6,23,.62);display:flex;align-items:center;justify-content:center;padding:16px';
-      var lin = function (rot, v) { return '<div style="display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-bottom:1px solid rgba(148,163,184,.2)"><span style="opacity:.75">' + rot + '</span><b>' + esc(v || '—') + '</b></div>'; };
-      ov.innerHTML = '<div role="dialog" aria-modal="true" style="background:var(--s1,#0f172a);color:var(--text,#e2e8f0);border:1px solid var(--border,#334155);border-radius:14px;max-width:460px;width:100%;padding:20px;box-shadow:0 24px 60px rgba(0,0,0,.45);font-family:inherit">'
-        + '<div style="font-size:17px;font-weight:800;margin-bottom:6px">⚠️ Essa chapa já está cadastrada</div>'
-        + '<div style="font-size:13.5px;opacity:.85;margin-bottom:10px">Já existe uma chapa com o <b>mesmo fornecedor, nomenclatura e tamanho</b>. A chapa nova <b>não foi criada</b>.</div>'
-        + '<div style="font-size:13px">' + lin('Nome / uso', ex.nome_uso || ex.nome) + lin('Fornecedor', ex.fornecedor) + lin('Nomenclatura', ex.nomenclatura) + lin('Tamanho', ex.tamanho) + lin('Categoria', ex.categoria) + lin('Saldo atual', ex.quantidade_atual != null ? ex.quantidade_atual : ex.quantidade) + '</div>'
-        + '<div style="font-size:13px;opacity:.8;margin-top:10px">Se for essa mesma chapa, você pode <b>somar ' + esc(qAdd) + ' un.</b> no saldo dela. Se for outra chapa, volte e corrija os dados.</div>'
-        + '<div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap"><button type="button" data-r="0" style="flex:2;min-width:160px;padding:12px;border-radius:10px;border:none;background:#0ea5e9;color:#fff;font-weight:800;cursor:pointer;font-family:inherit">Voltar e corrigir</button>'
-        + '<button type="button" data-r="1" style="flex:1;min-width:150px;padding:12px;border-radius:10px;border:1px solid #f59e0b;background:transparent;color:#f59e0b;font-weight:800;cursor:pointer;font-family:inherit">Somar ' + esc(qAdd) + ' un. nela</button></div></div>';
+      var lin = function (rot, a, b) { var dif = b != null && String(a || '').trim().toUpperCase() !== String(b || '').trim().toUpperCase(); return '<tr><td style="opacity:.75;padding:5px 6px">' + rot + '</td><td style="padding:5px 6px;font-weight:700">' + esc(a || '—') + '</td><td style="padding:5px 6px;font-weight:700;' + (dif ? 'color:#f59e0b' : '') + '">' + esc(b == null ? '' : (b || '—')) + '</td></tr>'; };
+      var P = payload || {};
+      ov.innerHTML = '<div role="dialog" aria-modal="true" style="background:var(--s1,#0f172a);color:var(--text,#e2e8f0);border:1px solid var(--border,#334155);border-radius:14px;max-width:560px;width:100%;padding:20px;box-shadow:0 24px 60px rgba(0,0,0,.45);font-family:inherit;max-height:92vh;overflow:auto">'
+        + '<div style="font-size:17px;font-weight:800;margin-bottom:6px">Já existe ' + um + ' parecido</div>'
+        + '<div style="font-size:13.5px;opacity:.85;margin-bottom:10px">Encontrei ' + um + ' com o <b>mesmo fornecedor, nomenclatura e tamanho</b>. Compare e escolha:</div>'
+        + '<table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr><th></th><th style="text-align:left;padding:5px 6px;opacity:.7">Já cadastrado</th><th style="text-align:left;padding:5px 6px;opacity:.7">O que você está criando</th></tr></thead><tbody>'
+        + lin('Nome / uso', ex.nome_uso || ex.nome, P.nome_uso || P.nome || '') + lin('Fornecedor', ex.fornecedor, P.fornecedor || '') + lin('Nomenclatura', ex.nomenclatura, P.nomenclatura || '') + lin('Tamanho', ex.tamanho, P.tamanho || '') + lin('Categoria', ex.categoria, P.categoria || '')
+        + lin('Saldo', ex.quantidade_atual != null ? ex.quantidade_atual : ex.quantidade, String(qAdd || 0)) + '</tbody></table>'
+        + '<div style="display:grid;gap:8px;margin-top:16px">'
+        + '<button type="button" data-r="novo" style="padding:13px;border-radius:10px;border:none;background:#16a34a;color:#fff;font-weight:800;cursor:pointer;font-family:inherit;font-size:14px">＋ É ' + um + ' NOVO' + (ret ? '' : 'A') + ' — criar separado</button>'
+        + (qAdd > 0 ? '<button type="button" data-r="somar" style="padding:12px;border-radius:10px;border:1px solid #f59e0b;background:transparent;color:#f59e0b;font-weight:800;cursor:pointer;font-family:inherit">É o mesmo ' + oQue + ' — somar ' + esc(qAdd) + ' un. no que já existe</button>' : '')
+        + '<button type="button" data-r="0" style="padding:11px;border-radius:10px;border:1px solid var(--border,#334155);background:transparent;color:inherit;font-weight:700;cursor:pointer;font-family:inherit">Voltar e corrigir</button></div></div>';
       function fim(v) { ov.remove(); document.removeEventListener('keydown', k, true); res(v); }
       function k(e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fim(false); } else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); } }
-      ov.addEventListener('click', function (e) { var b = e.target.closest('[data-r]'); if (b) { if (b.getAttribute('data-r') === '1' && !(e.isTrusted && e.detail > 0)) return; fim(b.getAttribute('data-r') === '1'); } });
+      ov.addEventListener('click', function (e) { var b = e.target.closest('[data-r]'); if (!b) return; var v = b.getAttribute('data-r'); if (v !== '0' && !(e.isTrusted && e.detail > 0)) return; fim(v === '0' ? false : v); });
       document.addEventListener('keydown', k, true); document.body.appendChild(ov);
       setTimeout(function () { try { ov.querySelector('[data-r="0"]').focus(); } catch (_) {} }, 30);
     });
