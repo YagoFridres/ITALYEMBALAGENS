@@ -85923,14 +85923,14 @@ window.__perTxt = function (p) {
   function ultimaCompra(t) { var m = (S.movs || []).filter(function (x) { return x.tinta_id === t.id && x.tipo === 'entrada' && !x.desfeito && x.origem === 'compra'; })[0]; return m; }
   function render() {
     var p = document.getElementById('page-' + PG); if (!p) return;
-    if (!S.lista) { p.innerHTML = W('<div class="dti">' + abasHtml(S.tipo) + '<div class="dti-vz">Carregando tintas…</div></div>'); return; }
+    if (!S.lista) { p.innerHTML = '<div class="dti">' + abasHtml(S.tipo) + W('<div class="dti-vz">Carregando tintas…</div>') + '</div>'; return; }
     var todas = S.lista, l = filtradas();
     var totKg = todas.reduce(function (s, t) { return s + (Number(t.estoque_kg) || 0); }, 0), totV = todas.reduce(function (s, t) { return s + valorEst(t); }, 0);
     var nBaixo = todas.filter(baixo).length;
     var forns = Array.from(new Set(todas.map(function (t) { return norm(t.fornecedor); }).filter(Boolean))).sort();
     var ultC = (S.movs || []).filter(function (m) { return m.origem === 'compra' && !m.desfeito; })[0];
     var foco = document.activeElement && document.activeElement.id === 'dti-q';
-    p.innerHTML = W('<div class="dti">' + abasHtml(S.tipo)
+    p.innerHTML = '<div class="dti">' + abasHtml(S.tipo) + W(''
       + '<div class="dti-hd"><div><h1>' + ICO() + ' Estoque de Tintas</h1><p>Guarde o custo por kg de cada tinta e lance as notas de compra — não precisa mais procurar as notas.</p></div>'
       + '<div class="dti-acts"><button type="button" class="dti-b ent" data-a="ent">＋ Dar entrada</button><button type="button" class="dti-b sai" data-a="sai">－ Dar saída</button><button type="button" class="dti-b ped" data-a="pedido">🛒 Pedido de compra</button><button type="button" class="dti-b pri" data-a="compra">🧾 Lançar nota</button><button type="button" class="dti-b" data-a="nova">＋ Nova tinta</button><button type="button" class="dti-b" data-a="hist">📜 Histórico</button></div></div>'
       + '<div class="dti-cards">'
@@ -85956,7 +85956,7 @@ window.__perTxt = function (p) {
             + '<td data-l="Última compra">' + (uc ? dataBR(uc.data) + '<small>' + kg(uc.qtd_kg) + ' a ' + rs(uc.valor_kg) + '/kg' + (uc.nf ? ' · NF ' + esc(uc.nf) : '') + '</small>' : (t.ultima_compra ? dataBR(t.ultima_compra) : '—')) + '</td>'
             + '<td data-l="" class="dti-ac"><button type="button" class="dti-ic sai" data-mov="saida" data-id="' + esc(t.id) + '" title="Usar / dar saída">－ Saída</button><button type="button" class="dti-ic ent" data-mov="entrada" data-id="' + esc(t.id) + '" title="Dar entrada avulsa">＋ Entrada</button><button type="button" class="dti-ic" data-hist="' + esc(t.id) + '" title="Histórico e preços">📜</button><button type="button" class="dti-ic" data-edit="' + esc(t.id) + '" title="Alterar">✏️</button></td></tr>';
         }).join('') : '<tr><td colspan="8" class="dti-vz">' + (todas.length ? 'Nenhuma tinta com esse filtro.' : 'Nenhuma tinta cadastrada ainda. Clique em <b>🧾 Lançar compra (nota)</b> para cadastrar várias de uma vez.') + '</td></tr>')
-      + '</tbody></table></div></div></div>');
+      + '</tbody></table></div></div>') + '</div>';
     var q = document.getElementById('dti-q');
     if (q) { q.oninput = function () { S.q = q.value; clearTimeout(q.__t); q.__t = setTimeout(function () { render(); var q2 = document.getElementById('dti-q'); if (q2) { q2.focus(); q2.setSelectionRange(q2.value.length, q2.value.length); } }, 150); }; if (foco) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
   }
