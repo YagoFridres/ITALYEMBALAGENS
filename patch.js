@@ -36535,6 +36535,7 @@ console.log('[PATCH] versão ' + Date.now() + ' carregado');
         + '    </tbody></table></div>'
         + '  </div>'
         + '</div>';
+      try { var _pw = page.querySelector('.pep-wrap'); if (_pw) _pw.style.flexShrink = '0'; } catch (_) {}
       var exportBtn = document.getElementById('tones-exportar');
       if (exportBtn) exportBtn.onclick = function() { tonesExportCsv(tabela, mesAtual); };
       var printBtn = document.getElementById('tones-imprimir');
