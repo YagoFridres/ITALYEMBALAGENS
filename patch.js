@@ -71460,7 +71460,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
   // um emoji por área — o mesmo no computador, tablet e celular
   var EMO = { 'hub': '🏠', 'pcp': '📋', 'ofmaq': '🛠️', 'historico-passagens': '🕒', 'roteiro-semana': '🗓️', 'clientes': '👥', 'tipos-caixa': '🗃️', 'cores-impressao': '🎨',
     'operadores': '👷', 'vendedores': '💼', 'mapa-clientes': '🗺️', '@papelao': '🛒', 'compras': '🛒', 'almoxarifado': '🧰', 'fornecedores': '🚚', 'estoque': '🧱',
-    'entradas-estoque': '🔄', 'saidas-estoque': '🔄', 'checklist-recebimento': '✅', 'facas1': '🔪', 'tintas': '🪣', 'cliches': '🖋️', 'gramaturas': '⚖️',
+    'entradas-estoque': '🔄', 'saidas-estoque': '🔄', 'checklist-recebimento': '✅', 'facas1': '🔪', 'tintas': '🖌️', 'cliches': '🖋️', 'gramaturas': '⚖️',
     'toneladas-vendidas': '🏋️', 'simd': '♻️', 'inconformidades': '⚠️', 'caixas-perdidas': '🗑️', 'maquinas': '🖨️', 'fluxos': '🔀', 'tempos-reais': '⏱️',
     'orcamentos': '🧾', 'comissoes': '💵', 'central-custos': '🏦', 'relatorios': '📊', '@chat': '💬', 'agenda': '📅', 'usuarios': '👤', 'configuracoes': '🔧',
     'dashboard': '📈', 'lancamento': '🗄️', '@jarvis': '🤖' };
@@ -85927,7 +85927,7 @@ window.__perTxt = function (p) {
     var ultC = (S.movs || []).filter(function (m) { return m.origem === 'compra' && !m.desfeito; })[0];
     var foco = document.activeElement && document.activeElement.id === 'dti-q';
     p.innerHTML = '<div class="dti">'
-      + '<div class="dti-hd"><div><h1>🪣 Estoque de Tintas</h1><p>Guarde o custo por kg de cada tinta e lance as notas de compra — não precisa mais procurar as notas.</p></div>'
+      + '<div class="dti-hd"><div><h1>🖌️ Estoque de Tintas</h1><p>Guarde o custo por kg de cada tinta e lance as notas de compra — não precisa mais procurar as notas.</p></div>'
       + '<div class="dti-acts"><button type="button" class="dti-b pri" data-a="compra">🧾 Lançar compra (nota)</button><button type="button" class="dti-b" data-a="nova">＋ Nova tinta</button><button type="button" class="dti-b" data-a="hist">📜 Histórico</button><button type="button" class="dti-b" data-a="print">🖨 Imprimir</button></div></div>'
       + '<div class="dti-cards">'
       + '<div class="dti-c"><span>Tintas cadastradas</span><b>' + num(todas.length, 0) + '</b><small>' + forns.length + ' fornecedor(es)</small></div>'
