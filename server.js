@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261130162541';
-const SW_RUNTIME_VERSION = '20261130162541';
+const PATCH_RUNTIME_VERSION = '20261130163036';
+const SW_RUNTIME_VERSION = '20261130163036';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -28408,6 +28408,135 @@ function _chapaDedupeMw(req, res, next) {
   } catch (_) {}
   next();
 }
+
+/* ===== 30/11: ESTOQUE DE TINTAS — cadastro com custo por kg, compras (notas) e consumo ===== */
+function _tNum(v) { if (typeof v === 'number') return Number.isFinite(v) ? v : 0; let s = String(v ?? '').trim(); if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.'); const n = Number(s); return Number.isFinite(n) ? n : 0; }
+function _tStr(v) { return String(v ?? '').trim(); }
+async function _tintaAplicarMov(tinta, delta, valorKg) {
+  const novo = Math.round((_tNum(tinta.estoque_kg) + delta) * 1000) / 1000;
+  const upd = { estoque_kg: novo, updated_at: new Date().toISOString() };
+  if (valorKg > 0) { upd.custo_kg = valorKg; upd.ultima_compra = new Date().toISOString().slice(0, 10); }
+  const { error } = await supabase.from('tintas_estoque').update(upd).eq('id', tinta.id);
+  if (error) throw error;
+  return novo;
+}
+app.get('/api/tintas', authMiddleware, async (req, res) => {
+  try {
+    const { data, error } = await supabase.from('tintas_estoque').select('*').order('fornecedor', { ascending: true }).order('descricao', { ascending: true }).limit(5000);
+    if (error) throw error;
+    setNoCache(res);
+    return ok(res, (data || []).filter((t) => req.query.inativas === '1' || t.ativo !== false));
+  } catch (e) { return res.status(500).json({ ok: false, error: String(e.message || e) }); }
+});
+app.get('/api/tintas_movimentos', authMiddleware, async (req, res) => {
+  try {
+    let q = supabase.from('tintas_movimentos').select('*').order('created_at', { ascending: false }).limit(Math.min(5000, Number(req.query.limit) || 2000));
+    if (req.query.tinta_id) q = q.eq('tinta_id', String(req.query.tinta_id));
+    if (req.query.de) q = q.gte('data', String(req.query.de).slice(0, 10));
+    if (req.query.ate) q = q.lte('data', String(req.query.ate).slice(0, 10));
+    const { data, error } = await q;
+    if (error) throw error;
+    setNoCache(res);
+    return ok(res, data || []);
+  } catch (e) { return res.status(500).json({ ok: false, error: String(e.message || e) }); }
+});
+app.post('/api/tintas', authMiddleware, _chapaDedupeMw, async (req, res) => {
+  try {
+    const b = req.body || {};
+    const row = { codigo: _tStr(b.codigo).toUpperCase() || null, descricao: _tStr(b.descricao).toUpperCase(), fornecedor: _tStr(b.fornecedor).toUpperCase() || null, cor: _tStr(b.cor) || null,
+      custo_kg: _tNum(b.custo_kg), estoque_minimo_kg: _tNum(b.estoque_minimo_kg), estoque_kg: 0, obs: _tStr(b.obs) || null, ativo: true };
+    if (!row.descricao) return res.status(400).json({ ok: false, error: 'Informe a descrição da tinta' });
+    if (row.codigo) {
+      const { data: ex } = await supabase.from('tintas_estoque').select('id,descricao,fornecedor').eq('codigo', row.codigo).eq('ativo', true).limit(5);
+      const igual = (ex || []).find((t) => _tStr(t.fornecedor).toUpperCase() === _tStr(row.fornecedor).toUpperCase());
+      if (igual && b.forcar_novo !== true) return res.status(409).json({ ok: false, duplicado: true, existente: igual, error: `Já existe a tinta ${row.codigo} (${igual.descricao}) do fornecedor ${igual.fornecedor || '—'}.` });
+    }
+    const { data, error } = await supabase.from('tintas_estoque').insert([row]).select().single();
+    if (error) throw error;
+    const qtd = _tNum(b.estoque_kg);
+    if (qtd > 0) {
+      await supabase.from('tintas_movimentos').insert([{ tinta_id: data.id, tipo: 'entrada', origem: 'cadastro', qtd_kg: qtd, valor_kg: row.custo_kg, valor_total: Math.round(qtd * row.custo_kg * 100) / 100, data: new Date().toISOString().slice(0, 10), fornecedor: row.fornecedor, obs: 'Saldo inicial do cadastro', usuario: _comprasChapasUser(req) }]);
+      data.estoque_kg = await _tintaAplicarMov(data, qtd, 0);
+    }
+    return ok(res, data);
+  } catch (e) { return res.status(500).json({ ok: false, error: String(e.message || e) }); }
+});
+app.put('/api/tintas/:id', authMiddleware, async (req, res) => {
+  try {
+    const b = req.body || {}, upd = { updated_at: new Date().toISOString() };
+    ['codigo', 'descricao', 'fornecedor'].forEach((k) => { if (b[k] !== undefined) upd[k] = _tStr(b[k]).toUpperCase() || null; });
+    ['cor', 'obs'].forEach((k) => { if (b[k] !== undefined) upd[k] = _tStr(b[k]) || null; });
+    ['custo_kg', 'estoque_minimo_kg'].forEach((k) => { if (b[k] !== undefined) upd[k] = _tNum(b[k]); });
+    if (b.ativo !== undefined) upd.ativo = !!b.ativo;
+    const { data, error } = await supabase.from('tintas_estoque').update(upd).eq('id', String(req.params.id)).select().single();
+    if (error) throw error;
+    return ok(res, data);
+  } catch (e) { return res.status(500).json({ ok: false, error: String(e.message || e) }); }
+});
+/* lançar uma nota de compra com vários itens: cria as tintas que não existem, dá entrada e guarda o custo por kg */
+app.post('/api/tintas/compra', authMiddleware, _chapaDedupeMw, async (req, res) => {
+  try {
+    const b = req.body || {};
+    const fornecedor = _tStr(b.fornecedor).toUpperCase();
+    const data = _tStr(b.data).slice(0, 10) || new Date().toISOString().slice(0, 10);
+    const itens = (Array.isArray(b.itens) ? b.itens : []).map((it) => ({ tinta_id: _tStr(it.tinta_id), codigo: _tStr(it.codigo).toUpperCase(), descricao: _tStr(it.descricao).toUpperCase(), qtd_kg: _tNum(it.qtd_kg), valor_kg: _tNum(it.valor_kg) })).filter((it) => (it.descricao || it.codigo || it.tinta_id) && it.qtd_kg > 0);
+    if (!fornecedor) return res.status(400).json({ ok: false, error: 'Informe o fornecedor' });
+    if (!itens.length) return res.status(400).json({ ok: false, error: 'Coloque pelo menos um item com quantidade' });
+    const { data: todas } = await supabase.from('tintas_estoque').select('*').eq('ativo', true).limit(5000);
+    const lista = todas || [];
+    const usuario = _comprasChapasUser(req), compraRef = 'TC-' + Date.now().toString(36).toUpperCase();
+    const out = [];
+    for (const it of itens) {
+      let t = it.tinta_id ? lista.find((x) => String(x.id) === it.tinta_id) : null;
+      if (!t && it.codigo) t = lista.find((x) => _tStr(x.codigo).toUpperCase() === it.codigo && _tStr(x.fornecedor).toUpperCase() === fornecedor);
+      if (!t && !it.codigo && it.descricao) t = lista.find((x) => _tStr(x.descricao).toUpperCase() === it.descricao && _tStr(x.fornecedor).toUpperCase() === fornecedor);
+      if (!t) {
+        const ins = await supabase.from('tintas_estoque').insert([{ codigo: it.codigo || null, descricao: it.descricao || it.codigo, fornecedor, custo_kg: it.valor_kg, estoque_kg: 0, estoque_minimo_kg: 0, ativo: true }]).select().single();
+        if (ins.error) throw ins.error;
+        t = ins.data; lista.push(t);
+      }
+      const total = Math.round(it.qtd_kg * it.valor_kg * 100) / 100;
+      const mv = await supabase.from('tintas_movimentos').insert([{ tinta_id: t.id, tipo: 'entrada', origem: 'compra', compra_ref: compraRef, qtd_kg: it.qtd_kg, valor_kg: it.valor_kg, valor_total: total, data, fornecedor, nf: _tStr(b.nf) || null, pagamento: _tStr(b.pagamento) || null, frete: _tStr(b.frete) || null, obs: _tStr(b.obs) || null, usuario }]).select().single();
+      if (mv.error) throw mv.error;
+      t.estoque_kg = await _tintaAplicarMov(t, it.qtd_kg, it.valor_kg);
+      out.push({ tinta: t, movimento: mv.data });
+    }
+    return ok(res, { compra_ref: compraRef, itens: out, total: out.reduce((s, x) => s + _tNum(x.movimento.valor_total), 0) });
+  } catch (e) { return res.status(500).json({ ok: false, error: String(e.message || e) }); }
+});
+/* saída (consumo), entrada avulsa ou acerto de saldo de uma tinta */
+app.post('/api/tintas/:id/movimento', authMiddleware, _chapaDedupeMw, async (req, res) => {
+  try {
+    const b = req.body || {};
+    const { data: t, error: e1 } = await supabase.from('tintas_estoque').select('*').eq('id', String(req.params.id)).single();
+    if (e1 || !t) return res.status(404).json({ ok: false, error: 'Tinta não encontrada' });
+    const tipo = ['entrada', 'saida', 'acerto'].includes(String(b.tipo)) ? String(b.tipo) : 'saida';
+    const q = _tNum(b.qtd_kg);
+    let delta = tipo === 'entrada' ? q : (tipo === 'saida' ? -q : q - _tNum(t.estoque_kg));
+    if (tipo !== 'acerto' && !(q > 0)) return res.status(400).json({ ok: false, error: 'Informe a quantidade em kg' });
+    if (tipo === 'saida' && q > _tNum(t.estoque_kg) + 0.0001) return res.status(400).json({ ok: false, error: `Só tem ${_tNum(t.estoque_kg)} kg dessa tinta no estoque` });
+    const vk = tipo === 'entrada' ? (_tNum(b.valor_kg) || _tNum(t.custo_kg)) : _tNum(t.custo_kg);
+    const mv = await supabase.from('tintas_movimentos').insert([{ tinta_id: t.id, tipo, origem: 'manual', qtd_kg: Math.abs(delta), valor_kg: vk, valor_total: Math.round(Math.abs(delta) * vk * 100) / 100, data: _tStr(b.data).slice(0, 10) || new Date().toISOString().slice(0, 10), fornecedor: t.fornecedor, nf: _tStr(b.nf) || null, obs: _tStr(b.obs) || (tipo === 'acerto' ? 'Acerto de saldo (era ' + _tNum(t.estoque_kg) + ' kg)' : null), usuario: _comprasChapasUser(req), saldo_depois: Math.round((_tNum(t.estoque_kg) + delta) * 1000) / 1000 }]).select().single();
+    if (mv.error) throw mv.error;
+    const novo = await _tintaAplicarMov(t, delta, tipo === 'entrada' && _tNum(b.valor_kg) > 0 ? _tNum(b.valor_kg) : 0);
+    return ok(res, { estoque_kg: novo, movimento: mv.data });
+  } catch (e) { return res.status(500).json({ ok: false, error: String(e.message || e) }); }
+});
+app.post('/api/tintas_movimentos/:id/desfazer', authMiddleware, _chapaDedupeMw, async (req, res) => {
+  try {
+    const { data: m, error } = await supabase.from('tintas_movimentos').select('*').eq('id', String(req.params.id)).single();
+    if (error || !m) return res.status(404).json({ ok: false, error: 'Lançamento não encontrado' });
+    if (m.desfeito) return res.status(400).json({ ok: false, error: 'Esse lançamento já foi desfeito' });
+    const { data: t } = await supabase.from('tintas_estoque').select('*').eq('id', m.tinta_id).single();
+    if (!t) return res.status(404).json({ ok: false, error: 'Tinta não encontrada' });
+    let delta = m.tipo === 'entrada' ? -_tNum(m.qtd_kg) : _tNum(m.qtd_kg);
+    if (m.tipo === 'acerto') { const antes = _tNum(String(m.obs || '').match(/era ([\d.]+) kg/)?.[1]); delta = antes - _tNum(t.estoque_kg); }
+    if (_tNum(t.estoque_kg) + delta < -0.0001) return res.status(400).json({ ok: false, error: 'Não dá para desfazer: o saldo ficaria negativo' });
+    await supabase.from('tintas_movimentos').update({ desfeito: true, desfeito_por: _comprasChapasUser(req), desfeito_em: new Date().toISOString() }).eq('id', m.id);
+    const novo = await _tintaAplicarMov(t, delta, 0);
+    return ok(res, { estoque_kg: novo });
+  } catch (e) { return res.status(500).json({ ok: false, error: String(e.message || e) }); }
+});
 app.post(['/api/chapas_estoque/:id/movimento', '/api/chapas/saida-lote', '/api/chapas/entrada-lote', '/api/chapas_estoque_movimentos/:id/editar', '/api/chapas_estoque_movimentos/:id/desfazer', '/api/chapas_estoque'], _chapaDedupeMw);
 app.post('/api/chapas_estoque/:id/movimento', authMiddleware, async (req, res) => {
   try {
