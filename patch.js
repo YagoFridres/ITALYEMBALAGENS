@@ -86160,24 +86160,59 @@ window.__perTxt = function (p) {
       if (e.target.closest('[data-todas]')) { if (!fIn.value) return toast('Escolha o fornecedor primeiro', 'var(--red)'); adicionarTintas(porFornecedor()); return; }
       var bt = e.target.closest('[data-ver],[data-pdf],[data-wpp]'); if (!bt) return;
       var P = coletar(); if (!P) return;
-      if (bt.hasAttribute('data-ver')) { usouNumero(); try { window._openStyledPrintWindow(pedidoHtml(P)); } catch (_) { var w = window.open('', '_blank'); if (w) { w.document.write(pedidoHtml(P)); w.document.close(); setTimeout(function () { try { w.print(); } catch (_) {} }, 600); } } return; }
-      var solta = travar(bt, 'Gerando PDF…');
-      try {
-        var blob = await pdfBlob(P); usouNumero();
-        var nome = nomeArq(P);
-        if (bt.hasAttribute('data-pdf')) { baixar(blob, nome); toast('✓ PDF baixado: ' + nome, 'var(--green)'); return; }
-        // WhatsApp: no celular manda o PDF direto; no computador baixa o PDF e abre a conversa com a mensagem pronta (é só anexar o arquivo)
-        var arq = null; try { arq = new File([blob], nome, { type: 'application/pdf' }); } catch (_) {}
-        if (arq && navigator.canShare && navigator.canShare({ files: [arq] }) && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) {
-          try { await navigator.share({ files: [arq], title: 'Pedido ' + P.numero, text: msgWpp(P) }); return; } catch (er) { if (er && er.name === 'AbortError') return; }
-        }
-        baixar(blob, nome);
-        var fone = String(P.fone || '').replace(/\D/g, ''); if (fone && fone.length <= 11) fone = '55' + fone;
-        window.open('https://wa.me/' + (fone || '') + '?text=' + encodeURIComponent(msgWpp(P)), '_blank');
-        toast('PDF baixado — na conversa do WhatsApp, clique no 📎 e anexe o arquivo "' + nome + '"', 'var(--green)');
-      } catch (er) { toast('Erro: ' + (er && er.message || er), 'var(--red)'); }
-      finally { solta(); }
+      usouNumero();
+      // 30/11: tudo acontece numa pré-visualização dentro do próprio sistema (sem janela "pop-up", que o navegador/app bloqueava)
+      previa(P, bt.hasAttribute('data-pdf') ? 'pdf' : (bt.hasAttribute('data-wpp') ? 'wpp' : 'ver'));
     });
+    function previa(P, acao) {
+      var old = document.getElementById('dti-prev'); if (old) old.remove();
+      var nome = nomeArq(P), BLOB = null, URLB = '';
+      var pv = document.createElement('div'); pv.id = 'dti-prev';
+      pv.innerHTML = '<div class="dtp-bar"><b>Pedido ' + esc(P.numero) + ' · ' + esc(P.fornecedor) + '</b><span class="dtp-st" data-st></span>'
+        + '<div class="dtp-bts"><button type="button" class="dti-b" data-imp>🖨 Imprimir</button><button type="button" class="dti-b" data-pdf2>📄 Baixar PDF</button><button type="button" class="dti-b wpp" data-wpp2>🟢 WhatsApp</button><button type="button" class="dti-b" data-fe>✕ Fechar</button></div></div>'
+        + '<div class="dtp-area"><iframe title="Pedido" data-fr></iframe></div>';
+      document.body.appendChild(pv);
+      var fr = pv.querySelector('[data-fr]'), st = pv.querySelector('[data-st]');
+      fr.srcdoc = pedidoHtml(P);
+      function status(t, cor) { st.innerHTML = t; st.style.color = cor || ''; }
+      function fechar() { pv.remove(); document.removeEventListener('keydown', k, true); if (URLB) setTimeout(function () { URL.revokeObjectURL(URLB); }, 60000); }
+      function k(ev) { if (ev.key === 'Escape') { ev.stopPropagation(); fechar(); } }
+      document.addEventListener('keydown', k, true);
+      async function gerar() {
+        if (BLOB) return BLOB;
+        status('Gerando o PDF…');
+        BLOB = await pdfBlob(P); URLB = URL.createObjectURL(BLOB);
+        status('PDF pronto · <a href="' + URLB + '" download="' + esc(nome) + '" target="_blank" rel="noopener">clique aqui se não baixar sozinho</a>', '#22c55e');
+        return BLOB;
+      }
+      function baixarAgora() { var a = document.createElement('a'); a.href = URLB; a.download = nome; a.rel = 'noopener'; document.body.appendChild(a); a.click(); setTimeout(function () { a.remove(); }, 2000); }
+      async function fazer(qual, btn) {
+        var solta = btn ? travar(btn, '…') : function () {};
+        try {
+          if (qual === 'imp') { var w = fr.contentWindow; w.focus(); w.print(); return; }
+          await gerar();
+          if (qual === 'pdf') { baixarAgora(); toast('✓ PDF baixado: ' + nome, 'var(--green)'); return; }
+          var arq = null; try { arq = new File([BLOB], nome, { type: 'application/pdf' }); } catch (_) {}
+          if (arq && navigator.canShare && navigator.canShare({ files: [arq] }) && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) {
+            try { await navigator.share({ files: [arq], title: 'Pedido ' + P.numero, text: msgWpp(P) }); return; } catch (er) { if (er && er.name === 'AbortError') return; }
+          }
+          baixarAgora();
+          var fone = String(P.fone || '').replace(/\D/g, ''); if (fone && fone.length <= 11) fone = '55' + fone;
+          var link = 'https://wa.me/' + (fone || '') + '?text=' + encodeURIComponent(msgWpp(P));
+          var aw = document.createElement('a'); aw.href = link; aw.target = '_blank'; aw.rel = 'noopener'; document.body.appendChild(aw); aw.click(); setTimeout(function () { aw.remove(); }, 2000);
+          status('PDF baixado · no WhatsApp clique no 📎 e anexe "' + esc(nome) + '" · <a href="' + link + '" target="_blank" rel="noopener">abrir o WhatsApp de novo</a> · <a href="' + URLB + '" download="' + esc(nome) + '">baixar o PDF de novo</a>', '#22c55e');
+        } catch (er) { status('Não deu certo: ' + esc(er && er.message || er), '#ef4444'); }
+        finally { solta(); }
+      }
+      pv.addEventListener('click', function (ev) {
+        var b = ev.target.closest('button'); if (!b) return;
+        if (b.hasAttribute('data-fe')) return fechar();
+        if (b.hasAttribute('data-imp')) return fazer('imp', b);
+        if (b.hasAttribute('data-pdf2')) return fazer('pdf', b);
+        if (b.hasAttribute('data-wpp2')) return fazer('wpp', b);
+      });
+      fr.addEventListener('load', function () { if (acao === 'pdf') fazer('pdf', pv.querySelector('[data-pdf2]')); else if (acao === 'wpp') fazer('wpp', pv.querySelector('[data-wpp2]')); }, { once: true });
+    }
     window.__dsTintasPedidoHtml = pedidoHtml;
   }
 
@@ -86288,7 +86323,7 @@ window.__perTxt = function (p) {
 
   var css = document.createElement('style'); css.id = 'ds-tintas-css';
   css.textContent = '#page-tintas{padding:20px}.dti{display:grid;gap:14px;color:var(--text,#e2e8f0)}.dti-hd{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start}.dti-hd h1{margin:0;font-size:24px;font-weight:900}.dti-hd p{margin:4px 0 0;color:var(--text2,#94a3b8);font-size:13px}'
-    + '.dti-acts{display:flex;gap:8px;flex-wrap:wrap}.dti-b{min-height:42px;padding:0 16px;border-radius:11px;border:1px solid var(--border,#334155);background:var(--s2,#1e293b);color:var(--text,#e2e8f0);font:inherit;font-weight:800;cursor:pointer;width:auto}.dti-b:hover{border-color:#3b82f6}.dti-b.pri{background:linear-gradient(135deg,#2563eb,#1d4ed8);border-color:#2563eb;color:#fff}.dti-b.ped{background:linear-gradient(135deg,#16a34a,#15803d);border-color:#16a34a;color:#fff}.dti-b.wpp{background:#25d366;border-color:#25d366;color:#052e16}.dti-ck{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;cursor:pointer}.dti-b.del{color:#ef4444;border-color:rgba(239,68,68,.5);margin-right:auto}.dti-b[disabled]{opacity:.6;cursor:wait}'
+    + '.dti-acts{display:flex;gap:8px;flex-wrap:wrap}.dti-b{min-height:42px;padding:0 16px;border-radius:11px;border:1px solid var(--border,#334155);background:var(--s2,#1e293b);color:var(--text,#e2e8f0);font:inherit;font-weight:800;cursor:pointer;width:auto}.dti-b:hover{border-color:#3b82f6}.dti-b.pri{background:linear-gradient(135deg,#2563eb,#1d4ed8);border-color:#2563eb;color:#fff}#dti-prev{position:fixed;inset:0;z-index:100600;background:#334155;display:flex;flex-direction:column}#dti-prev .dtp-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 14px;background:#0f172a;color:#e2e8f0;border-bottom:1px solid #1e293b}#dti-prev .dtp-bar>b{font-size:15px}#dti-prev .dtp-st{font-size:13px;font-weight:700;flex:1;min-width:180px}#dti-prev .dtp-st a{color:#60a5fa}#dti-prev .dtp-bts{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}#dti-prev .dtp-area{flex:1;overflow:auto;padding:16px;display:flex;justify-content:center}#dti-prev iframe{width:min(940px,100%);height:100%;min-height:1250px;border:0;background:#fff;border-radius:6px;box-shadow:0 10px 40px rgba(0,0,0,.4)}.dti-b.ped{background:linear-gradient(135deg,#16a34a,#15803d);border-color:#16a34a;color:#fff}.dti-b.wpp{background:#25d366;border-color:#25d366;color:#052e16}.dti-ck{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;cursor:pointer}.dti-b.del{color:#ef4444;border-color:rgba(239,68,68,.5);margin-right:auto}.dti-b[disabled]{opacity:.6;cursor:wait}'
     + '.dti-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.dti-cards.sm{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.dti-c{padding:14px 16px;border-radius:14px;border:1px solid var(--border,#334155);background:var(--s1,#111827)}.dti-c span{display:block;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--text2,#94a3b8)}.dti-c b{display:block;font-size:22px;font-weight:900;margin-top:4px}.dti-c small{display:block;font-size:12px;color:var(--text2,#94a3b8);margin-top:2px}.dti-c.al{border-color:rgba(245,158,11,.6)}.dti-c.al b{color:#f59e0b}'
     + '.dti-bar{display:grid;gap:8px}.dti-in{width:100%;min-height:42px;padding:0 12px;border-radius:10px;border:1px solid var(--border,#334155);background:var(--s1,#0f172a);color:inherit;font:inherit;box-sizing:border-box}.dti-in.sm{min-height:38px}.dti-in.n{text-align:right}'
     + '.dti-ch{display:flex;gap:6px;flex-wrap:wrap}.dti-ch button{min-height:34px;padding:0 12px;border-radius:999px;border:1px solid var(--border,#334155);background:transparent;color:inherit;font:inherit;font-size:12.5px;font-weight:800;cursor:pointer;width:auto}.dti-ch button.on{background:#2563eb;border-color:#2563eb;color:#fff}'
