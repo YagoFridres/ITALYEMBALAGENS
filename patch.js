@@ -85737,5 +85737,131 @@ window.__perTxt = function (p) {
   }, 1000);
 })();
 
+/* ===== 30/11: __dsCmpEstoque — consultar o estoque de chapas sem sair da compra de papelão ===== */
+(function () {
+  if (window.__dsCmpEstoqueOk) return; window.__dsCmpEstoqueOk = true;
+  var CACHE = null, CACHE_T = 0, BUSCA = null;
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function n0(v) { return Math.trunc(Number(v) || 0).toLocaleString('pt-BR'); }
+  function norm(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase(); }
+  function qtd(c) { return Number(c.quantidade != null ? c.quantidade : c.qtd) || 0; }
+  function carregar(forcar) {
+    if (!forcar && CACHE && Date.now() - CACHE_T < 30000) return Promise.resolve(CACHE);
+    if (BUSCA) return BUSCA;
+    BUSCA = window.apiFetch('/api/chapas_estoque?limit=5000&_=' + Date.now()).then(function (r) { return r.json(); }).then(function (j) {
+      CACHE = ((j && (j.data || j.rows)) || (Array.isArray(j) ? j : [])).filter(function (c) { return !c.deleted_at; }); CACHE_T = Date.now(); return CACHE;
+    }).finally(function () { BUSCA = null; });
+    return BUSCA;
+  }
+  function medidas(t) { var m = String(t || '').match(/(\d+(?:[.,]\d+)?)\s*[xX×]\s*(\d+(?:[.,]\d+)?)/); return m ? [Math.round(parseFloat(m[1].replace(',', '.'))), Math.round(parseFloat(m[2].replace(',', '.')))] : null; }
+  function mesmaMedida(c, a, b) { var m = medidas(c.tamanho || c.tam); return !!m && ((m[0] === a && m[1] === b) || (m[0] === b && m[1] === a)); }
+
+  /* ---------- painel ---------- */
+  function abrirPainel(shell) {
+    var old = document.getElementById('ds-cmpest'); if (old) { old.remove(); }
+    var fornCompra = '';
+    try { fornCompra = String((shell.querySelector('#ccpx-fornecedor-manual') || {}).value || '').trim().toUpperCase(); } catch (_) {}
+    var st = { q: '', forn: '', cat: 'inteiras', baixo: false };
+    var p = document.createElement('div'); p.id = 'ds-cmpest';
+    p.innerHTML = '<div class="dce-fundo" data-x></div><aside class="dce" role="dialog" aria-label="Estoque de chapas">'
+      + '<header><div><h3>📦 Estoque de chapas</h3><small>Só consulta — a compra continua aberta atrás. Feche para voltar a ela.</small></div><button type="button" class="dce-x" data-x aria-label="Fechar">✕</button></header>'
+      + '<div class="dce-f"><input type="search" id="dce-q" placeholder="🔎 Buscar: medida (1660x2620), PO (ADC21), nome…" autocomplete="off">'
+      + '<div class="dce-ch" id="dce-forn"></div>'
+      + '<div class="dce-ch"><button type="button" data-cat="inteiras" class="on">Chapas</button><button type="button" data-cat="retalhos">Retalhos</button><button type="button" data-cat="todas">Tudo</button><button type="button" data-baixo>⚠️ Abaixo do mínimo</button></div></div>'
+      + '<div class="dce-res" id="dce-res"></div><div class="dce-l" id="dce-l"><div class="dce-vz">Carregando estoque…</div></div></aside>';
+    document.body.appendChild(p);
+    var fechar = function () { p.remove(); document.removeEventListener('keydown', tecla, true); };
+    var tecla = function (e) { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); fechar(); } };
+    document.addEventListener('keydown', tecla, true);
+    p.addEventListener('click', function (e) {
+      if (e.target.closest('[data-x]')) return fechar();
+      var b = e.target.closest('button'); if (!b || !p.contains(b)) return;
+      if (b.hasAttribute('data-cat')) { st.cat = b.getAttribute('data-cat'); p.querySelectorAll('[data-cat]').forEach(function (x) { x.classList.toggle('on', x === b); }); pintar(); }
+      else if (b.hasAttribute('data-baixo')) { st.baixo = !st.baixo; b.classList.toggle('on', st.baixo); pintar(); }
+      else if (b.hasAttribute('data-forn')) { st.forn = st.forn === b.getAttribute('data-forn') ? '' : b.getAttribute('data-forn'); p.querySelectorAll('[data-forn]').forEach(function (x) { x.classList.toggle('on', x.getAttribute('data-forn') === st.forn); }); pintar(); }
+    });
+    var inp = p.querySelector('#dce-q'); var tmr = null;
+    inp.addEventListener('input', function () { clearTimeout(tmr); tmr = setTimeout(function () { st.q = inp.value; pintar(); }, 120); });
+    setTimeout(function () { try { inp.focus(); } catch (_) {} }, 50);
+    var LISTA = [];
+    function pintar() {
+      var q = norm(st.q).trim(), med = medidas(st.q);
+      var termos = q.replace(/(\d+)\s*[X×]\s*(\d+)/g, ' ').split(/\s+/).filter(Boolean);
+      var l = LISTA.filter(function (c) {
+        var ret = /^retalho/i.test(String(c.categoria || ''));
+        if (st.cat === 'inteiras' && ret) return false; if (st.cat === 'retalhos' && !ret) return false;
+        if (st.forn && norm(c.fornecedor) !== st.forn) return false;
+        if (st.baixo && !(Number(c.estoque_minimo) > 0 && qtd(c) < Number(c.estoque_minimo))) return false;
+        if (med && !mesmaMedida(c, med[0], med[1])) return false;
+        if (termos.length) { var hay = norm([c.fornecedor, c.nomenclatura, c.tamanho, c.nome, c.nome_uso, c.gramatura, c.categoria, c.cliente, c.nf].join(' ')); if (!termos.every(function (t) { return hay.indexOf(t) >= 0; })) return false; }
+        return true;
+      }).sort(function (a, b) { return norm(a.fornecedor).localeCompare(norm(b.fornecedor)) || norm(a.nomenclatura).localeCompare(norm(b.nomenclatura)) || String(a.tamanho).localeCompare(String(b.tamanho), 'pt-BR', { numeric: true }); });
+      var tot = l.reduce(function (s, c) { return s + qtd(c); }, 0);
+      p.querySelector('#dce-res').textContent = l.length + ' chapa(s) · ' + n0(tot) + ' unidades' + (l.length > 300 ? ' — mostrando 300, use a busca' : '');
+      p.querySelector('#dce-l').innerHTML = l.length ? l.slice(0, 300).map(function (c) {
+        var mi = Number(c.estoque_minimo) || 0, q2 = qtd(c), cls = q2 <= 0 ? 'zero' : (mi > 0 && q2 < mi ? 'baixo' : 'ok');
+        return '<div class="dce-it ' + cls + '"><div class="dce-t"><b>' + esc([c.nomenclatura, c.tamanho].filter(Boolean).join(' · ') || '—') + '</b><small>' + esc([c.fornecedor, c.nome || c.nome_uso, c.gramatura ? c.gramatura + 'g' : '', c.categoria].filter(Boolean).join(' · ')) + (c.vincos ? ' · vincos ' + esc(c.vincos) : '') + '</small></div>'
+          + '<div class="dce-q"><b>' + n0(q2) + '</b><small>' + (q2 <= 0 ? 'sem estoque' : (mi > 0 ? 'mín. ' + n0(mi) : 'unid.')) + '</small></div></div>';
+      }).join('') : '<div class="dce-vz">Nenhuma chapa encontrada com essa busca.</div>';
+    }
+    carregar(false).then(function (l) {
+      LISTA = l;
+      var fs = Array.from(new Set(l.map(function (c) { return norm(c.fornecedor); }).filter(Boolean))).sort();
+      if (fornCompra && fs.indexOf(norm(fornCompra)) >= 0) st.forn = norm(fornCompra);
+      p.querySelector('#dce-forn').innerHTML = fs.map(function (f) { return '<button type="button" data-forn="' + esc(f) + '"' + (f === st.forn ? ' class="on"' : '') + '>' + esc(f) + '</button>'; }).join('');
+      pintar();
+    }).catch(function () { p.querySelector('#dce-l').innerHTML = '<div class="dce-vz">Não consegui carregar o estoque. Tente de novo.</div>'; });
+  }
+
+  /* ---------- botão na compra + "no estoque" em cada item ---------- */
+  function hintItem(row) {
+    var L = Math.round(Number((row.querySelector('[data-field="largura"]') || {}).value) || 0), C = Math.round(Number((row.querySelector('[data-field="comprimento"]') || {}).value) || 0);
+    var po = norm((row.querySelector('[data-field="po"]') || {}).value || '').trim();
+    var alvo = row.querySelector('.ccpx-item-sheet-index'); if (!alvo) return;
+    var h = alvo.querySelector('.dce-hint');
+    var chave = L + 'x' + C + '|' + po + '|' + CACHE_T;
+    if (h && h.getAttribute('data-k') === chave) return;
+    if (!L || !C || !CACHE) { if (h) h.remove(); return; }
+    var achou = CACHE.filter(function (c) { return !/^retalho/i.test(String(c.categoria || '')) && mesmaMedida(c, L, C) && (!po || norm(c.nomenclatura) === po); });
+    if (!h) { h = document.createElement('div'); h.className = 'dce-hint'; alvo.appendChild(h); }
+    h.setAttribute('data-k', chave);
+    var tot = achou.reduce(function (s, c) { return s + qtd(c); }, 0);
+    h.className = 'dce-hint ' + (tot > 0 ? 'tem' : 'nao');
+    h.title = achou.length ? achou.map(function (c) { return [c.fornecedor, c.nomenclatura, c.tamanho, c.nome].filter(Boolean).join(' · ') + ': ' + n0(qtd(c)); }).join('\n') : 'Nenhuma chapa com essa medida' + (po ? ' e PO' : '') + ' no estoque';
+    h.innerHTML = '📦 Estoque<br><b>' + n0(tot) + '</b>';
+  }
+  setInterval(function () {
+    try {
+      var shell = document.querySelector('.ccpx-fs-shell'); if (!shell || !shell.offsetParent) return;
+      var side = shell.querySelector('.ccpx-fs-header-side');
+      if (side && !side.querySelector('.dce-bt')) {
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'dce-bt'; b.innerHTML = '📦 Consultar estoque'; b.title = 'Ver o estoque de chapas sem fechar a compra';
+        b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); abrirPainel(shell); };
+        side.insertBefore(b, side.querySelector('.ccpx-fs-close'));
+      }
+      carregar(false).then(function () { shell.querySelectorAll('[data-ccpx-item-row]').forEach(hintItem); }).catch(function () {});
+    } catch (_) {}
+  }, 900);
+  window.dsCmpConsultarEstoque = function () { abrirPainel(document.querySelector('.ccpx-fs-shell') || document.body); };
+
+  var css = document.createElement('style'); css.id = 'ds-cmpest-css';
+  css.textContent = '.dce-bt{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid rgba(34,197,94,.5);background:linear-gradient(135deg,#16a34a,#15803d);color:#fff;font:inherit;font-weight:800;cursor:pointer;white-space:nowrap;margin-right:8px}.dce-bt:hover{filter:brightness(1.1)}'
+    + '#ds-cmpest{position:fixed;inset:0;z-index:2147483000}.dce-fundo{position:absolute;inset:0;background:rgba(2,6,23,.45)}'
+    + '.dce{position:absolute;top:0;right:0;bottom:0;width:min(560px,100%);display:flex;flex-direction:column;background:#0f172a;color:#e2e8f0;border-left:1px solid rgba(148,163,184,.2);box-shadow:-20px 0 60px rgba(0,0,0,.45);animation:dceIn .18s ease}'
+    + '@keyframes dceIn{from{transform:translateX(40px);opacity:.4}to{transform:none;opacity:1}}'
+    + '.dce header{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:16px 18px;border-bottom:1px solid rgba(148,163,184,.16)}.dce h3{margin:0;font-size:18px;font-weight:900}.dce header small{display:block;color:#94a3b8;font-size:12.5px;margin-top:3px}'
+    + '.dce-x{width:40px;height:40px;flex:0 0 40px;border-radius:11px;border:1px solid rgba(148,163,184,.25);background:transparent;color:inherit;font-size:18px;cursor:pointer}'
+    + '.dce-f{display:grid;gap:8px;padding:12px 18px;border-bottom:1px solid rgba(148,163,184,.12)}#dce-q{width:100%;min-height:44px;padding:0 14px;border-radius:12px;border:1px solid rgba(148,163,184,.3);background:#020617;color:inherit;font:inherit;font-size:15px;box-sizing:border-box}'
+    + '.dce-ch{display:flex;gap:6px;flex-wrap:wrap}.dce-ch button{min-height:34px;padding:0 12px;border-radius:999px;border:1px solid rgba(148,163,184,.28);background:rgba(255,255,255,.04);color:inherit;font:inherit;font-size:12.5px;font-weight:800;cursor:pointer}.dce-ch button.on{background:#2563eb;border-color:#2563eb;color:#fff}'
+    + '.dce-res{padding:8px 18px;font-size:12.5px;color:#94a3b8;font-weight:700}.dce-l{flex:1;overflow-y:auto;padding:0 12px 16px;display:grid;gap:6px;align-content:start}'
+    + '.dce-it{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 12px;border-radius:12px;border:1px solid rgba(148,163,184,.14);border-left:4px solid #22c55e;background:rgba(255,255,255,.03)}.dce-it.baixo{border-left-color:#f59e0b}.dce-it.zero{border-left-color:#ef4444;opacity:.75}'
+    + '.dce-t{min-width:0}.dce-t b{display:block;font-size:14px}.dce-t small{display:block;font-size:12px;color:#94a3b8;margin-top:2px}.dce-q{text-align:right;flex:0 0 auto}.dce-q b{display:block;font-size:19px;font-weight:900;font-variant-numeric:tabular-nums}.dce-q small{font-size:11px;color:#94a3b8}.dce-it.baixo .dce-q b{color:#f59e0b}.dce-it.zero .dce-q b{color:#ef4444}'
+    + '.dce-vz{padding:30px 10px;text-align:center;color:#94a3b8}'
+    + '.dce-hint{margin-top:8px;padding:5px 6px;border-radius:8px;font-size:10.5px;font-weight:800;line-height:1.25;text-align:center;cursor:help}.dce-hint b{font-size:13px}.dce-hint.tem{background:rgba(34,197,94,.14);color:#4ade80;border:1px solid rgba(34,197,94,.35)}.dce-hint.nao{background:rgba(148,163,184,.1);color:#94a3b8;border:1px solid rgba(148,163,184,.25)}'
+    + 'html[data-theme="light"] .dce,body.light .dce{background:#fff;color:#0f172a;border-color:#cbd5e1}html[data-theme="light"] #dce-q{background:#f8fafc;border-color:#94a3b8}html[data-theme="light"] .dce-it{background:#f8fafc;border-color:#e2e8f0}html[data-theme="light"] .dce-t small,html[data-theme="light"] .dce-q small,html[data-theme="light"] .dce header small,html[data-theme="light"] .dce-res{color:#475569}html[data-theme="light"] .dce-ch button:not(.on){background:#f1f5f9;border-color:#cbd5e1}html[data-theme="light"] .dce-hint.tem{color:#15803d}'
+    + '@media (max-width:760px){.dce-bt{min-height:38px;padding:0 10px;font-size:12.5px}.dce{width:100%}}';
+  (document.head || document.documentElement).appendChild(css);
+})();
+
 /* 16/11: marca que o arquivo do sistema carregou até o fim (o carregamento seguro do index.html espera isto) */
 window.__DS_PATCH_FIM = true;
