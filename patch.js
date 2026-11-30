@@ -74895,8 +74895,12 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
  * e formulário simples. */
 (function () {
   if (window.__dsForn) return; window.__dsForn = true;
-  var TIPOS = { papelao: { rot: 'Papelão', ic: '📦', onde: 'Compra de Papelão e Estoque' }, diversos: { rot: 'Itens diversos', ic: '🧰', onde: 'Almoxarifado' } };
-  function tipoDe(f) { return /divers|almox|item/i.test(String(f && f.tipo || '')) ? 'diversos' : 'papelao'; }
+  var TIPOS = { papelao: { rot: 'Papelão', ic: '📦', onde: 'Compra de Papelão e Estoque' }, diversos: { rot: 'Itens diversos', ic: '🧰', onde: 'Almoxarifado' },
+    tinta: { rot: 'Tintas', ic: '🖌️', onde: 'Outros Estoques › Tintas' }, cola: { rot: 'Colas', ic: '🧪', onde: 'Outros Estoques › Colas' }, faca: { rot: 'Facas', ic: '🔪', onde: 'Outros Estoques › Facas' }, cliche: { rot: 'Clichês', ic: '🖋️', onde: 'Outros Estoques › Clichês' } };
+  /* 30/11: fornecedores dos Outros Estoques (tinta, cola, faca, clichê) */
+  function tipoDe(f) { var t = String(f && f.tipo || ''); if (/divers|almox|item/i.test(t)) return 'diversos'; if (/tint/i.test(t)) return 'tinta'; if (/cola/i.test(t)) return 'cola'; if (/faca/i.test(t)) return 'faca'; if (/clich/i.test(t)) return 'cliche'; return 'papelao'; }
+  function ehOutros(f) { var t = tipoDe(f); return t === 'tinta' || t === 'cola' || t === 'faca' || t === 'cliche'; }
+  window.dsFornEhOutros = ehOutros;
   window.dsFornTipo = tipoDe;
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function norm(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
@@ -74949,14 +74953,15 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     var q = norm(E.busca).trim();
     var l = todos.filter(function (f) {
       if (!E.inativos && f.ativo === false) return false;
-      if (E.tipo && tipoDe(f) !== E.tipo) return false;
+      if (E.tipo && (E.tipo === 'outros' ? !ehOutros(f) : tipoDe(f) !== E.tipo)) return false;
       if (q && norm([f.nome, f.razao_social, f.cnpj, f.cidade, f.uf, f.contato, f.email, f.telefone || f.tel].join(' ')).indexOf(q) < 0) return false;
       return true;
     });
-    var nP = todos.filter(function (f) { return f.ativo !== false && tipoDe(f) === 'papelao'; }).length, nD = todos.filter(function (f) { return f.ativo !== false && tipoDe(f) === 'diversos'; }).length;
-    r.querySelector('.dsf-kpis').innerHTML = '<button type="button" data-tipo="" class="' + (!E.tipo ? 'on' : '') + '"><span>Todos ativos</span><b>' + (nP + nD) + '</b></button>'
+    var nP = todos.filter(function (f) { return f.ativo !== false && tipoDe(f) === 'papelao'; }).length, nD = todos.filter(function (f) { return f.ativo !== false && tipoDe(f) === 'diversos'; }).length, nO = todos.filter(function (f) { return f.ativo !== false && ehOutros(f); }).length;
+    r.querySelector('.dsf-kpis').innerHTML = '<button type="button" data-tipo="" class="' + (!E.tipo ? 'on' : '') + '"><span>Todos ativos</span><b>' + (nP + nD + nO) + '</b></button>'
       + '<button type="button" data-tipo="papelao" class="' + (E.tipo === 'papelao' ? 'on' : '') + '"><span>📦 Papelão</span><b>' + nP + '</b><small>aparecem na Compra de Papelão</small></button>'
-      + '<button type="button" data-tipo="diversos" class="' + (E.tipo === 'diversos' ? 'on' : '') + '"><span>🧰 Itens diversos</span><b>' + nD + '</b><small>aparecem no Almoxarifado</small></button>';
+      + '<button type="button" data-tipo="diversos" class="' + (E.tipo === 'diversos' ? 'on' : '') + '"><span>🧰 Itens diversos</span><b>' + nD + '</b><small>aparecem no Almoxarifado</small></button>'
+      + '<button type="button" data-tipo="outros" class="' + (E.tipo === 'outros' ? 'on' : '') + '"><span>🗄️ Outros estoques</span><b>' + nO + '</b><small>tintas, colas, facas e clichês</small></button>';
     var C = E.compras || {};
     r.querySelector('.dsf-grade').innerHTML = l.length ? l.map(function (f) {
       var t = TIPOS[tipoDe(f)], c = C[norm(f.nome)], tel = f.telefone || f.tel || '', zap = String(tel).replace(/\D/g, '');
@@ -74971,18 +74976,20 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
         + '</dl>'
         + '<div class="dsf-stats"><div><b>' + (c ? c.n : 0) + '</b><span>compras</span></div><div><b>' + (c && c.v ? moeda(c.v) : '—') + '</b><span>total comprado</span></div><div><b>' + (c && c.ult ? br(c.ult) : '—') + '</b><span>última compra</span></div>'
         + '<button type="button" data-a="emails" class="dsf-st-mail"><b>' + ((E.emails || {})[norm(f.nome)] || []).length + '</b><span>e-mails enviados</span></button></div>'
-        + (tipoDe(f) === 'papelao' ? '<button type="button" data-a="emails" class="dsf-btn-mail">E-mails enviados e respostas</button>' : '')
+        + (tipoDe(f) !== 'diversos' ? '<button type="button" data-a="emails" class="dsf-btn-mail">E-mails enviados e respostas</button>' : '')
         + '<footer><span class="dsf-onde">Aparece em: ' + t.onde + '</span><div><button type="button" data-a="editar">Editar</button><button type="button" data-a="ativo">' + (f.ativo === false ? 'Ativar' : 'Desativar') + '</button><button type="button" data-a="excluir" class="dsf-del" aria-label="Excluir">Excluir</button></div></footer></article>';
     }).join('') : '<div class="dsf-vazio">Nenhum fornecedor ' + (q ? 'encontrado.' : 'cadastrado neste filtro.') + '</div>';
   }
-  function form(f) {
-    var novo = !f; f = f || { tipo: E.tipo === 'diversos' ? 'Itens diversos' : 'Papelão', ativo: true };
+  function form(f, preset, depois) {
+    var novo = !f; f = f || preset || { tipo: E.tipo === 'diversos' ? 'Itens diversos' : 'Papelão', ativo: true };
     var ov = document.createElement('div'); ov.className = 'dsf-ov';
     var t = tipoDe(f);
     ov.innerHTML = '<form class="dsf-modal" autocomplete="off"><header><h2>' + (novo ? 'Novo fornecedor' : 'Editar fornecedor') + '</h2><button type="button" class="dsf-x" data-x="fechar" aria-label="Fechar">✕</button></header>'
       + '<fieldset class="dsf-tipos"><legend>Tipo de fornecedor</legend>'
       + '<label class="' + (t === 'papelao' ? 'on' : '') + '"><input type="radio" name="tipo" value="Papelão"' + (t === 'papelao' ? ' checked' : '') + '><b>📦 Papelão</b><span>Aparece na Compra de Papelão e no estoque de chapas</span></label>'
-      + '<label class="' + (t === 'diversos' ? 'on' : '') + '"><input type="radio" name="tipo" value="Itens diversos"' + (t === 'diversos' ? ' checked' : '') + '><b>🧰 Itens diversos</b><span>Aparece só no Almoxarifado (ferramentas, parafusos…)</span></label></fieldset>'
+      + '<label class="' + (t === 'diversos' ? 'on' : '') + '"><input type="radio" name="tipo" value="Itens diversos"' + (t === 'diversos' ? ' checked' : '') + '><b>🧰 Itens diversos</b><span>Aparece só no Almoxarifado (ferramentas, parafusos…)</span></label>'
+      + [['tinta', 'Tintas'], ['cola', 'Colas'], ['faca', 'Facas'], ['cliche', 'Clichês']].map(function (x) { return '<label class="' + (t === x[0] ? 'on' : '') + '"><input type="radio" name="tipo" value="' + x[1] + '"' + (t === x[0] ? ' checked' : '') + '><b>' + TIPOS[x[0]].ic + ' ' + x[1] + '</b><span>Aparece em ' + TIPOS[x[0]].onde + '</span></label>'; }).join('')
+      + '</fieldset>'
       + '<div class="dsf-g">' + [['nome', 'Nome *', f.nome, 'Ex.: Ferragem Central'], ['razao_social', 'Razão social', f.razao_social], ['cnpj', 'CNPJ', f.cnpj], ['contato', 'Contato / vendedor', f.contato], ['telefone', 'Telefone / WhatsApp', f.telefone || f.tel], ['email', 'E-mail (para enviar as compras)', f.email, 'compras@fornecedor.com — mais de um? separe por vírgula'], ['cidade', 'Cidade', f.cidade], ['uf', 'UF', f.uf || f.estado], ['endereco', 'Endereço', f.endereco]].map(function (c) {
         return '<label class="' + (c[0] === 'endereco' ? 'dsf-l2' : '') + '">' + c[1] + '<input name="' + c[0] + '" value="' + esc(c[2] || '') + '"' + (c[3] ? ' placeholder="' + esc(c[3]) + '"' : '') + (c[0] === 'nome' ? ' required' : '') + (c[0] === 'uf' ? ' maxlength="2"' : '') + '></label>';
       }).join('') + '<label class="dsf-l2">Observações<textarea name="observacoes" rows="2">' + esc(f.observacoes || f.obs || '') + '</textarea></label></div>'
@@ -74997,14 +75004,15 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       b.uf = (b.uf || '').toUpperCase(); b.ativo = f.ativo !== false;
       var bt = ov.querySelector('.dsf-pri'); bt.disabled = true; bt.textContent = 'Salvando…';
       (novo ? req('POST', '/api/fornecedores', b) : req('PUT', '/api/fornecedores/' + encodeURIComponent(f.id), b))
-        .then(function () { ov.remove(); E.compras = null; return carregar(true); }).then(function () { try { if (typeof window.carregarFornecedores === 'function') window.carregarFornecedores(true); } catch (_) {} resumoCompras().then(render); render(); })
+        .then(function () { ov.remove(); E.compras = null; return carregar(true); }).then(function () { try { if (typeof depois === 'function') depois(); } catch (_) {} try { if (typeof window.carregarFornecedores === 'function') window.carregarFornecedores(true); } catch (_) {} resumoCompras().then(render); render(); })
         .catch(function (er) { bt.disabled = false; bt.textContent = 'Salvar'; try { window.toast('Erro ao salvar: ' + er.message, 'var(--red)'); } catch (_) {} });
     });
     setTimeout(function () { try { ov.querySelector('[name="nome"]').focus(); } catch (_) {} }, 40);
   }
   function dataHora(iso) { var d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }); }
   function kb(n) { n = Number(n) || 0; return n > 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
-  function janelaEmails(f) {
+  function janelaEmails(f, opts) {
+    opts = opts || {};
     var env = (E.emails || {})[norm(f.nome)] || [];
     var ov = document.createElement('div'); ov.className = 'dsf-ov';
     ov.innerHTML = '<div class="dsf-modal dsf-mail dsf-mail2" role="dialog" aria-modal="true"><header><h2>📧 E-mails — ' + esc(f.nome) + '</h2><div class="dsf-hacts"><button type="button" class="dsf-trocar" data-trocar title="Voltar para a lista de fornecedores">← Fornecedores</button><select class="dsf-trocasel" data-trocasel aria-label="Ver e-mails de outro fornecedor"><option value="">Outro fornecedor…</option></select><button type="button" class="dsf-novo" data-novo>✉️ Novo e-mail</button><button type="button" class="dsf-x" data-x="fechar" aria-label="Fechar">✕</button></div></header>'
@@ -75013,7 +75021,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       + '<div class="dsf-aba" data-p="env">' + (env.length ? '<ul class="dsf-ml">' + env.map(function (e) {
           var emp = { 'df5f7672-0a6b-402d-ae65-296554236c31': 'Italy Embalagens', 'e9b734dc-c7d5-4b04-898d-1ec7affa721e': 'Cartoeste', 'a6e5f5d8-4743-4ebe-885e-c2f0741a667a': 'Oestepack' }[e.emp_id] || '';
           return '<li class="dsf-env" data-ei="' + env.indexOf(e) + '"><button type="button" class="dsf-recbt" data-env="' + env.indexOf(e) + '"><div class="dsf-ml1"><b>' + esc(e.compra || 'Compra') + (emp ? ' · ' + esc(emp) : '') + '</b><span>' + esc(dataHora(e.em)) + '</span></div><div class="dsf-ml2">Para: ' + esc(e.para || '—') + '</div>' + (e.por ? '<div class="dsf-ml3">Enviado por ' + esc(e.por) + '</div>' : '') + '<div class="dsf-ver">👁 Clique para ver o e-mail enviado</div></button><div class="dsf-corpo" hidden></div></li>';
-        }).join('') + '</ul>' : '<div class="dsf-vazio">Nenhum e-mail de compra enviado para este fornecedor pelo sistema.</div>') + '</div>'
+        }).join('') + '</ul>' : '<div class="dsf-vazio">' + (ehOutros(f) ? 'Os e-mails enviados para este fornecedor (pedidos, respostas…) aparecem abaixo.' : 'Nenhum e-mail de compra enviado para este fornecedor pelo sistema.') + '</div>') + '</div>'
       + '<div class="dsf-aba" data-p="rec" hidden><div class="dsf-vazio">Buscando na caixa de entrada do comercial@…</div></div>'
       + '</div><section class="dsf-leitor" aria-live="polite"><div class="dsf-leitor-vazio">📨<b>Clique num e-mail da lista</b><span>Ele abre aqui, com o texto completo e os anexos.</span></div></section></div>'
       + '<footer><button type="button" data-x="fechar">Fechar</button></footer></div>';
@@ -75162,7 +75170,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       if (e.target === ov || e.target.closest('[data-x="fechar"]')) { ov.remove(); return; }
       var ab = e.target.closest('[data-aba]'); if (ab) { var k = ab.getAttribute('data-aba'); ov.querySelectorAll('[data-aba]').forEach(function (x) { x.classList.toggle('on', x === ab); }); ov.querySelectorAll('[data-p]').forEach(function (x) { x.hidden = x.getAttribute('data-p') !== k; }); if (k === 'rec' && !carregado) abaRec(false); return; }
       if (e.target.closest('[data-rec="atualizar"]')) { abaRec(true); return; }
-      if (e.target.closest('[data-trocar]')) { ov.remove(); if (typeof window.dsCmpEmailsForn === 'function') window.dsCmpEmailsForn(); return; }
+      if (e.target.closest('[data-trocar]')) { ov.remove(); if (typeof opts.voltar === 'function') opts.voltar(); else if (typeof window.dsCmpEmailsForn === 'function') window.dsCmpEmailsForn(); return; }
       if (e.target.closest('[data-voltar]')) { ov.querySelector('.dsf-dupla').classList.remove('lendo'); return; }
       if (e.target.closest('[data-novo]')) { ATUAL = null; ov.querySelectorAll('.dsf-ml>li.sel').forEach(function (x) { x.classList.remove('sel'); }); compor('novo'); return; }
       var cp = e.target.closest('[data-comp]'); if (cp) { compor(cp.getAttribute('data-comp')); return; }
@@ -75176,7 +75184,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     // 26/11: trocar de fornecedor sem sair (lista dos outros fornecedores)
     try {
       var sel = ov.querySelector('[data-trocasel]');
-      var outros = (FORN || []).filter(function (x) { return x.ativo !== false && String(x.id) !== String(f.id) && !/divers/i.test(String(x.tipo || '')); })
+      var outros = (FORN || []).filter(function (x) { return x.ativo !== false && String(x.id) !== String(f.id) && tipoDe(x) !== 'diversos' && ehOutros(x) === ehOutros(f); })
         .sort(function (a, b) { return String(a.nome).localeCompare(String(b.nome), 'pt-BR'); });
       sel.innerHTML = '<option value="">Outro fornecedor…</option>' + outros.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.nome) + '</option>'; }).join('');
       if (!outros.length) sel.hidden = true;
@@ -75184,16 +75192,17 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     } catch (_) {}
   }
   // 26/11: abrir os e-mails de um fornecedor de qualquer tela (ex.: Compra de Papelão)
-  window.dsFornEmails = function (nomeOuId) {
+  window.dsFornEmails = function (nomeOuId, opts) {
     var alvo = norm(nomeOuId);
     return Promise.all([carregar(), E.emails ? Promise.resolve() : resumoCompras()]).then(function () {
       var f = FORN.filter(function (x) { return String(x.id) === String(nomeOuId) || norm(x.nome) === alvo; })[0];
       if (!f) { try { window.toast('Fornecedor "' + nomeOuId + '" não encontrado no cadastro de fornecedores.', 'var(--red)'); } catch (_) {} return; }
       try { if (typeof css === 'function') css(); } catch (_) {}
-      janelaEmails(f);
+      janelaEmails(f, opts);
     });
   };
-  window.dsFornLista = function () { return carregar().then(function (l) { return l; }); };
+  window.dsFornLista = function (forcar) { return carregar(forcar).then(function (l) { return l; }); };
+  window.dsFornForm = function (f, preset, depois) { try { if (typeof css === 'function') css(); } catch (_) {} form(f || null, preset, depois); };
   function confirmar(msg) {
     return new Promise(function (ok) {
       var ov = document.createElement('div'); ov.className = 'dsf-ov';
@@ -75239,7 +75248,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     st.textContent = '#page-fornecedores.dsf-ativa > :not(#ds-forn):not(style):not(script){display:none!important}#page-fornecedores.dsf-ativa{overflow-y:auto}'
       + '#ds-forn{padding:18px 20px 40px;color:var(--text);font-size:14px}.dsf-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}.dsf-head h1{margin:0;font-size:22px}.dsf-head p{margin:4px 0 0;color:var(--text2);font-size:13px}'
       + '.dsf-pri{height:38px;padding:0 16px;border-radius:9px;border:1px solid var(--accent);background:var(--accent);color:#fff;font:inherit;font-weight:600;cursor:pointer}'
-      + '.dsf-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}.dsf-kpis button{text-align:left;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 14px;color:var(--text);font:inherit;cursor:pointer;display:flex;flex-direction:column;gap:2px}.dsf-kpis button.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}.dsf-kpis span{font-size:12.5px;color:var(--text2)}.dsf-kpis b{font-size:22px}.dsf-kpis small{font-size:11.5px;color:var(--text3)}'
+      + '.dsf-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:16px 0}.dsf-kpis button{text-align:left;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 14px;color:var(--text);font:inherit;cursor:pointer;display:flex;flex-direction:column;gap:2px}.dsf-kpis button.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}.dsf-kpis span{font-size:12.5px;color:var(--text2)}.dsf-kpis b{font-size:22px}.dsf-kpis small{font-size:11.5px;color:var(--text3)}'
       + '.dsf-filtros{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:14px}.dsf-busca{flex:1;min-width:220px;display:flex;align-items:center;gap:8px;height:40px;padding:0 12px;border:1px solid var(--b2);border-radius:10px;background:var(--surface);color:var(--text2)}.dsf-busca input{flex:1;border:0!important;background:transparent!important;color:var(--text)!important;outline:none;font-size:14px;box-shadow:none!important;padding:0!important}.dsf-chk{display:flex;gap:6px;align-items:center;color:var(--text2);font-size:13px}'
       + '.dsf-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px}.dsf-vazio{color:var(--text2);padding:30px;text-align:center;grid-column:1/-1}'
       + '.dsf-card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}.dsf-card.off{opacity:.6}.dsf-card header{display:flex;gap:12px;align-items:center}.dsf-av{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;font-weight:800;font-size:18px;background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent);flex:0 0 auto}.dsf-card h3{margin:0 0 4px;font-size:15.5px}'
@@ -85114,7 +85123,7 @@ window.__perTxt = function (p) {
       ov.remove(); window.dsFornEmails(b.getAttribute('data-f'));
     });
     window.dsFornLista().then(function (l) {
-      var pap = l.filter(function (f) { return f.ativo !== false && !/divers/i.test(String(f.tipo || '')); }).sort(function (a, b) { return String(a.nome).localeCompare(String(b.nome), 'pt-BR'); });
+      var pap = l.filter(function (f) { return f.ativo !== false && !/divers/i.test(String(f.tipo || '')) && !(window.dsFornEhOutros && window.dsFornEhOutros(f)); }).sort(function (a, b) { return String(a.nome).localeCompare(String(b.nome), 'pt-BR'); });
       ov.querySelector('[data-l]').innerHTML = pap.length ? pap.map(function (f) {
         return '<button type="button" data-f="' + esc(f.id) + '" style="display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:48px;padding:10px 14px;border:1px solid var(--border);border-radius:10px;background:var(--s2);color:var(--text);font:inherit;font-weight:700;cursor:pointer;text-align:left"><span>' + esc(f.nome) + '<small style="display:block;font-weight:400;color:var(--text2);font-size:12px">' + esc(String(f.email || 'sem e-mail cadastrado').split(/[,;]/).join(', ')) + '</small></span><span style="color:var(--accent)">Ver ›</span></button>';
       }).join('') : '<div class="dsf-vazio">Nenhum fornecedor de papelão cadastrado.</div>';
@@ -85923,6 +85932,7 @@ window.__perTxt = function (p) {
   function ultimaCompra(t) { var m = (S.movs || []).filter(function (x) { return x.tinta_id === t.id && x.tipo === 'entrada' && !x.desfeito && x.origem === 'compra'; })[0]; return m; }
   function render() {
     var p = document.getElementById('page-' + PG); if (!p) return;
+    if (S.aba === 'email') return renderEmails();
     if (!S.lista) { p.innerHTML = '<div class="dti">' + abasHtml(S.tipo) + W('<div class="dti-vz">Carregando tintas…</div>') + '</div>'; return; }
     var todas = S.lista, l = filtradas();
     var totKg = todas.reduce(function (s, t) { return s + (Number(t.estoque_kg) || 0); }, 0), totV = todas.reduce(function (s, t) { return s + valorEst(t); }, 0);
@@ -86137,7 +86147,7 @@ window.__perTxt = function (p) {
         var P = { numero: numeroLabel(n), fornecedor: sel.value, empresa: (EMPS || []).filter(function (e) { return /italy/i.test(e.nome); })[0] || { nome: 'Italy Embalagens', cidade: 'São Miguel do Oeste', uf: 'SC' },
           fone: fone, data: hoje(), obs: ov.querySelector('#dtp-obs').value.trim(), itens: itens };
         lsSet('dti_ped_seq', n);
-        previaDoc({ titulo: 'Pedido ' + P.numero + ' · ' + P.fornecedor, html: pedidoHtml(P), nome: W(nomeArq(P)), wpp: W(msgWpp(P)), fone: P.fone, assunto: W('Pedido de compra ' + P.numero + ' — Tintas — Italy Embalagens'), mensagem: W(msgWpp(P)).replace(/\*/g, '') });
+        previaDoc({ fornecedor: P.fornecedor, titulo: 'Pedido ' + P.numero + ' · ' + P.fornecedor, html: pedidoHtml(P), nome: W(nomeArq(P)), wpp: W(msgWpp(P)), fone: P.fone, assunto: W('Pedido de compra ' + P.numero + ' — Tintas — Italy Embalagens'), mensagem: W(msgWpp(P)).replace(/\*/g, '') });
       } catch (er) { msg.textContent = 'Erro: ' + (er && er.message || er); }
     };
     empresas();
@@ -86298,14 +86308,16 @@ window.__perTxt = function (p) {
   }
 
   /* ===== 30/11: OUTROS ESTOQUES — abas (Tintas · Colas · Facas · Clichês) + enviar/imprimir PDF de cada estoque ===== */
-  var ABAS = [['tinta', '🖌️', 'Tintas'], ['cola', '🧪', 'Colas'], ['faca', '🔪', 'Facas'], ['cliche', '🖋️', 'Clichês']];
+  var ABAS = [['tinta', '🖌️', 'Tintas'], ['cola', '🧪', 'Colas'], ['faca', '🔪', 'Facas'], ['cliche', '🖋️', 'Clichês'], ['email', '📧', 'E-mails']];
   function abasHtml(atual) {
     return '<div class="dos-abas" data-dos-abas>' + ABAS.map(function (a) { return '<button type="button" class="dos-aba' + (a[0] === atual ? ' on' : '') + '" data-dos-aba="' + a[0] + '">' + a[1] + ' ' + a[2] + '</button>'; }).join('')
-      + '<button type="button" class="dos-env" data-dos-env="' + atual + '">📤 Enviar / Imprimir</button></div>';
+      + (atual === 'email' ? '' : '<button type="button" class="dos-env" data-dos-env="' + atual + '">📤 Enviar / Imprimir</button>') + '</div>';
   }
   function irAba(a) {
     if (a === 'faca') return window.go('facas1');
     if (a === 'cliche') return window.go('cliches');
+    if (a === 'email') { S.aba = 'email'; if (String(window._PAGE_ATUAL || '') !== PG) window.go(PG); renderEmails(); return; }
+    S.aba = '';
     var mudou = S.tipo !== a; S.tipo = a; try { localStorage.setItem('dos_tipo', a); } catch (_) {}
     if (mudou) { S.lista = null; S.movs = null; S.q = ''; S.forn = ''; S.baixo = false; }
     if (String(window._PAGE_ATUAL || '') !== PG) window.go(PG);
@@ -86327,6 +86339,66 @@ window.__perTxt = function (p) {
       else if (ab !== p.firstElementChild) p.insertBefore(ab, p.firstChild);
     });
   }, 500);
+
+  /* ===== 30/11: aba E-MAILS — fornecedores de tinta, cola, faca e clichê: e-mails enviados e recebidos (conta de compras) ===== */
+  var TIPOF = { tinta: ['🖌️', 'Tintas'], cola: ['🧪', 'Colas'], faca: ['🔪', 'Facas'], cliche: ['🖋️', 'Clichês'] };
+  var EM = { forn: null, itens: null, filtro: '' };
+  function carregarEmails(forcar) {
+    if (typeof window.dsFornLista !== 'function') return Promise.reject(new Error('A área de fornecedores não carregou. Recarregue a página.'));
+    return Promise.all([window.dsFornLista(forcar), api('GET', '/api/tintas?_=' + Date.now()).catch(function () { return []; })]).then(function (r) {
+      EM.forn = (r[0] || []).filter(function (f) { return f.ativo !== false && window.dsFornEhOutros && window.dsFornEhOutros(f); });
+      EM.itens = Array.isArray(r[1]) ? r[1] : [];
+    });
+  }
+  function emailsDoForn(f) { return String(f && f.email || '').split(/[,;\s]+/).filter(function (x) { return /@/.test(x); }); }
+  function cadastrarForn(nome, tipo) {
+    if (typeof window.dsFornForm !== 'function') return toast('A área de fornecedores não carregou. Recarregue a página.', 'var(--red)');
+    window.dsFornForm(null, { nome: nome || '', tipo: (TIPOF[tipo] || TIPOF.tinta)[1], ativo: true }, function () { EM.forn = null; renderEmails(); });
+  }
+  function renderEmails() {
+    var p = document.getElementById('page-' + PG); if (!p) return;
+    document.title = 'E-mails dos fornecedores — Italy PCP';
+    if (!EM.forn) {
+      p.innerHTML = '<div class="dti">' + abasHtml('email') + '<div class="dti-vz">Carregando os fornecedores…</div></div>';
+      carregarEmails(true).then(function () { if (S.aba === 'email') renderEmails(); }).catch(function (e) { p.innerHTML = '<div class="dti">' + abasHtml('email') + '<div class="dti-vz">Erro: ' + esc(e.message) + '</div></div>'; });
+      return;
+    }
+    var cad = {}; EM.forn.forEach(function (f) { cad[norm(f.nome)] = 1; });
+    // fornecedores que aparecem nas tintas/colas mas ainda não estão no cadastro de fornecedores
+    var faltam = {}; (EM.itens || []).forEach(function (t) { var n = String(t.fornecedor || '').trim(); if (n && !cad[norm(n)]) faltam[norm(n)] = { nome: n, tipo: t.tipo || 'tinta' }; });
+    var faltamL = Object.keys(faltam).map(function (k) { return faltam[k]; });
+    var q = norm(EM.filtro);
+    var l = EM.forn.filter(function (f) { return !EM.tipo || window.dsFornTipo(f) === EM.tipo; }).filter(function (f) { return !q || norm([f.nome, f.email, f.contato, f.cidade].join(' ')).indexOf(q) >= 0; })
+      .sort(function (a, b) { return String(a.nome).localeCompare(String(b.nome), 'pt-BR'); });
+    p.innerHTML = '<div class="dti">' + abasHtml('email')
+      + '<div class="dti-hd"><div><h1>📧 E-mails dos fornecedores</h1><p>Fornecedores de tinta, cola, faca e clichê — veja o que foi enviado para eles e as respostas que chegaram, igual na Compra de Papelão.</p></div>'
+      + '<div class="dti-acts"><button type="button" class="dti-b pri" data-em-novo>＋ Novo fornecedor</button><button type="button" class="dti-b" data-em-atual>↻ Atualizar</button></div></div>'
+      + '<div class="dti-bar"><input id="dem-q" class="dti-in" type="search" placeholder="🔎 Buscar fornecedor, e-mail, contato…" value="' + esc(EM.filtro) + '" autocomplete="off">'
+      + '<div class="dti-ch"><button type="button" data-em-tipo=""' + (!EM.tipo ? ' class="on"' : '') + '>Todos</button>' + Object.keys(TIPOF).map(function (k) { return '<button type="button" data-em-tipo="' + k + '"' + (EM.tipo === k ? ' class="on"' : '') + '>' + TIPOF[k][0] + ' ' + TIPOF[k][1] + '</button>'; }).join('') + '</div></div>'
+      + (faltamL.length ? '<div class="dem-falta">⚠️ ' + faltamL.map(function (x) { return '<span><b>' + esc(x.nome) + '</b> aparece nas ' + (x.tipo === 'cola' ? 'colas' : 'tintas') + ' mas ainda não está no cadastro de fornecedores <button type="button" class="dti-b pri" data-em-cad="' + esc(x.nome) + '" data-em-ctipo="' + esc(x.tipo) + '">＋ Cadastrar</button></span>'; }).join('') + '</div>' : '')
+      + '<div class="dem-grade">' + (l.length ? l.map(function (f) {
+          var t = window.dsFornTipo(f), ems = emailsDoForn(f), tf = TIPOF[t] || ['🗄️', ''];
+          var nIt = (EM.itens || []).filter(function (x) { return norm(x.fornecedor) === norm(f.nome); }).length;
+          return '<article class="dem-card"><header><span class="dem-av">' + esc(String(f.nome || '?').trim().charAt(0).toUpperCase()) + '</span><div><h3>' + esc(f.nome) + '</h3><span class="dem-tp">' + tf[0] + ' ' + tf[1] + '</span>' + (nIt ? '<span class="dem-tp">' + nIt + ' item(ns) no estoque</span>' : '') + '</div></header>'
+            + '<div class="dem-info"><div><span>E-mail</span>' + (ems.length ? ems.map(function (e) { return '<b>' + esc(e) + '</b>'; }).join('') : '<i>não cadastrado — sem ele não dá para achar as respostas</i>') + '</div>'
+            + (f.contato || f.telefone || f.tel ? '<div><span>Contato</span><b>' + esc([f.contato, f.telefone || f.tel].filter(Boolean).join(' · ')) + '</b></div>' : '') + '</div>'
+            + '<footer><button type="button" class="dti-b mail" data-em-ver="' + esc(f.id) + '">📧 Ver e-mails</button><button type="button" class="dti-b" data-em-edit="' + esc(f.id) + '">✏️ Editar</button></footer></article>';
+        }).join('') : '<div class="dti-vz">' + (EM.forn.length ? 'Nenhum fornecedor neste filtro.' : 'Nenhum fornecedor de tinta, cola, faca ou clichê cadastrado ainda. Clique em ＋ Novo fornecedor.') + '</div>') + '</div></div>';
+    var qi = p.querySelector('#dem-q'), tm;
+    qi.addEventListener('input', function () { clearTimeout(tm); tm = setTimeout(function () { EM.filtro = qi.value; renderEmails(); var n = document.getElementById('dem-q'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250); });
+  }
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest || !e.target.closest('#page-' + PG)) return;
+    var b = e.target.closest('[data-em-ver],[data-em-edit],[data-em-cad],[data-em-novo],[data-em-atual],[data-em-tipo]'); if (!b) return;
+    if (b.hasAttribute('data-em-tipo')) { EM.tipo = b.getAttribute('data-em-tipo'); return renderEmails(); }
+    if (b.hasAttribute('data-em-atual')) { EM.forn = null; return renderEmails(); }
+    if (b.hasAttribute('data-em-novo')) return cadastrarForn('', EM.tipo || 'tinta');
+    if (b.hasAttribute('data-em-cad')) return cadastrarForn(b.getAttribute('data-em-cad'), b.getAttribute('data-em-ctipo'));
+    var id = b.getAttribute('data-em-ver') || b.getAttribute('data-em-edit');
+    var f = (EM.forn || []).filter(function (x) { return String(x.id) === String(id); })[0]; if (!f) return;
+    if (b.hasAttribute('data-em-edit')) return window.dsFornForm(f, null, function () { EM.forn = null; renderEmails(); });
+    window.dsFornEmails(f.id, { voltar: function () {} });
+  });
 
   /* entrada / saída rápida: escolhe o item, digita os kg */
   function modalMovRapido(tipo) {
@@ -86402,7 +86474,7 @@ window.__perTxt = function (p) {
     var BLOB = null, URLB = '';
     var pv = document.createElement('div'); pv.id = 'dti-prev';
     pv.innerHTML = '<div class="dtp-bar"><b>' + esc(D.titulo) + '</b><span class="dtp-st" data-st></span>'
-      + '<div class="dtp-bts"><button type="button" class="dti-b" data-imp>🖨 Imprimir</button><button type="button" class="dti-b" data-pdf2>📄 Baixar PDF</button><button type="button" class="dti-b wpp" data-wpp2>🟢 WhatsApp</button><button type="button" class="dti-b mail" data-mail>✉️ E-mail</button><button type="button" class="dti-b" data-fe>✕ Fechar</button></div></div>'
+      + '<div class="dtp-bts"><button type="button" class="dti-b" data-imp>🖨 Imprimir</button><button type="button" class="dti-b" data-pdf2>📄 Baixar PDF</button><button type="button" class="dti-b wpp" data-wpp2>🟢 WhatsApp</button><button type="button" class="dti-b mail" data-mail>' + (D.fornecedor ? '✉️ E-mail ao fornecedor' : '✉️ E-mail') + '</button><button type="button" class="dti-b" data-fe>✕ Fechar</button></div></div>'
       + '<div class="dtp-area"><iframe title="Documento" data-fr></iframe></div>';
     document.body.appendChild(pv);
     var fr = pv.querySelector('[data-fr]'), st = pv.querySelector('[data-st]');
@@ -86426,7 +86498,7 @@ window.__perTxt = function (p) {
         if (qual === 'imp') { fr.contentWindow.focus(); fr.contentWindow.print(); return; }
         await gerar();
         if (qual === 'pdf') { clicar(URLB, D.nome); toast('✓ PDF baixado: ' + D.nome, 'var(--green)'); return; }
-        if (qual === 'mail') return emailForm(D, BLOB);
+        if (qual === 'mail') return D.fornecedor ? emailFornForm(D, BLOB) : emailForm(D, BLOB);
         var arq = null; try { arq = new File([BLOB], D.nome, { type: 'application/pdf' }); } catch (_) {}
         if (arq && navigator.canShare && navigator.canShare({ files: [arq] }) && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) {
           try { await navigator.share({ files: [arq], title: D.titulo, text: D.wpp }); return; } catch (er) { if (er && er.name === 'AbortError') return; }
@@ -86447,6 +86519,33 @@ window.__perTxt = function (p) {
       if (b.hasAttribute('data-wpp2')) return fazer('wpp', b);
       if (b.hasAttribute('data-mail')) return fazer('mail', b);
     });
+  }
+  /* 30/11: pedido de compra vai pelo e-mail de COMPRAS (o mesmo da Compra de Papelão) — assim aparece na aba 📧 E-mails */
+  function emailFornForm(D, blob) {
+    var ov = modal('Enviar pedido ao fornecedor', 'Sai pelo e-mail de compras, com o PDF em anexo. Depois aparece na aba 📧 E-mails.', ''
+      + '<div class="dti-g"><label class="w3">Para *<input class="dti-in" id="dem-para" type="email" inputmode="email" placeholder="email@fornecedor.com.br (vários: separe com vírgula)" autocomplete="email"></label>'
+      + '<label class="w3">Assunto<input class="dti-in" id="dem-ass" value="' + esc(D.assunto || D.titulo) + '"></label>'
+      + '<label class="w3">Mensagem<textarea class="dti-in" id="dem-msg" rows="8" style="padding:10px;min-height:150px">' + esc(D.mensagem || '') + '</textarea></label></div>'
+      + '<div class="dti-dica">📎 ' + esc(D.nome) + '</div><div class="dtp-msg" id="dem-err"></div>',
+      '<button type="button" class="dti-b" data-x>Cancelar</button><button type="button" class="dti-b pri" id="dem-ok">✉️ Enviar pedido</button>', 600);
+    ov.classList.add('dos-mail'); ov.style.zIndex = '100700';
+    var err = ov.querySelector('#dem-err'), paraIn = ov.querySelector('#dem-para');
+    try { api('GET', '/api/email-config/compras').then(function (c) { if (c && c.user) ov.querySelector('header small').textContent = 'Sai de ' + c.user + (c.tem_senha ? '' : ' — ⚠️ este e-mail ainda não foi configurado no sistema') + ', com o PDF em anexo. Depois aparece na aba 📧 E-mails.'; }).catch(function () {}); } catch (_) {}
+    if (typeof window.dsFornLista === 'function') window.dsFornLista().then(function (l) {
+      var f = (l || []).filter(function (x) { return norm(x.nome) === norm(D.fornecedor); })[0];
+      var ems = f ? emailsDoForn(f) : [];
+      if (ems.length && !paraIn.value) paraIn.value = ems.join(', ');
+      else if (!ems.length) err.innerHTML = '<span style="color:#f59e0b">' + (f ? 'O fornecedor ' + esc(D.fornecedor) + ' está sem e-mail no cadastro — digite acima (e cadastre na aba 📧 E-mails para ver as respostas).' : esc(D.fornecedor) + ' ainda não está no cadastro de fornecedores — cadastre na aba 📧 E-mails para ver as respostas.') + '</span>';
+    }).catch(function () {});
+    ov.querySelector('#dem-ok').onclick = function () {
+      var para = paraIn.value.trim();
+      if (!para) { err.textContent = '⚠️ Digite o e-mail do fornecedor.'; return; }
+      var bt = this, solta = travar(bt, 'Enviando…');
+      new Promise(function (ok, no) { var fr = new FileReader(); fr.onload = function () { ok(String(fr.result)); }; fr.onerror = no; fr.readAsDataURL(blob); })
+        .then(function (b64) { return api('POST', '/api/fornecedores-emails/enviar', { para: para, assunto: ov.querySelector('#dem-ass').value.trim(), mensagem: ov.querySelector('#dem-msg').value, anexos: [{ nome: D.nome, tipo: 'application/pdf', base64: b64 }] }); })
+        .then(function (r) { toast('✓ Pedido enviado para ' + ((r && r.para) || [para]).join(', '), 'var(--green)'); ov.fechar(); })
+        .catch(function (er) { solta(); err.textContent = 'Não enviou: ' + er.message; });
+    };
   }
   function emailForm(D, blob) {
     var ov = modal('Enviar por e-mail', 'Sai pelo e-mail do atendimento da Italy, com o PDF em anexo.', ''
@@ -86473,7 +86572,7 @@ window.__perTxt = function (p) {
   var era = false;
   setInterval(function () {
     var a = ativa();
-    if (a && !era) { document.title = 'Outros Estoques — Italy PCP'; render(); carregar(true).then(render).catch(function (e) { var p = document.getElementById('page-' + PG); if (p) p.innerHTML = '<div class="dti"><div class="dti-vz">Erro ao carregar as tintas: ' + esc(e.message) + '</div></div>'; }); }
+    if (a && !era) { document.title = 'Outros Estoques — Italy PCP'; EM.forn = null; render(); carregar(true).then(render).catch(function (e) { var p = document.getElementById('page-' + PG); if (p) p.innerHTML = '<div class="dti"><div class="dti-vz">Erro ao carregar as tintas: ' + esc(e.message) + '</div></div>'; }); }
     else if (a && !document.querySelector('#page-' + PG + ' .dti')) render();
     era = a;
   }, 600);
@@ -86482,6 +86581,7 @@ window.__perTxt = function (p) {
   var css = document.createElement('style'); css.id = 'ds-tintas-css';
   css.textContent = '#page-tintas{padding:20px}.dti{display:grid;gap:14px;color:var(--text,#e2e8f0)}.dti-hd{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start}.dti-hd h1{margin:0;font-size:24px;font-weight:900}.dti-hd p{margin:4px 0 0;color:var(--text2,#94a3b8);font-size:13px}'
     + '.dti-acts{display:flex;gap:8px;flex-wrap:wrap}.dti-b{min-height:42px;padding:0 16px;border-radius:11px;border:1px solid var(--border,#334155);background:var(--s2,#1e293b);color:var(--text,#e2e8f0);font:inherit;font-weight:800;cursor:pointer;width:auto}.dti-b:hover{border-color:#3b82f6}.dti-b.pri{background:linear-gradient(135deg,#2563eb,#1d4ed8);border-color:#2563eb;color:#fff}#toast{z-index:2147483600!important}.dos-abas{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:6px;border-radius:14px;background:var(--s1,#111827);border:1px solid var(--border,#334155);margin-bottom:14px}.dos-aba{min-height:42px;padding:0 18px;border-radius:10px;border:0;background:transparent;color:var(--text2,#94a3b8);font:inherit;font-size:14px;font-weight:800;cursor:pointer;width:auto}.dos-aba:hover{color:var(--text,#e2e8f0);background:var(--s2,#1e293b)}.dos-aba.on{background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff}.dos-env{margin-left:auto;min-height:42px;padding:0 16px;border-radius:10px;border:1px solid rgba(34,197,94,.5);background:rgba(34,197,94,.12);color:#22c55e;font:inherit;font-weight:800;cursor:pointer;width:auto}html[data-theme="light"] .dos-abas{background:#fff;border-color:#e2e8f0}html[data-theme="light"] .dos-env{color:#15803d}@media (max-width:760px){.dos-abas{overflow-x:auto;flex-wrap:nowrap}.dos-aba,.dos-env{flex:0 0 auto}}.dti-b.ent{background:linear-gradient(135deg,#16a34a,#15803d);border-color:#16a34a;color:#fff}.dti-b.sai{background:linear-gradient(135deg,#dc2626,#b91c1c);border-color:#dc2626;color:#fff}.dti-b.mail{background:#0ea5e9;border-color:#0ea5e9;color:#fff}.dti-g .w3{grid-column:1/-1}#dti-prev{position:fixed;inset:0;z-index:100600;background:#334155;display:flex;flex-direction:column}#dti-prev .dtp-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 14px;background:#0f172a;color:#e2e8f0;border-bottom:1px solid #1e293b}#dti-prev .dtp-bar>b{font-size:15px}#dti-prev .dtp-st{font-size:13px;font-weight:700;flex:1;min-width:180px}#dti-prev .dtp-st a{color:#60a5fa}#dti-prev .dtp-bts{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}#dti-prev .dtp-area{flex:1;overflow:auto;padding:16px;display:flex;justify-content:center}#dti-prev iframe{width:min(940px,100%);height:100%;min-height:1250px;border:0;background:#fff;border-radius:6px;box-shadow:0 10px 40px rgba(0,0,0,.4)}.dtp-topo{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}.dtp-topo label,.dtp-obs{display:grid;gap:5px;font-size:12px;font-weight:800;color:var(--text2,#94a3b8)}.dtp-topo small,.dtp-obs small{font-weight:600;opacity:.8}.dtp-obs{margin-top:12px}.dtp-msg{margin-top:10px;color:#ef4444;font-weight:800;font-size:14px;min-height:1em}.dtp-res{margin-right:auto;font-weight:800;font-size:13.5px;align-self:center}#dtp-lista td small{display:block;font-size:11px;color:var(--text2,#94a3b8);margin-left:22px}@media (max-width:760px){.dtp-topo{grid-template-columns:1fr}}.dti-b.ped{background:linear-gradient(135deg,#16a34a,#15803d);border-color:#16a34a;color:#fff}.dti-b.wpp{background:#25d366;border-color:#25d366;color:#052e16}.dti-ck{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;cursor:pointer}.dti-b.del{color:#ef4444;border-color:rgba(239,68,68,.5);margin-right:auto}.dti-b[disabled]{opacity:.6;cursor:wait}'
+    + '.dem-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}.dem-card{border:1px solid var(--border,#334155);background:var(--s1,#111827);border-radius:14px;padding:14px;display:grid;gap:12px}.dem-card header{display:flex;gap:12px;align-items:center}.dem-card h3{margin:0;font-size:16px;font-weight:900}.dem-av{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:linear-gradient(135deg,#2563eb,#7c3aed);color:#fff;font-weight:900;font-size:18px;flex:0 0 auto}.dem-tp{display:inline-block;margin:4px 6px 0 0;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:800;background:rgba(37,99,235,.14);color:#60a5fa}.dem-info{display:grid;gap:8px;font-size:13px}.dem-info span{display:block;font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--text2,#94a3b8)}.dem-info b{display:block;font-weight:700;word-break:break-all}.dem-info i{color:#f59e0b;font-style:normal;font-weight:700}.dem-card footer{display:flex;gap:8px;flex-wrap:wrap}.dem-card footer .dti-b{flex:1}.dem-falta{display:grid;gap:8px;padding:12px 14px;border-radius:12px;border:1px solid rgba(245,158,11,.5);background:rgba(245,158,11,.08);font-size:13.5px}.dem-falta span{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.dem-falta .dti-b{min-height:36px}html[data-theme="light"] .dem-tp{color:#1d4ed8}html[data-theme="light"] .dem-info i{color:#b45309}'
     + '.dti-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.dti-cards.sm{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.dti-c{padding:14px 16px;border-radius:14px;border:1px solid var(--border,#334155);background:var(--s1,#111827)}.dti-c span{display:block;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--text2,#94a3b8)}.dti-c b{display:block;font-size:22px;font-weight:900;margin-top:4px}.dti-c small{display:block;font-size:12px;color:var(--text2,#94a3b8);margin-top:2px}.dti-c.al{border-color:rgba(245,158,11,.6)}.dti-c.al b{color:#f59e0b}'
     + '.dti-bar{display:grid;gap:8px}.dti-in{width:100%;min-height:42px;padding:0 12px;border-radius:10px;border:1px solid var(--border,#334155);background:var(--s1,#0f172a);color:inherit;font:inherit;box-sizing:border-box}.dti-in.sm{min-height:38px}.dti-in.n{text-align:right}'
     + '.dti-ch{display:flex;gap:6px;flex-wrap:wrap}.dti-ch button{min-height:34px;padding:0 12px;border-radius:999px;border:1px solid var(--border,#334155);background:transparent;color:inherit;font:inherit;font-size:12.5px;font-weight:800;cursor:pointer;width:auto}.dti-ch button.on{background:#2563eb;border-color:#2563eb;color:#fff}'
