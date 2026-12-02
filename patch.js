@@ -72636,7 +72636,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
   }
   if (!instalar()) { var n = 0, t = setInterval(function () { if (instalar() || ++n > 40) clearInterval(t); }, 250); }
   try {
-    new MutationObserver(function () { encaixar(); }).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
+    /* 02/12: removido — vigiava a página inteira a cada mudança e deixava tudo lento; o Jarvis novo não precisa */
   } catch (_) {}
 })();
 
@@ -81243,13 +81243,15 @@ window.__perTxt = function (p) {
       var n = 0, t = setInterval(function () { var i = document.querySelector('#ds-central .dsc-busca input, .dsc-busca input'); if (i) { clearInterval(t); i.value = a.buscar; i.dispatchEvent(new Event('input', { bubbles: true })); } else if (++n > 30) clearInterval(t); }, 200);
     }
   }
+  window.dsJarvisExecutar = executar;
   var orig = window.fetch;
   window.fetch = function (u, o) {
     var p = orig.apply(this, arguments);
     try {
       var url = String(u && u.url || u || ''), m = String(o && o.method || 'GET').toUpperCase();
       if (m === 'POST' && /\/api\/assistente(\?|$)/.test(url)) {
-        p.then(function (r) { return r.clone().json(); }).then(function (j) { var l = (j && j.acoes_tela) || []; if (l.length) setTimeout(function () { executar(l[l.length - 1]); }, 700); }).catch(function () {});
+        // 02/12: no Jarvis novo (tela cheia) não abre sozinho — ele mostra o botão "Abrir…"
+        p.then(function (r) { return r.clone().json(); }).then(function (j) { var l = (j && j.acoes_tela) || []; if (l.length && !window.__djvAberto) setTimeout(function () { executar(l[l.length - 1]); }, 700); }).catch(function () {});
       }
     } catch (_) {}
     return p;
@@ -87338,20 +87340,22 @@ window.__perTxt = function (p) {
   ];
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function tk() { try { return localStorage.getItem('token') || ''; } catch (_) { return ''; } }
+  // 02/12: os campos entram no MESMO formulário do cliente (sem seção separada), no mesmo estilo dos outros
   function bloco() {
-    return '<details class="dcf-box" open><summary>📄 Dados da ficha da OF <small>— saem na folha de produção</small></summary><div class="dcf-g">'
-      + CAMPOS.map(function (c) {
-        var id = 'clf-' + c[0], w = c[4] ? ' dcf-w' : '';
-        if (c[2] === 'c') return '<label class="dcf-ck"><input type="checkbox" id="' + id + '"> ' + c[1] + '</label>';
-        if (c[2] === 's') return '<label class="' + w + '">' + c[1] + '<select id="' + id + '">' + c[3].map(function (o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('') + '</select></label>';
-        return '<label class="' + w + '">' + c[1] + '<input id="' + id + '" autocomplete="off"' + (c[3] ? ' placeholder="' + esc(c[3]) + '"' : '') + '></label>';
-      }).join('') + '</div></details>';
+    return CAMPOS.map(function (c) {
+      var id = 'clf-' + c[0], cls = 'mf dcf-campo' + (c[4] ? ' fgf' : '');
+      if (c[2] === 'c') return '<div class="' + cls + ' dcf-ckw"><label class="dcf-ck"><input type="checkbox" id="' + id + '"> ' + c[1].toUpperCase() + '</label></div>';
+      if (c[2] === 's') return '<div class="' + cls + '"><label>' + c[1].toUpperCase() + '</label><select id="' + id + '">' + c[3].map(function (o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('') + '</select></div>';
+      return '<div class="' + cls + '"><label>' + c[1].toUpperCase() + '</label><input id="' + id + '" autocomplete="off"' + (c[3] ? ' placeholder="' + esc(c[3]) + '"' : '') + '></div>';
+    }).join('');
   }
   function preencher(d) {
+    var auto = { fantasia: d.fantasia || d.nome || '', contato_comprador: d.contato_comprador || d.contato || '', endereco_entrega: d.endereco_entrega || '' };
     CAMPOS.forEach(function (c) {
       var e = document.getElementById('clf-' + c[0]); if (!e) return;
-      if (c[2] === 'c') e.checked = !!d[c[0]];
-      else e.value = d[c[0]] == null ? (c[0] === 'entrega_por' ? 'italy' : '') : String(d[c[0]]);
+      var v = auto[c[0]] !== undefined && auto[c[0]] !== '' ? auto[c[0]] : d[c[0]];
+      if (c[2] === 'c') e.checked = !!v;
+      else e.value = v == null || v === '' ? (c[0] === 'entrega_por' ? 'italy' : '') : String(v);
     });
   }
   function ler() {
@@ -87365,7 +87369,7 @@ window.__perTxt = function (p) {
     var aberto = m.classList.contains('open') || m.classList.contains('show') || getComputedStyle(m).display !== 'none';
     if (!aberto) { ultimoId = null; return; }
     var fg = m.querySelector('.fg'); if (!fg) return;
-    if (!m.querySelector('.dcf-box')) { fg.insertAdjacentHTML('afterend', bloco()); ultimoId = null; }
+    if (!m.querySelector('.dcf-campo')) { var obs = document.getElementById('cl-obs'); var alvo = obs && obs.closest('.mf'); if (alvo && alvo.parentElement === fg) alvo.insertAdjacentHTML('beforebegin', bloco()); else fg.insertAdjacentHTML('beforeend', bloco()); ultimoId = null; }
     var gid = ''; try { gid = (0, eval)('typeof CLIENTE_ATUAL_ID !== "undefined" ? CLIENTE_ATUAL_ID : ""'); } catch (_) {}
     var id = String((document.getElementById('cli-id') || {}).value || gid || window.__dsCliAbertoId || '').trim();
     if (id === 'undefined' || id === 'null') id = '';
@@ -87380,7 +87384,7 @@ window.__perTxt = function (p) {
   var f0 = window.fetch;
   window.fetch = function (u, o) {
     var url = String(u && u.url || u || ''), m = String(o && o.method || 'GET').toUpperCase();
-    var box = document.querySelector('#modal-cli .dcf-box');
+    var box = document.querySelector('#modal-cli .dcf-campo');
     if (!box || !o || !/\/api\/clientes(\/[0-9a-f-]{36})?(\?|$)/i.test(url.replace(/^https?:\/\/[^/]+/, '')) || (m !== 'PUT' && m !== 'POST')) return f0.apply(this, arguments);
     var extra = ler();
     if (m === 'PUT') {
@@ -87396,10 +87400,184 @@ window.__perTxt = function (p) {
     return f0.apply(this, arguments);
   };
   var css = document.createElement('style');
-  css.textContent = '.dcf-box{margin:12px 0 4px;border:1px solid var(--border,#334155);border-radius:12px;padding:8px 12px;background:color-mix(in srgb,var(--accent,#3b82f6) 5%,transparent)}.dcf-box summary{cursor:pointer;font-weight:800;font-size:.85rem;padding:4px 0}.dcf-box summary small{font-weight:500;color:var(--text3,#94a3b8)}'
-    + '.dcf-g{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin-top:8px}.dcf-g label{display:grid;gap:4px;font-size:.72rem;font-weight:700;color:var(--text2,#94a3b8);text-transform:uppercase;letter-spacing:.02em}.dcf-g .dcf-w{grid-column:1/-1}'
-    + '.dcf-g input:not([type=checkbox]),.dcf-g select{width:100%;min-height:38px;box-sizing:border-box}.dcf-g label.dcf-ck{display:flex;align-items:center;gap:8px;text-transform:none;font-size:.85rem;color:var(--text,#e2e8f0);min-height:38px}.dcf-ck input{width:18px;height:18px}'
-    + '@media (max-width:640px){.dcf-g{grid-template-columns:1fr}}';
+  css.textContent = '#modal-cli .modal{width:min(1180px,96vw)!important;max-width:96vw!important;max-height:94vh;overflow:auto}'
+    + '@media (min-width:1000px){#modal-cli .fg{grid-template-columns:repeat(3,minmax(0,1fr))!important}#modal-cli .fg>.fgf{grid-column:1/-1}}'
+    + '#modal-cli .dcf-ckw{display:flex;align-items:flex-end}#modal-cli label.dcf-ck{display:flex!important;align-items:center;gap:8px;cursor:pointer;min-height:40px;margin:0}#modal-cli .dcf-ck input{width:18px!important;height:18px;flex:0 0 auto}'
+    + '#modal-cli .dcf-campo input:not([type=checkbox]),#modal-cli .dcf-campo select{width:100%;box-sizing:border-box}';
+  document.head.appendChild(css);
+})();
+
+
+/* ===== 02/12: JARVIS NOVO — tela cheia, leve (sem remendos de posição), com áreas e exemplos para todo mundo
+ * saber usar, painel lateral (PC) com o resultado organizado e botões para abrir a tela certa. Responde pelo
+ * Jarvis do próprio sistema (/api/assistente). ===== */
+(function () {
+  if (window.__dsJarvis2) return; window.__dsJarvis2 = true;
+  var HK = 'ds_jarvis2_hist', S = { hist: [], enviando: false, res: [] };
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function nomeUser() { try { var u = JSON.parse(localStorage.getItem('user') || localStorage.getItem('usuario') || '{}'); return String(u.nome || u.name || '').split(' ')[0] || ''; } catch (_) { return ''; } }
+  try { S.hist = JSON.parse(localStorage.getItem(HK) || '[]').slice(-40); } catch (_) { S.hist = []; }
+  function salvarHist() { try { localStorage.setItem(HK, JSON.stringify(S.hist.slice(-40))); } catch (_) {} }
+  var AREAS = [
+    ['🏭', 'Produção', ['OFs atrasadas', 'Entregas de amanhã', 'O que tem na IMP 01', 'OF 4706', 'Quantas OFs em aberto']],
+    ['📦', 'Estoque', ['Tem chapa 1660x2620', 'Estoque de tinta preta', 'Colas acabando', 'Onde fica o estoque de chapas']],
+    ['🛒', 'Compras', ['Últimas compras de papelão', 'Fornecedor Trombini', 'Como fazer uma compra de papelão', 'Como fazer o pedido de tinta']],
+    ['👥', 'Clientes e entregas', ['Telefone do cliente BRQ', 'OFs do cliente Kasper', 'Que dia entrega em Guarujá do Sul', 'Roteiro de segunda']],
+    ['✅', 'Qualidade', ['Laudo da OF 4706', 'Como faço um laudo', 'Onde fica inconformidades', 'Faca da BRQ']],
+    ['💰', 'Financeiro', ['Faturamento de novembro', 'OFs do vendedor Roni', 'Onde ficam os relatórios']],
+    ['❓', 'Como usar', ['Como lanço uma OF', 'Como concluir uma OF', 'Como imprimir a ficha da OF', 'Como dar entrada de chapa', 'Procura mussarela']]
+  ];
+  var NOMES_TELA = { 'pcp': 'Central de OFs', 'nova-of': 'Nova OF', 'ofmaq': 'OFs por Máquina', 'estoque': 'Estoque de Chapas', 'entradas-estoque': 'Entradas e Saídas', 'tintas': 'Outros Estoques', 'laudos': 'Laudos de Qualidade', 'clientes': 'Clientes', 'fornecedores': 'Fornecedores', 'compras-papelao': 'Compra de Papelão', 'relatorios': 'Relatórios', 'roteiro-semana': 'Roteiro de Entrega', 'inconformidades': 'Inconformidades', 'caixas-perdidas': 'Caixas Perdidas', 'checklist-recebimento': 'Checklist de Recebimento' };
+  // transforma o texto da resposta em título + linhas (para o painel)
+  function partes(txt) {
+    var ls = String(txt || '').split('\n').map(function (l) { return l.replace(/\s+$/, ''); }).filter(function (l) { return l.trim() && !/^(já abri|abri a |abri o |já abri a janela)/i.test(l.trim()) && !/já abri (para você|a janela)\.?$/i.test(l.trim()); });
+    var titulo = ls.shift() || '', itens = [], txts = [];
+    ls.forEach(function (l) { var t = l.trim(); if (/^[•\-–]\s|^\d+\.\s/.test(t)) itens.push(t.replace(/^[•\-–]\s*/, '')); else txts.push(t); });
+    return { titulo: titulo, itens: itens, txts: txts };
+  }
+  function linhaItem(t) {
+    var p = t.split(' · '), num = /^\d+\.\s/.test(t);
+    if (num) return '<li class="djv-li num"><span>' + esc(t.replace(/^(\d+)\.\s*/, '$1')) + '</span><div>' + esc(t.replace(/^\d+\.\s*/, '')) + '</div></li>';
+    return '<li class="djv-li"><b>' + esc(p[0]) + '</b>' + (p.length > 1 ? '<div class="djv-meta">' + p.slice(1).map(function (x) { var w = /atrasad/i.test(x) ? ' w' : (/urgent|🔥/i.test(x) ? ' u' : ''); return '<span class="djv-chip' + w + '">' + esc(x) + '</span>'; }).join('') + '</div>' : '') + '</li>';
+  }
+  function botoesAcao(acoes) {
+    return (acoes || []).filter(function (a) { return a && a.pagina; }).map(function (a, i) { return '<button type="button" class="djv-abrir" data-acao="' + i + '">📍 Abrir ' + esc(NOMES_TELA[a.pagina] || a.pagina) + (a.buscar ? ' · ' + esc(a.buscar) : '') + '</button>'; }).join('');
+  }
+  function cartaoRes(r, idx) {
+    var p = partes(r.texto);
+    return '<article class="djv-card"><header><small>' + esc(r.pergunta) + '</small><h3>' + esc(p.titulo) + '</h3></header>'
+      + (p.itens.length ? '<ul class="djv-ul">' + p.itens.map(linhaItem).join('') + '</ul>' : '')
+      + (p.txts.length ? '<div class="djv-txt">' + p.txts.map(function (t) { return '<p>' + esc(t) + '</p>'; }).join('') + '</div>' : '')
+      + '<footer>' + botoesAcao(r.acoes).replace(/data-acao="/g, 'data-res="' + idx + '" data-acao="') + '<button type="button" class="djv-mini" data-copiar="' + idx + '">📋 Copiar</button><button type="button" class="djv-mini" data-imprimir="' + idx + '">🖨 Imprimir</button></footer></article>';
+  }
+  function montar() {
+    if (document.getElementById('djv')) return;
+    var d = document.createElement('div'); d.id = 'djv'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Jarvis');
+    d.innerHTML = '<div class="djv-top"><div class="djv-marca"><span class="djv-ava">🤖</span><div><b>Jarvis</b><small>Assistente do sistema · pergunte qualquer coisa sobre OFs, estoque, clientes, compras, qualidade…</small></div></div>'
+      + '<div class="djv-tbts"><button type="button" class="djv-tb" data-x="painel" title="Mostrar/esconder o painel">🗂 Painel</button><button type="button" class="djv-tb" data-x="limpar" title="Começar uma conversa nova">✨ Nova conversa</button><button type="button" class="djv-tb fechar" data-x="fechar" title="Fechar (Esc)">✕</button></div></div>'
+      + '<div class="djv-corpo"><aside class="djv-areas"><h4>O que eu sei fazer</h4>' + AREAS.map(function (a) { return '<section><h5>' + a[0] + ' ' + a[1] + '</h5>' + a[2].map(function (q) { return '<button type="button" class="djv-ex" data-q="' + esc(q) + '">' + esc(q) + '</button>'; }).join('') + '</section>'; }).join('')
+      + '<p class="djv-dica">Dica: escreva do seu jeito — "onde fica…", "como faço…", "tem…", "OF 1234", "procura…". Eu abro a tela certa para você.</p></aside>'
+      + '<main class="djv-chat"><div class="djv-msgs" data-msgs></div><form class="djv-input" data-form><textarea rows="1" placeholder="Pergunte ao Jarvis…  (ex.: OFs atrasadas, onde fica os laudos, como lanço uma OF)" data-txt></textarea><button type="submit" class="djv-enviar" title="Enviar">➤</button></form></main>'
+      + '<aside class="djv-painel" data-painel><div class="djv-ph"><b>📋 Painel</b><small>o resultado das perguntas aparece aqui organizado</small></div><div class="djv-pc" data-pc></div></aside></div>';
+    document.body.appendChild(d);
+    var txt = d.querySelector('[data-txt]');
+    txt.addEventListener('input', function () { txt.style.height = 'auto'; txt.style.height = Math.min(140, txt.scrollHeight) + 'px'; });
+    txt.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar(txt.value); } });
+    d.querySelector('[data-form]').addEventListener('submit', function (e) { e.preventDefault(); enviar(txt.value); });
+    d.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-q],[data-x],[data-acao],[data-copiar],[data-imprimir],[data-ver]'); if (!b) return;
+      if (b.hasAttribute('data-q')) return enviar(b.getAttribute('data-q'));
+      if (b.hasAttribute('data-ver')) { var r0 = S.res[+b.getAttribute('data-ver')]; if (r0) mostrarPainel(+b.getAttribute('data-ver'), true); return; }
+      var x = b.getAttribute('data-x');
+      if (x === 'fechar') return fechar();
+      if (x === 'limpar') { S.hist = []; S.res = []; salvarHist(); render(); return; }
+      if (x === 'painel') { d.classList.toggle('sem-painel'); d.classList.toggle('ver-painel'); return; }
+      if (b.hasAttribute('data-copiar')) { var rc = S.res[+b.getAttribute('data-copiar')]; if (rc) { try { navigator.clipboard.writeText(rc.texto); window.toast('Copiado.', 'var(--green)'); } catch (_) {} } return; }
+      if (b.hasAttribute('data-imprimir')) { var ri = S.res[+b.getAttribute('data-imprimir')]; if (ri) imprimir(ri); return; }
+      if (b.hasAttribute('data-acao')) { var rr = S.res[+(b.getAttribute('data-res') || S.res.length - 1)]; var a = rr && rr.acoes && rr.acoes[+b.getAttribute('data-acao')]; if (a) { fechar(); setTimeout(function () { try { window.dsJarvisExecutar(a); } catch (_) {} }, 120); } }
+    });
+  }
+  function imprimir(r) {
+    var p = partes(r.texto), w = window.open('', '_blank', 'width=820,height=900'); if (!w) return;
+    w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Jarvis — ' + esc(p.titulo) + '</title><style>body{font-family:Arial,sans-serif;margin:28px;color:#111}h2{margin:0 0 4px}small{color:#666}li{margin:4px 0}</style></head><body><small>' + esc(r.pergunta) + '</small><h2>' + esc(p.titulo) + '</h2><ul>' + p.itens.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' + p.txts.map(function (t) { return '<p>' + esc(t) + '</p>'; }).join('') + '</body></html>');
+    w.document.close(); setTimeout(function () { try { w.print(); } catch (_) {} }, 300);
+  }
+  function boasVindas() {
+    var n = nomeUser();
+    return '<div class="djv-bv"><div class="djv-bv-ava">🤖</div><h2>Olá' + (n ? ', ' + esc(n) : '') + '! Como posso ajudar?</h2><p>Eu conheço o sistema inteiro: acho OFs, clientes, estoque e telas, explico o passo a passo e abro a tela certa para você.</p>'
+      + '<div class="djv-bv-g">' + AREAS.slice(0, 6).map(function (a) { return '<button type="button" class="djv-bv-c" data-q="' + esc(a[2][0]) + '"><span>' + a[0] + '</span><b>' + esc(a[1]) + '</b><small>“' + esc(a[2][0]) + '”</small></button>'; }).join('') + '</div></div>';
+  }
+  function render() {
+    var box = document.querySelector('#djv [data-msgs]'); if (!box) return;
+    if (!S.hist.length) { box.innerHTML = boasVindas(); mostrarPainel(-1); return; }
+    box.innerHTML = S.hist.map(function (m, i) {
+      if (m.de === 'eu') return '<div class="djv-m eu"><div class="djv-b">' + esc(m.t) + '</div></div>';
+      var p = partes(m.t), longo = p.itens.length > 3;
+      var corpo = '<b class="djv-bt">' + esc(p.titulo) + '</b>' + (p.itens.length ? '<ul class="djv-ul pq">' + p.itens.slice(0, longo ? 3 : 99).map(linhaItem).join('') + '</ul>' : '') + (p.txts.length ? p.txts.map(function (t) { return '<p>' + esc(t) + '</p>'; }).join('') : '');
+      var res = m.res != null ? m.res : -1;
+      return '<div class="djv-m ia"><span class="djv-mava">🤖</span><div class="djv-b">' + corpo + (longo ? '<button type="button" class="djv-vertudo" data-ver="' + res + '">Ver os ' + p.itens.length + ' no painel →</button>' : '')
+        + (res >= 0 && S.res[res] ? '<div class="djv-bacoes">' + botoesAcao(S.res[res].acoes).replace(/data-acao="/g, 'data-res="' + res + '" data-acao="') + '</div>' : '') + '</div></div>';
+    }).join('') + (S.enviando ? '<div class="djv-m ia"><span class="djv-mava">🤖</span><div class="djv-b djv-dig"><i></i><i></i><i></i></div></div>' : '');
+    box.scrollTop = box.scrollHeight;
+    if (!S._painelFixo) mostrarPainel(S.res.length - 1);
+  }
+  function mostrarPainel(i, abrirMobile) {
+    var pc = document.querySelector('#djv [data-pc]'); if (!pc) return;
+    S._painelFixo = false;
+    if (i < 0 || !S.res[i]) { pc.innerHTML = '<div class="djv-pvazio">Pergunte algo e o resultado aparece aqui, organizado, com o botão para abrir a tela.</div>'; return; }
+    pc.innerHTML = cartaoRes(S.res[i], i) + (S.res.length > 1 ? '<div class="djv-ant"><h5>Perguntas anteriores</h5>' + S.res.map(function (r, k) { return k === i ? '' : '<button type="button" class="djv-antb" data-ver="' + k + '">' + esc(r.pergunta) + '</button>'; }).reverse().join('') + '</div>' : '');
+    if (abrirMobile) { var dd = document.getElementById('djv'); if (dd && window.innerWidth < 1100) dd.classList.add('ver-painel'); }
+  }
+  function enviar(q) {
+    q = String(q || '').trim(); if (!q || S.enviando) return;
+    var txt = document.querySelector('#djv [data-txt]'); if (txt) { txt.value = ''; txt.style.height = 'auto'; }
+    S.hist.push({ de: 'eu', t: q }); S.enviando = true; render();
+    var historico = S.hist.slice(-8).map(function (m) { return { role: m.de === 'eu' ? 'user' : 'assistant', content: m.t }; });
+    window.__djvAberto = true;
+    window.apiFetch('/api/assistente', { method: 'POST', body: { pergunta: q, historico: historico, modo: 'normal', origem: 'jarvis2' } })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        var t = String((j && (j.resposta || j.texto)) || 'Não consegui responder agora. Tente de outro jeito.');
+        var acoes = (j && j.acoes_tela) || (j && j.navegar ? [j.navegar] : []);
+        S.res.push({ pergunta: q, texto: t, acoes: acoes }); S.hist.push({ de: 'ia', t: t, res: S.res.length - 1 });
+      })
+      .catch(function () { S.hist.push({ de: 'ia', t: 'Sem conexão com o servidor agora. Tente de novo em alguns segundos.' }); })
+      .then(function () { S.enviando = false; salvarHist(); render(); var t2 = document.querySelector('#djv [data-txt]'); if (t2 && window.innerWidth >= 900) t2.focus(); });
+  }
+  function abrir(q) {
+    montar(); var d = document.getElementById('djv');
+    d.classList.add('aberto'); document.documentElement.classList.add('djv-on'); window.__djvAberto = true;
+    // reconstrói os resultados do histórico salvo (texto)
+    if (!S.res.length && S.hist.length) S.hist.forEach(function (m, i) { if (m.de === 'ia') { var prev = S.hist[i - 1]; S.res.push({ pergunta: prev ? prev.t : '', texto: m.t, acoes: [] }); m.res = S.res.length - 1; } });
+    render();
+    setTimeout(function () { var t = d.querySelector('[data-txt]'); if (t && window.innerWidth >= 900) t.focus(); }, 60);
+    if (typeof q === 'string' && q.trim()) enviar(q);
+  }
+  function fechar() { var d = document.getElementById('djv'); if (d) d.classList.remove('aberto', 'ver-painel'); document.documentElement.classList.remove('djv-on'); window.__djvAberto = false; }
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && window.__djvAberto && !document.querySelector('.dsc-menu,.dlq-ov,.dfo-menu')) { e.stopPropagation(); fechar(); } }, true);
+  window.dsJarvisAbrir = abrir;
+  // todos os jeitos de abrir o Jarvis antigo abrem este
+  function trocar() {
+    ['abrirPainelJarvis', 'abrirJarvis', '_jarvisAbrir', 'fabAbrirJarvis'].forEach(function (k) {
+      var f = window[k]; if (f && f.__djv) return;
+      var w = function () { try { var op = document.getElementById('fab-opcoes'); if (op) op.style.display = 'none'; window._fabAberto = false; } catch (_) {} abrir(); };
+      w.__djv = true; w.__patchFullscreenSafe = true; w.__semIrHub = true; window[k] = w;
+    });
+  }
+  trocar(); setInterval(trocar, 1500);
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest && e.target.closest('[onclick*="fabAbrirJarvis"],[onclick*="abrirPainelJarvis"],[onclick*="abrirJarvis"]');
+    if (!el) return; e.preventDefault(); e.stopImmediatePropagation();
+    try { var op = document.getElementById('fab-opcoes'); if (op) op.style.display = 'none'; var fp = document.getElementById('fab-principal'); if (fp) fp.style.transform = 'rotate(0deg)'; } catch (_) {}
+    abrir();
+  }, true);
+  // o painel antigo nunca mais aparece
+  var cssOld = '#assist-panel,#assist-overlay,#painel-jarvis-grande{display:none!important}';
+  var css = document.createElement('style'); css.id = 'ds-jarvis2-css';
+  css.textContent = cssOld
+    + '#djv{position:fixed;inset:0;z-index:100200;display:none;flex-direction:column;background:var(--bg,#0b0f17);color:var(--text,#e2e8f0);font-family:inherit}#djv.aberto{display:flex;animation:djvIn .16s ease-out}@keyframes djvIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}html.djv-on body{overflow:hidden}'
+    + '.djv-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;border-bottom:1px solid var(--border,#253045);background:linear-gradient(90deg,color-mix(in srgb,#7c3aed 18%,var(--s1,#111827)),var(--s1,#111827))}.djv-marca{display:flex;align-items:center;gap:12px;min-width:0}.djv-marca b{font-size:18px;display:block}.djv-marca small{color:var(--text2,#94a3b8);font-size:12.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+    + '.djv-ava{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;font-size:22px;background:linear-gradient(135deg,#2563eb,#7c3aed);box-shadow:0 6px 18px rgba(124,58,237,.35);flex:0 0 auto}.djv-tbts{display:flex;gap:8px}.djv-tb{min-height:40px;padding:0 14px;border-radius:11px;border:1px solid var(--border,#334155);background:var(--s2,#1e293b);color:inherit;font:inherit;font-weight:700;cursor:pointer;width:auto}.djv-tb:hover{border-color:#7c3aed}.djv-tb.fechar{width:42px;padding:0;font-size:17px}'
+    + '.djv-corpo{flex:1;min-height:0;display:grid;grid-template-columns:270px minmax(0,1fr) 420px}#djv.sem-painel .djv-corpo{grid-template-columns:270px minmax(0,1fr) 0}#djv.sem-painel .djv-painel{display:none}'
+    + '.djv-areas{overflow:auto;padding:14px;border-right:1px solid var(--border,#253045);background:var(--s1,#0f1522)}.djv-areas h4{margin:2px 0 10px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--text2,#94a3b8)}.djv-areas section{margin-bottom:12px}.djv-areas h5{margin:0 0 6px;font-size:13.5px}'
+    + '.djv-ex{display:block;width:100%;text-align:left;margin:3px 0;padding:7px 10px;border-radius:9px;border:1px solid transparent;background:transparent;color:var(--text2,#cbd5e1);font:inherit;font-size:13px;cursor:pointer}.djv-ex:hover{background:var(--s2,#1e293b);border-color:var(--border,#334155);color:var(--text,#fff)}.djv-dica{font-size:12px;color:var(--text3,#94a3b8);line-height:1.4;border-top:1px solid var(--border,#253045);padding-top:10px}'
+    + '.djv-chat{display:flex;flex-direction:column;min-height:0;min-width:0}.djv-msgs{flex:1;overflow:auto;padding:22px clamp(14px,4vw,48px);display:flex;flex-direction:column;gap:14px}'
+    + '.djv-m{display:flex;gap:10px;max-width:880px;width:100%;margin:0 auto}.djv-m.eu{justify-content:flex-end}.djv-m.eu .djv-b{background:linear-gradient(135deg,#2563eb,#7c3aed);color:#fff;border-color:transparent;border-bottom-right-radius:6px;max-width:75%}'
+    + '.djv-mava{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;background:linear-gradient(135deg,#2563eb,#7c3aed);flex:0 0 auto}.djv-b{background:var(--s1,#111827);border:1px solid var(--border,#253045);border-radius:16px;border-top-left-radius:6px;padding:12px 14px;line-height:1.45;font-size:14.5px;min-width:0;max-width:calc(100% - 44px);overflow-wrap:anywhere}.djv-b p{margin:6px 0 0}.djv-bt{font-size:15px}'
+    + '.djv-ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}.djv-li{padding:8px 10px;border-radius:10px;background:var(--s2,#1a2234);border:1px solid var(--border,#253045)}.djv-li b{font-weight:700}.djv-li.num{display:flex;gap:10px;align-items:flex-start}.djv-li.num>span{width:24px;height:24px;border-radius:50%;background:#2563eb;color:#fff;display:grid;place-items:center;font-weight:800;font-size:12.5px;flex:0 0 auto}'
+    + '.djv-meta{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}.djv-chip{font-size:12px;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,var(--text,#fff) 8%,transparent);color:var(--text2,#cbd5e1)}.djv-chip.w{background:rgba(239,68,68,.16);color:#f87171}.djv-chip.u{background:rgba(245,158,11,.16);color:#fbbf24}'
+    + '.djv-vertudo,.djv-abrir{margin-top:10px;min-height:36px;padding:0 12px;border-radius:10px;border:1px solid #7c3aed;background:color-mix(in srgb,#7c3aed 16%,transparent);color:inherit;font:inherit;font-weight:700;cursor:pointer;width:auto;margin-right:6px}.djv-abrir{border-color:#2563eb;background:color-mix(in srgb,#2563eb 18%,transparent)}.djv-bacoes{display:flex;flex-wrap:wrap}'
+    + '.djv-dig{display:flex;gap:5px;padding:16px}.djv-dig i{width:8px;height:8px;border-radius:50%;background:#94a3b8;animation:djvDot 1s infinite}.djv-dig i:nth-child(2){animation-delay:.15s}.djv-dig i:nth-child(3){animation-delay:.3s}@keyframes djvDot{0%,80%,100%{opacity:.35;transform:none}40%{opacity:1;transform:translateY(-3px)}}'
+    + '.djv-input{display:flex;gap:10px;align-items:flex-end;padding:12px clamp(14px,4vw,48px) 16px;border-top:1px solid var(--border,#253045)}.djv-input textarea{flex:1;min-height:50px;max-height:140px;resize:none;border-radius:16px;border:1px solid var(--border,#334155);background:var(--s1,#111827);color:inherit;font:inherit;font-size:15px;padding:13px 16px;box-sizing:border-box}.djv-input textarea:focus{outline:2px solid #7c3aed;outline-offset:1px}.djv-enviar{width:50px;height:50px;border-radius:50%;border:0;background:linear-gradient(135deg,#2563eb,#7c3aed);color:#fff;font-size:19px;cursor:pointer;flex:0 0 auto}'
+    + '.djv-bv{max-width:860px;margin:auto;text-align:center;padding:20px 0}.djv-bv-ava{width:72px;height:72px;margin:0 auto 12px;border-radius:22px;display:grid;place-items:center;font-size:38px;background:linear-gradient(135deg,#2563eb,#7c3aed);box-shadow:0 14px 34px rgba(124,58,237,.35)}.djv-bv h2{margin:0;font-size:26px}.djv-bv p{color:var(--text2,#94a3b8);margin:8px auto 22px;max-width:560px}'
+    + '.djv-bv-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;text-align:left}.djv-bv-c{display:grid;gap:4px;padding:14px;border-radius:14px;border:1px solid var(--border,#253045);background:var(--s1,#111827);color:inherit;font:inherit;cursor:pointer;width:auto}.djv-bv-c:hover{border-color:#7c3aed;transform:translateY(-1px)}.djv-bv-c span{font-size:22px}.djv-bv-c small{color:var(--text2,#94a3b8)}'
+    + '.djv-painel{border-left:1px solid var(--border,#253045);background:var(--s1,#0f1522);display:flex;flex-direction:column;min-height:0}.djv-ph{padding:14px 16px;border-bottom:1px solid var(--border,#253045)}.djv-ph small{display:block;color:var(--text3,#94a3b8);font-size:12px}.djv-pc{flex:1;overflow:auto;padding:14px 16px}.djv-pvazio{color:var(--text3,#94a3b8);font-size:13.5px;text-align:center;padding:40px 10px}'
+    + '.djv-card header small{color:var(--text3,#94a3b8);font-size:12px}.djv-card h3{margin:4px 0 10px;font-size:17px}.djv-card .djv-txt p{margin:6px 0;color:var(--text2,#cbd5e1)}.djv-card footer{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.djv-mini{min-height:34px;padding:0 10px;border-radius:9px;border:1px solid var(--border,#334155);background:transparent;color:inherit;font:inherit;font-size:13px;cursor:pointer;width:auto}.djv-card .djv-abrir{margin:0}'
+    + '.djv-ant{margin-top:18px;border-top:1px solid var(--border,#253045);padding-top:12px}.djv-ant h5{margin:0 0 6px;font-size:12px;text-transform:uppercase;color:var(--text3,#94a3b8)}.djv-antb{display:block;width:100%;text-align:left;padding:7px 9px;margin:3px 0;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--text2,#cbd5e1);font:inherit;font-size:13px;cursor:pointer}.djv-antb:hover{background:var(--s2,#1e293b)}'
+    + '@media (max-width:1300px){.djv-corpo{grid-template-columns:230px minmax(0,1fr) 360px}#djv.sem-painel .djv-corpo{grid-template-columns:230px minmax(0,1fr) 0}}'
+    + '@media (max-width:1099px){.djv-corpo,#djv.sem-painel .djv-corpo{grid-template-columns:minmax(0,1fr)}.djv-areas{display:none}.djv-painel{position:absolute;inset:66px 0 0 0;z-index:3;display:none}#djv.ver-painel .djv-painel{display:flex}#djv.ver-painel .djv-ph::after{content:"toque em 🗂 Painel para voltar";display:block;font-size:12px;color:#a78bfa;margin-top:4px}.djv-bv-g{grid-template-columns:1fr 1fr}.djv-marca small{display:none}}'
+    + '@media (max-width:600px){.djv-top{padding:10px 12px}.djv-tb{padding:0 10px;font-size:13px}.djv-tb[data-x="limpar"]{font-size:0}.djv-tb[data-x="limpar"]::before{content:"✨";font-size:16px}.djv-b{font-size:14px}.djv-m.eu .djv-b{max-width:88%}.djv-bv h2{font-size:21px}}'
+    + 'html[data-theme="light"] #djv{background:#f4f6fb}html[data-theme="light"] .djv-li{background:#f1f5f9}html[data-theme="light"] .djv-chip.w{color:#b91c1c}html[data-theme="light"] .djv-chip.u{color:#b45309}';
   document.head.appendChild(css);
 })();
 

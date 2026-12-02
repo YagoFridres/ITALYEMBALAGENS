@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261202142001';
-const SW_RUNTIME_VERSION = '20261202142001';
+const PATCH_RUNTIME_VERSION = '20261202152948';
+const SW_RUNTIME_VERSION = '20261202152948';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -35362,6 +35362,25 @@ const _JL_TELAS = [
   ['usuarios', 'Usuários', 'Sistema › Usuários', ['usuarios', 'usuario', 'senha de usuario', 'permissoes', 'cadastrar usuario'], ''],
   ['configuracoes', 'Configurações', 'Sistema › Configurações', ['configuracoes', 'configuracao', 'ajustes', 'email do sistema'], ''],
 ];
+// 02/12: passo a passo (pergunta "como…") — [regex, título, passos, tela, aba]
+const _JL_COMO = [
+  [/\b(lanc|cri|fac|faz|abr|cadastr|ger)\w*\s+(uma\s+|um\s+)?(nova\s+|novo\s+)?(of|ordem|pedido)\b|\bnova of\b/, 'Como lançar uma OF nova', ['Abra Produção › Central de OFs e clique em "+ Nova OF" (ou Ctrl+N).', 'Escolha o tipo de caixa, o cliente e escreva o produto.', 'Preencha quantidade, valor unitário, data de entrega, medidas (largura × comprimento), cores e a máquina.', 'Clique em "Salvar OF" uma vez e espere a confirmação — não precisa clicar de novo.'], 'nova-of'],
+  [/\b(concluir|concluo|finalizar|finalizo|fechar|fecho|terminar)\b.*\b(of|ordem)\b/, 'Como concluir uma OF', ['Abra a Central de OFs e ache a OF (pode buscar pelo número).', 'Clique em "⚡ Ações" na linha da OF e escolha "Concluir".', 'Informe a quantidade produzida e as perdas, se tiver, e confirme.'], 'pcp'],
+  [/\b(ficha|imprim\w*|desenho|corel)\b.*\b(of|ordem)\b|\bficha da of\b/, 'Como imprimir a ficha da OF (com o desenho)', ['Na Central de OFs, clique em "⚡ Ações" na OF e escolha "Ficha da OF".', 'Confira os dados do cliente, o papel e as medidas do desenho (use "Montar" com C, L e A).', 'Clique em "Salvar" — no próximo pedido do mesmo produto ela já vem pronta.', 'Use "Imprimir", "PDF da ficha" ou "Desenho p/ Corel" (SVG/PDF em tamanho real).'], 'pcp'],
+  [/\b(urgente|urgencia|prioridade|priorizar)\b/, 'Como marcar uma OF como urgente ou mudar a prioridade', ['Na Central de OFs, clique em "⚡ Ações" na OF.', 'Escolha "Marcar como urgente", "Mover para cima (priorizar)" ou "Mover para baixo (adiar)".'], 'pcp'],
+  [/\b(mud|mov|troc|alter)\w*\b.*\b(maquina|data)\b/, 'Como mudar a máquina ou a data de uma OF', ['Na Central de OFs, clique em "⚡ Ações" na OF.', 'Escolha "Mover de máquina", "Alterar data" ou "Mover máquina + data".', 'Escolha a máquina/data nova e confirme.'], 'pcp'],
+  [/\bcancel\w*\b.*\b(of|ordem)\b/, 'Como cancelar uma OF', ['Na Central de OFs, clique em "⚡ Ações" na OF e escolha "Cancelar OF".', 'Escreva o motivo e confirme. Dá para desfazer depois em "Canceladas" › Ações › Descancelar.'], 'pcp'],
+  [/\b(entrada|chegou|recebi|receber|lancar|lanco)\b.*\b(chapa|chapas|papel|papelao|nota)\b/, 'Como dar entrada de chapas no estoque', ['Abra Estoque › Estoque de Chapas.', 'Ache a chapa (busca por fornecedor, papel ou medida) e clique em "Entrada".', 'Digite a quantidade e a nota fiscal e salve. Chapa nova: use "+ Nova chapa".', 'Se veio de uma compra, faça também o Checklist de Recebimento.'], 'estoque'],
+  [/\b(saida|tirar|baixa|usar|usei|consumo)\b.*\b(chapa|chapas|papel|retalho)\b/, 'Como dar saída de chapas do estoque', ['Abra Estoque › Estoque de Chapas.', 'Ache a chapa e clique em "Saída".', 'Digite a quantidade (e a OF, se for para uma OF) e salve.'], 'estoque'],
+  [/\b(compr|ped)\w*\b.*\b(papelao|chapa|chapas|papel)\b/, 'Como fazer uma compra de papelão', ['Abra Compras › Compra de Papelão e clique em "Nova compra".', 'Escolha o fornecedor e adicione os itens (papel, medida, quantidade). O botão "📦 Consultar estoque" mostra o que já tem.', 'Salve, gere o PDF e envie por e-mail ao fornecedor.', 'As respostas aparecem em "E-mails dos fornecedores".'], 'compras-papelao'],
+  [/\b(entrada|saida|dar|lanc)\w*\b.*\b(tinta|tintas|cola|colas)\b/, 'Como dar entrada ou saída de tinta/cola', ['Abra Estoque › Outros Estoques e escolha a aba Tintas ou Colas.', 'Clique em "＋ Dar entrada" ou "－ Dar saída".', 'Escolha o item, digite os kg e salve.'], 'tintas', 'tinta'],
+  [/\b(pedido|compra|comprar)\b.*\b(tinta|tintas|cola|colas)\b/, 'Como fazer o pedido de compra de tinta/cola', ['Abra Estoque › Outros Estoques (aba Tintas ou Colas).', 'Clique em "Pedido de compra", escolha o fornecedor e digite os kg de cada item.', 'Clique em "Gerar pedido" e envie por WhatsApp, e-mail ou PDF.'], 'tintas', 'tinta'],
+  [/\b(laudo|laudos|certificado)\b/, 'Como fazer um laudo de qualidade', ['Abra Qualidade › Laudos de Qualidade e clique em "+ Novo laudo".', 'Escolha a OF — o laudo vem preenchido (e copia os testes do último laudo do mesmo produto).', 'Confira e complete NF, ordem de compra e os testes. Clique em "Salvar".', 'Use "Imprimir / PDF / Enviar" (WhatsApp ou e-mail) ou "Baixar Word".'], 'laudos'],
+  [/\b(cadastr|cri|nov)\w*\b.*\bcliente\b/, 'Como cadastrar um cliente', ['Abra Cadastros › Clientes e clique em "+ Novo cliente".', 'Digite o CNPJ e clique em "Buscar" para puxar os dados da Receita.', 'Complete vendedor, cidade, contato do comprador, horário de recebimento e condição de pagamento — eles saem na ficha da OF.', 'Clique em "Salvar".'], 'clientes'],
+  [/\b(relatorio|relatorios)\b/, 'Como tirar um relatório', ['Abra Financeiro › Relatórios (pede a senha do financeiro).', 'Escolha a categoria no menu do topo (Vendas, Clientes, Produção, Estoque, Compras…).', 'Clique no relatório, escolha o período e use "Imprimir" ou salve em PDF.'], 'relatorios'],
+  [/\b(inconformidade|reclamacao|defeito)\b/, 'Como registrar uma inconformidade', ['Abra Qualidade › Inconformidades e clique em "+ Nova".', 'Escolha a OF/cliente, descreva o problema e anexe foto se tiver.', 'Salve. Ela aparece nos relatórios de qualidade.'], 'inconformidades'],
+  [/\b(passou|passagem|apontar|apontamento)\b/, 'Como registrar que a OF passou pela máquina', ['Na Central de OFs, clique em "⚡ Ações" na OF e escolha "Passou pela máquina".', 'Escolha a máquina, o operador e a quantidade e confirme.'], 'pcp'],
+];
 function _jlNorm(t) { return _jvNorm(t).replace(/[-_/]/g, ' ').replace(/[^a-z0-9\s.,x]/g, ' ').replace(/\s+/g, ' ').trim(); }
 function _jlTem(n, frase) { return (' ' + n + ' ').includes(' ' + frase + ' '); }
 function _jlAcharTela(n) {
@@ -35427,6 +35446,15 @@ async function _jarvisLocal({ pergunta, nome, admin }) {
       { acoes: [{ tipo: 'abrir_tela', pagina: 'pcp', buscar: String(c.of) }] });
   }
 
+  // ---- "como faço…": passo a passo das tarefas do dia a dia ----
+  if (/\b(como|passo a passo|ensina|me ensina|tutorial|explica|o que faco para|o que eu faco para|onde eu)\b/.test(n)) {
+    for (const h of _JL_COMO) {
+      if (h[0].test(n)) {
+        const t = h[3] ? _JL_TELAS.find((x) => x[0] === h[3] && (!h[4] || x[5] === h[4])) : null;
+        return r(`🧭 ${h[1]}\n` + h[2].map((p, i) => `${i + 1}. ${p}`).join('\n'), t ? { acoes: [abrir(t)] } : undefined);
+      }
+    }
+  }
   // ---- nova OF ----
   if (/\b(lanc\w*|cri\w*|fazer|faco|abrir|abro|cadastr\w*|gerar|gero)\s+(uma\s+|um\s+)?(nova\s+|novo\s+)?(of|ordem|pedido)\b/.test(n) || /\bnov[ao] (of|ordem de fabricacao|pedido)\b/.test(n)) {
     const t = _JL_TELAS.find((x) => x[0] === 'nova-of');
