@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261202104538';
-const SW_RUNTIME_VERSION = '20261202104538';
+const PATCH_RUNTIME_VERSION = '20261202104719';
+const SW_RUNTIME_VERSION = '20261202104719';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -6962,14 +6962,17 @@ app.post('/api/ofs', (req, res, next) => {
   if (ex && ex.body) return replay(ex);
   // 02/12: o MESMO envio chegou de novo enquanto o primeiro ainda grava (reenvio automático / rede lenta).
   // Antes respondia 409 "em andamento" e a tela mostrava "Essa OF já foi salva?" — agora ESPERA o primeiro terminar e devolve o resultado dele.
-  if (ex && ex.espera && agora - ex.ts < 120 * 1000) {
-    return Promise.race([ex.espera, new Promise((r) => setTimeout(r, 90 * 1000))]).then(() => {
-      const atual = _ofIdem.get(k);
-      if (atual && atual.body) return replay(atual);
-      if (atual && !atual.body) { setNoCache(res); return res.status(503).json({ ok: false, em_andamento: true, error: 'A OF ainda está sendo salva. Confira na Central de OFs antes de salvar de novo.' }); }
-      return _ofIdemNovo(k, req, res, next); // o primeiro falhou: este segue normalmente
-    });
-  }
+  const limite = agora + 90 * 1000;
+  const esperar = (alvo) => Promise.race([alvo.espera, new Promise((r) => setTimeout(r, Math.max(0, limite - Date.now())))]).then(() => {
+    const atual = _ofIdem.get(k);
+    if (atual && atual.body) return replay(atual);
+    if (atual && !atual.body) {
+      if (atual !== alvo && atual.espera && Date.now() < limite) return esperar(atual); // outro reenvio assumiu: espera ele também
+      setNoCache(res); return res.status(503).json({ ok: false, em_andamento: true, error: 'A OF ainda está sendo salva. Confira na Central de OFs antes de salvar de novo.' });
+    }
+    return _ofIdemNovo(k, req, res, next); // o primeiro falhou: este segue normalmente
+  });
+  if (ex && ex.espera && agora - ex.ts < 120 * 1000) return esperar(ex);
   return _ofIdemNovo(k, req, res, next);
 });
 function _ofIdemNovo(k, req, res, next) {
