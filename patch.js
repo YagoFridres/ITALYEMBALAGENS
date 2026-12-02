@@ -84648,7 +84648,7 @@ window.__perTxt = function (p) {
       if (!r || !r.ok) return;
       S.salvou = true;
       if (r.headers && r.headers.get('X-OF-Idem-Replay')) {
-        r.clone().json().then(function (j) { var d = (j && j.data) || {}; var n = d.numero || d.of || ''; try { window.toast('ℹ️ Esta OF já tinha sido salva' + (n ? ' (#' + n + ')' : '') + ' — nada foi duplicado.', '#0ea5e9', 6000); } catch (_) {} }).catch(function () {});
+        // 02/12: é a MESMA OF que acabou de ser salva (reenvio automático) — sem aviso, para não parecer que salvou sozinha
         log({ ev: 'replay', k: k });
       }
     }, function () {});
