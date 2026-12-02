@@ -71441,14 +71441,14 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     '@chat': ['chat', 'Chat'], 'agenda': ['agenda', 'Agenda'], 'compras': ['carrinho', 'Compra de Papelão'],
     'usuarios': ['usuario', 'Usuários'], 'configuracoes': ['ajustes', 'Configurações'],
     'dashboard': ['painel', 'Painel'], 'lancamento': ['arquivo', 'Armazenamento de OFs'], 'historico-passagens': ['historico', 'Passagens'],
-    'roteiro-semana': ['caminhao', 'Roteiro de Entrega']
+    'roteiro-semana': ['caminhao', 'Roteiro de Entrega'], 'laudos': ['escudo', 'Laudos de Qualidade']
   };
   var GRUPOS = [
     { id: 'ng-ds-producao', nome: 'Produção', ico: 'fabrica', itens: ['pcp', 'ofmaq', 'historico-passagens'] },
     { id: 'ng-ds-comercial', nome: 'Cadastros', ico: 'pessoas', itens: ['clientes', 'tipos-caixa', 'cores-impressao', 'gramaturas', 'operadores', 'vendedores', 'mapa-clientes', 'roteiro-semana'] },
     { id: 'ng-ds-compras', nome: 'Compras', ico: 'carrinho', itens: ['@papelao', 'almoxarifado', 'fornecedores'] },
     { id: 'ng-ds-estoque', nome: 'Estoque', ico: 'camadas', itens: ['estoque', 'entradas-estoque', 'checklist-recebimento', 'tintas', 'simd'] },
-    { id: 'ng-ds-qualidade', nome: 'Qualidade', ico: 'escudo', itens: ['inconformidades', 'caixas-perdidas'] },
+    { id: 'ng-ds-qualidade', nome: 'Qualidade', ico: 'escudo', itens: ['laudos', 'inconformidades', 'caixas-perdidas'] },
     { id: 'ng-ds-fabrica', nome: 'Máquinas', ico: 'maquina', itens: ['maquinas', 'tempos-reais'] },
     { id: 'ng-ds-gestao', nome: 'Financeiro', ico: 'carteira', itens: ['orcamentos', 'comissoes', 'toneladas-vendidas', 'central-custos', 'relatorios'] },
     { id: 'ng-ds-comunicacao', nome: 'Comunicação', ico: 'chat', itens: ['@chat', 'agenda'] },
@@ -71458,7 +71458,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
   var ESCONDER = ['dashboard', 'lancamento', '@jarvis', 'fluxos', 'facas1', 'cliches']; // 30/11: Facas e Clichês viraram abas de "Outros Estoques"
 
   // um emoji por área — o mesmo no computador, tablet e celular
-  var EMO = { 'hub': '🏠', 'pcp': '📋', 'ofmaq': '🛠️', 'historico-passagens': '🕒', 'roteiro-semana': '🗓️', 'clientes': '👥', 'tipos-caixa': '🗃️', 'cores-impressao': '🎨',
+  var EMO = { 'hub': '🏠', 'pcp': '📋', 'ofmaq': '🛠️', 'historico-passagens': '🕒', 'roteiro-semana': '🗓️', 'laudos': '📄', 'clientes': '👥', 'tipos-caixa': '🗃️', 'cores-impressao': '🎨',
     'operadores': '👷', 'vendedores': '💼', 'mapa-clientes': '🗺️', '@papelao': '🛒', 'compras': '🛒', 'almoxarifado': '🧰', 'fornecedores': '🚚', 'estoque': '🧱',
     'entradas-estoque': '🔄', 'saidas-estoque': '🔄', 'checklist-recebimento': '✅', 'facas1': '🔪', 'tintas': '🗄️', 'cliches': '🖋️', 'gramaturas': '⚖️',
     'toneladas-vendidas': '🏋️', 'simd': '♻️', 'inconformidades': '⚠️', 'caixas-perdidas': '🗑️', 'maquinas': '🖨️', 'fluxos': '🔀', 'tempos-reais': '⏱️',
@@ -71514,7 +71514,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       if (esc2.length && escolhido.hasAttribute('data-ds-dup')) { escolhido.removeAttribute('data-ds-dup'); escolhido.classList.remove('ds-oculto'); }
     });
     // itens que não existem no menu antigo (Entradas / Saídas de chapas) são criados aqui
-    ['entradas-estoque', 'almoxarifado', 'gramaturas', 'toneladas-vendidas', 'checklist-recebimento', 'roteiro-semana', 'tintas'].forEach(function (k) {
+    ['entradas-estoque', 'almoxarifado', 'gramaturas', 'toneladas-vendidas', 'checklist-recebimento', 'roteiro-semana', 'tintas', 'laudos'].forEach(function (k) {
       if (porChave[k]) return;
       var it = document.createElement('div');
       it.className = 'nav-item'; it.setAttribute('onclick', "go('" + k + "')"); it.setAttribute('data-ds-criado', '1');
@@ -85726,6 +85726,8 @@ window.__perTxt = function (p) {
         emptySummaryCols: 5, emptyDetailCols: meses.length + 4 });
     } });
 
+  X.push({ id: 'x-laudos-qualidade', cat: 'perdas', novo: true, icon: '📄', label: 'Laudos de Qualidade (certificado ABPO)', desc: 'Faça o laudo de qualidade a partir da OF — sai preenchido e dá para editar tudo, imprimir, baixar PDF/Word e mandar por WhatsApp ou e-mail.',
+    run: function () { try { window.go('laudos'); } catch (_) {} } });
   window.__dsRelExtras = X;
 
   /* estilos dos grupos + garantia de rolagem da Central de Relatórios */
@@ -86579,6 +86581,7 @@ window.__perTxt = function (p) {
     era = a;
   }, 600);
   window.dsTintas = { recarregar: function () { return carregar(true).then(render); } };
+  window.dsPreviaDoc = previaDoc; // 02/12: usado também pelos Laudos de Qualidade
 
   var css = document.createElement('style'); css.id = 'ds-tintas-css';
   css.textContent = '#page-tintas{padding:20px}.dti{display:grid;gap:14px;color:var(--text,#e2e8f0)}.dti-hd{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start}.dti-hd h1{margin:0;font-size:24px;font-weight:900}.dti-hd p{margin:4px 0 0;color:var(--text2,#94a3b8);font-size:13px}'
@@ -86600,6 +86603,353 @@ window.__perTxt = function (p) {
     + '@media (max-width:760px){#page-tintas{padding:12px}.dti-g{grid-template-columns:1fr 1fr}.dti-g .w2{grid-column:span 2}.dti-acts .dti-b{flex:1 1 45%}.dti-ov{padding:0;align-items:stretch}.dti-m{max-height:100vh;border-radius:0;max-width:none!important}'
     + '.dti-t:not(.dti-it) thead{display:none}.dti-t:not(.dti-it) tr{display:block;border-bottom:1px solid var(--border,#334155);padding:8px 4px}.dti-t:not(.dti-it) td{display:flex;justify-content:space-between;gap:10px;border:0;padding:4px 8px;text-align:right}.dti-t:not(.dti-it) td::before{content:attr(data-l);font-size:11px;font-weight:800;color:var(--text2,#94a3b8);text-transform:uppercase;text-align:left}.dti-t td.dti-ac{justify-content:flex-end}}';
   (document.head || document.documentElement).appendChild(css);
+})();
+
+
+/* ===== 02/12: LAUDOS DE QUALIDADE — certificado ABPO gerado a partir da OF, com todos os campos editáveis ===== */
+(function () {
+  if (window.__dsLaudosOk) return; window.__dsLaudosOk = true;
+  var PG = 'laudos';
+  var L = { lista: null, q: '', ofs: null, carregando: false };
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function norm(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim(); }
+  function toast(m, c) { try { window.toast(m, c); } catch (_) { alert(m); } }
+  function api(m, u, b) { return window.apiFetch(u, b !== undefined ? { method: m, body: b } : { method: m }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok || (j && j.ok === false)) throw new Error((j && j.error) || ('Falha (' + r.status + ')')); return j && j.data !== undefined ? j.data : j; }); }); }
+  function lista(j) { return Array.isArray(j) ? j : ((j && (j.data || j.rows || j.items)) || []); }
+  function hoje() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function dataBR(v) { var s = String(v || '').slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s.split('-').reverse().join('/') : String(v || ''); }
+  function nBR(v, d) { return (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 }); }
+  function travar(b, t) { var t0 = b.innerHTML; b.disabled = true; if (t) b.textContent = t; return function () { b.disabled = false; b.innerHTML = t0; }; }
+
+  var EMP_TIT = { E1: 'ITALY EMBALAGENS', E2: 'CARTOESTE EMBALAGENS', E3: 'OESTEPACK EMBALAGENS' };
+  var TESTES_PADRAO = [
+    ['Gramatura', '(g/m²)'], ['Peso', '(g)'], ['Espessura', '(mm)'], ['Resistência ao estouro (Mullen)', '(Kgf/cm²)'], ['Resistência a coluna', '(Kgf/cm)'],
+    ['Resistência a onda', '(Kgf/cm²)'], ['Absorção de Água: a) Interno', '(g/m²)'], ['b) Externo', '(g/m²)'], ['Compressão', '(Kg)'],
+    ['Dimensões – CxLxA / +- 3mm', '(mm)'], ['Tipo de onda', '']
+  ];
+  function novoDados() {
+    return {
+      empresa_titulo: 'ITALY EMBALAGENS', titulo: 'CERTIFICADO DE QUALIDADE', certificado: '', lote: '', norma: 'LAUDO DE QUALIDADE CONFORME PADRÕES ABPO.',
+      cliente: '', codigo_cliente: '', referencia: '', qtd_pedido: '', qtd_produzida: '', nf: '', ordem_compra: '', data_fabricacao: hoje(),
+      testes: TESTES_PADRAO.map(function (t) { return { teste: t[0], unidade: t[1], espec: '', valor: '' }; }),
+      validade: 'Prazo de validade: 2 anos se condicionado conforme padrões ABPO', parecer: 'aprovado', data_laudo: hoje(), inspetor: '', faturamento: '', obs: ''
+    };
+  }
+  function loteDe(iso) { var s = String(iso || '').slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s.slice(8, 10) + s.slice(5, 7) + s.slice(0, 4) : ''; }
+
+  /* ---------- documento (mesmo desenho do laudo em Word) ---------- */
+  var LOGO = '';
+  function carregarLogo() {
+    if (LOGO) return Promise.resolve(LOGO);
+    return fetch(location.origin + '/logo-italy.png').then(function (r) { if (!r.ok) throw 0; return r.blob(); }).then(function (b) {
+      return new Promise(function (ok) { var fr = new FileReader(); fr.onload = function () { LOGO = String(fr.result || ''); ok(LOGO); }; fr.onerror = function () { ok(''); }; fr.readAsDataURL(b); });
+    }).catch(function () { LOGO = location.origin + '/logo-italy.png'; return LOGO; });
+  }
+  function docHtml(d, paraWord) {
+    var logo = LOGO || (location.origin + '/logo-italy.png');
+    var x = function (v) { return esc(v == null ? '' : v); };
+    var mk = function (v) { return d.parecer === v ? 'x' : '&nbsp;&nbsp;'; };
+    var testes = (d.testes || []).filter(function (t) { return t && (t.teste || t.unidade || t.espec || t.valor); });
+    var css = '*{box-sizing:border-box}body{margin:0;background:#fff;color:#000;font-family:Calibri,Carlito,Arial,Helvetica,sans-serif;font-size:13px}'
+      + '.pg{width:794px;margin:0 auto;padding:46px 56px}.bx{border:1px solid #000;padding:10px 12px;margin-bottom:18px}'
+      + '.hd{display:flex;align-items:flex-end;gap:14px;min-height:78px}.hd img{height:72px;width:auto}.hd h1{font-size:15px;margin:0 0 2px;font-weight:700;flex:1;text-align:center}'
+      + '.l2{display:flex;justify-content:space-between;gap:12px;margin:12px 0 2px}.cab td{padding:2px 0;font-size:13px;vertical-align:top}'
+      + 'table{border-collapse:collapse}.tt{width:100%;margin:6px 0 4px}.tt th,.tt td{border:1px solid #000;padding:2px 6px;font-size:12.5px}.tt th{font-weight:400;text-align:center}.tt td.c{text-align:center}'
+      + '.val{text-align:center;margin:22px 0 24px}.par{display:flex;justify-content:space-around;padding:20px 10px}.ass{display:flex;justify-content:space-between;padding:16px 24px 6px;gap:12px}.ass div{text-align:center}.ass div:first-child{text-align:left}'
+      + '.obs{margin-top:-6px;margin-bottom:16px;font-size:12.5px}@media print{@page{size:A4;margin:12mm}.pg{width:auto;padding:0}}';
+    var wordCss = paraWord ? 'body{font-family:Calibri,Arial,sans-serif}.pg{width:auto;padding:0}' : '';
+    var cab = paraWord
+      ? '<table style="width:100%"><tr><td style="width:110px"><img src="' + x(logo) + '" width="96" height="86"></td><td style="text-align:center;vertical-align:bottom"><b style="font-size:15px">' + x(d.empresa_titulo) + ' - ' + x(d.titulo) + '</b></td></tr></table>'
+      : '<div class="hd"><img src="' + x(logo) + '" alt=""><h1>' + x(d.empresa_titulo) + ' - ' + x(d.titulo) + '</h1></div>';
+    var linha2 = paraWord
+      ? '<table style="width:100%;margin-top:10px"><tr><td>Certificado Nº: <b>' + x(d.certificado) + '</b></td><td style="text-align:right">Lote: <b>' + x(d.lote) + '</b></td></tr></table>'
+      : '<div class="l2"><span>Certificado Nº: <b>' + x(d.certificado) + '</b></span><span style="margin-right:60px">Lote: <b>' + x(d.lote) + '</b></span></div>';
+    return '<!doctype html><html lang="pt-BR"' + (paraWord ? ' xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"' : '') + '><head><meta charset="utf-8"><title>Laudo ' + x(d.certificado) + ' - ' + x(d.cliente) + '</title><style>' + css + wordCss + '</style></head><body><div class="pg">'
+      + '<div class="bx">' + cab + linha2 + '<div style="padding-bottom:12px">' + x(d.norma) + '</div></div>'
+      + '<div class="bx" style="padding:14px 12px"><table class="cab" style="width:100%">'
+      + '<tr><td colspan="2">Cliente: <b>' + x(d.cliente) + '</b></td><td style="text-align:right">Código do Cliente: <b>' + x(d.codigo_cliente) + '</b></td></tr>'
+      + '<tr><td colspan="3">Referência: <b>' + x(d.referencia) + '</b></td></tr>'
+      + '<tr><td colspan="2">Quantidade do Pedido: <b>' + x(d.qtd_pedido) + '</b></td><td style="text-align:right">Quantidade Produzida: <b>' + x(d.qtd_produzida) + '</b></td></tr>'
+      + '<tr><td>Nota Fiscal: <b>' + x(d.nf) + '</b></td><td style="text-align:center">Ordem de Compra: <b>' + x(d.ordem_compra) + '</b></td><td style="text-align:right">Data de Fabricação: <b>' + x(dataBR(d.data_fabricacao)) + '</b></td></tr>'
+      + '</table></div>'
+      + '<table class="tt"><thead><tr><th style="width:36%">TESTE FÍSICO</th><th style="width:18%">UNIDADES</th><th style="width:22%">ESPECIFICAÇÕES</th><th style="width:24%">VALORES</th></tr></thead><tbody>'
+      + testes.map(function (t) { var sub = /^b\)/i.test(String(t.teste || '').trim()); return '<tr><td' + (sub ? ' style="text-align:right"' : '') + '>' + x(t.teste) + '</td><td class="c">' + x(t.unidade) + '</td><td class="c">' + x(t.espec) + '</td><td class="c">' + x(t.valor) + '</td></tr>'; }).join('')
+      + '</tbody></table>'
+      + '<div class="val">' + x(d.validade) + '</div>'
+      + (d.obs ? '<div class="obs"><b>Observações:</b> ' + x(d.obs).replace(/\n/g, '<br>') + '</div>' : '')
+      + '<div class="bx">' + (paraWord ? '<table style="width:100%;margin:14px 0"><tr><td>Parecer Final:</td><td>(' + mk('aprovado') + ')Lote Aprovado</td><td>(' + mk('reprovado') + ')Lote Reprovado</td></tr></table>'
+        : '<div class="par"><span>Parecer Final:</span><span>(' + mk('aprovado') + ')Lote Aprovado</span><span>(' + mk('reprovado') + ')Lote Reprovado</span></div>') + '</div>'
+      + '<div class="bx">' + (paraWord ? '<table style="width:100%;margin:10px 0"><tr><td>Data:<br><br>' + x(dataBR(d.data_laudo)) + '</td><td style="text-align:center">Inspetor Controle de Qualidade<br><br>' + x(d.inspetor) + '</td><td style="text-align:center">Faturamento<br><br>' + x(d.faturamento) + '</td></tr></table>'
+        : '<div class="ass"><div>Data:<br><br>' + x(dataBR(d.data_laudo)) + '</div><div>Inspetor Controle de Qualidade' + (d.inspetor ? '<br><br><b>' + x(d.inspetor) + '</b>' : '') + '</div><div>Faturamento' + (d.faturamento ? '<br><br><b>' + x(d.faturamento) + '</b>' : '') + '</div></div>') + '</div>'
+      + '</div></body></html>';
+  }
+  function nomeArq(d, ext) { return ('Laudo ' + (d.certificado || 'sem numero') + ' - ' + (d.cliente || '') + ' - ' + (d.referencia || '')).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) + '.' + ext; }
+  function baixarWord(d) {
+    return carregarLogo().then(function () {
+      var html = docHtml(d, true);
+      var blob = new Blob(['﻿', html], { type: 'application/msword' });
+      var u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = nomeArq(d, 'doc'); document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(u); }, 30000);
+      toast('✓ Word baixado: ' + nomeArq(d, 'doc'), 'var(--green)');
+    });
+  }
+  function enviarImprimir(d) {
+    return carregarLogo().then(function () {
+      if (typeof window.dsPreviaDoc !== 'function') { var w = window.open('', '_blank'); if (w) { w.document.write(docHtml(d)); w.document.close(); } return; }
+      window.dsPreviaDoc({ titulo: 'Laudo ' + (d.certificado || '') + ' · ' + (d.cliente || ''), html: docHtml(d), nome: nomeArq(d, 'pdf'),
+        wpp: 'Olá! Segue o *laudo de qualidade* ' + (d.certificado ? 'nº ' + d.certificado + ' ' : '') + 'da *' + (d.referencia || 'mercadoria') + '*' + (d.nf ? ' (NF ' + d.nf + ')' : '') + '.',
+        assunto: 'Laudo de qualidade ' + (d.certificado ? 'nº ' + d.certificado + ' ' : '') + '— ' + (d.referencia || '') + (d.nf ? ' — NF ' + d.nf : ''),
+        mensagem: 'Olá!\n\nSegue em anexo o laudo de qualidade ' + (d.certificado ? 'nº ' + d.certificado + ' ' : '') + 'referente a ' + (d.referencia || 'mercadoria') + (d.nf ? ' (NF ' + d.nf + ')' : '') + '.\n\nQualquer dúvida, estamos à disposição.\n\nAtenciosamente,\n' + (d.empresa_titulo || 'Italy Embalagens') });
+    });
+  }
+
+  /* ---------- preenchimento automático a partir da OF ---------- */
+  function carregarOfs() {
+    if (L.ofs) return Promise.resolve(L.ofs);
+    return api('GET', '/api/ofs?limit=3000').then(function (j) {
+      L.ofs = lista(j).filter(function (o) { return !o.deleted_at && !/cancel/i.test(o.status || ''); })
+        .sort(function (a, b) { return String(b.data_conclusao || b.data_producao || b.created_at || '').localeCompare(String(a.data_conclusao || a.data_producao || a.created_at || '')); });
+      return L.ofs;
+    });
+  }
+  function produtoDe(o) { return String(o.produto || o.descricao || (o.itens_parsed && o.itens_parsed[0] && o.itens_parsed[0].desc) || '').trim(); }
+  function dadosDaOf(o) {
+    var d = novoDados();
+    var emp = String(o.emp_id || o.empId || '').toUpperCase();
+    d.empresa_titulo = EMP_TIT[emp] || (o.empNome ? (/embalag/i.test(o.empNome) ? o.empNome : o.empNome + ' Embalagens').toUpperCase() : d.empresa_titulo);
+    d.cliente = String(o.cliente_nome || o.cliente || '').toUpperCase();
+    d.referencia = produtoDe(o).toUpperCase();
+    d.qtd_pedido = String(o.qtd_pedida || o.quantidade || o.qtd || '');
+    d.qtd_produzida = String(o.qtd_produzida || o.caixas_boas || '');
+    d.data_fabricacao = String(o.data_producao || o.data_conclusao || o.dia || hoje()).slice(0, 10);
+    d.lote = loteDe(d.data_fabricacao);
+    d.of_produto = produtoDe(o);
+    var g = Number(o.gramatura) || 0, c = Number(o.dim_comprimento || o.caixa_comprimento) || 0, l = Number(o.dim_largura || o.caixa_largura) || 0;
+    if (g > 0) { d.testes[0].espec = Math.round(g * 0.95) + ' a ' + Math.round(g * 1.05); d.testes[0].valor = String(g); }
+    if (g > 0 && c > 0 && l > 0) { var p = c * l / 1e6 * g; d.testes[1].espec = Math.round(p * 0.95) + ' a ' + Math.round(p * 1.05); d.testes[1].valor = String(Math.round(p)); }
+    return d;
+  }
+  // laudo anterior do mesmo cliente + mesmo produto: copia os testes, código, referência, dimensões, onda e quem assina
+  function aplicarAnterior(d, ant) {
+    var a = ant.dados || {};
+    ['codigo_cliente', 'referencia', 'norma', 'validade', 'inspetor', 'faturamento', 'titulo'].forEach(function (k) { if (a[k]) d[k] = a[k]; });
+    if (Array.isArray(a.testes) && a.testes.length) d.testes = a.testes.map(function (t) { return { teste: t.teste || '', unidade: t.unidade || '', espec: t.espec || '', valor: t.valor || '' }; });
+    if (a.cliente) d.cliente = a.cliente; // razão social que já foi usada
+    return d;
+  }
+  function montarDaOf(o) {
+    var d = dadosDaOf(o), cliId = o.cliente_id || o.cli_id || o.cliId || '';
+    var info = { fonte: 'of' };
+    return Promise.all([
+      cliId ? api('GET', '/api/clientes/' + encodeURIComponent(cliId)).catch(function () { return null; }) : null,
+      cliId ? api('GET', '/api/laudos?cliente_id=' + encodeURIComponent(cliId)).catch(function () { return []; }) : Promise.resolve([]),
+      api('GET', '/api/laudos?limit=1').catch(function () { return []; })
+    ]).then(function (r) {
+      var c = r[0] && (r[0].data || r[0]);
+      if (c) { if (c.rs || c.razao_social) d.cliente = String(c.rs || c.razao_social).toUpperCase(); if (c.codigo) d.codigo_cliente = String(c.codigo); }
+      var doCli = lista(r[1]);
+      var mesmo = doCli.filter(function (x) { return norm((x.dados || {}).of_produto || x.referencia) === norm(d.of_produto) || norm(x.referencia) === norm(d.referencia); })[0];
+      if (mesmo) { aplicarAnterior(d, mesmo); info = { fonte: 'anterior', laudo: mesmo }; }
+      else if (doCli[0] && (doCli[0].dados || {}).codigo_cliente) d.codigo_cliente = doCli[0].dados.codigo_cliente;
+      var ult = lista(r[2])[0];
+      if (ult && ult.dados) { if (!d.inspetor && ult.dados.inspetor) d.inspetor = ult.dados.inspetor; if (!d.faturamento && ult.dados.faturamento) d.faturamento = ult.dados.faturamento; }
+      d.of_numero = String(o.of || o.numero || '');
+      return { dados: d, of: o, info: info, cliente_id: cliId };
+    });
+  }
+
+  /* ---------- página ---------- */
+  function garantirPagina() {
+    if (document.getElementById('page-' + PG)) return;
+    var cont = (document.getElementById('page-pcp') || {}).parentElement || document.querySelector('.content'); if (!cont) return;
+    var p = document.createElement('div'); p.id = 'page-' + PG; p.className = 'page'; p.style.overflowY = 'auto'; cont.appendChild(p);
+  }
+  function ativa() { garantirPagina(); var p = document.getElementById('page-' + PG); return String(window._PAGE_ATUAL || '') === PG && p && p.offsetParent !== null; }
+  function carregar() { return api('GET', '/api/laudos?limit=2000').then(function (l) { L.lista = lista(l); }); }
+  function render() {
+    var p = document.getElementById('page-' + PG); if (!p) return;
+    if (!L.lista) { p.innerHTML = '<div class="dlq"><div class="dlq-vz">Carregando os laudos…</div></div>'; return; }
+    var toks = norm(L.q).split(' ').filter(Boolean);
+    var l = L.lista.filter(function (x) { var h = norm([x.numero, x.cliente, x.referencia, x.nf, x.of_numero, (x.dados || {}).lote, (x.dados || {}).ordem_compra].join(' ')); return toks.every(function (t) { return h.indexOf(t) >= 0; }); });
+    var mes = hoje().slice(0, 7), doMes = L.lista.filter(function (x) { return String(x.created_at || '').slice(0, 7) === mes; }).length;
+    var foco = document.activeElement && document.activeElement.id === 'dlq-q';
+    p.innerHTML = '<div class="dlq">'
+      + '<div class="dlq-hd"><div><h1>📄 Laudos de Qualidade</h1><p>Escolha a OF e o laudo sai preenchido (cliente, referência, quantidades, data, lote, gramatura, peso). Tudo pode ser editado antes de imprimir.</p></div>'
+      + '<div class="dlq-acts"><button type="button" class="dlq-b pri" data-lnovo>＋ Novo laudo</button></div></div>'
+      + '<div class="dlq-cards"><div><span>Laudos emitidos</span><b>' + nBR(L.lista.length) + '</b></div><div><span>Neste mês</span><b>' + nBR(doMes) + '</b></div><div><span>Reprovados</span><b>' + nBR(L.lista.filter(function (x) { return x.aprovado === false; }).length) + '</b></div></div>'
+      + '<input id="dlq-q" class="dlq-in" type="search" placeholder="🔎 Buscar por nº do certificado, cliente, referência, NF, OF, lote…" value="' + esc(L.q) + '" autocomplete="off">'
+      + '<div class="dlq-panel"><div class="dlq-tw"><table class="dlq-t no-card" data-no-mobile-cards="1"><thead><tr><th>Certificado</th><th>Fabricação</th><th>Cliente</th><th>Referência</th><th>OF</th><th>NF</th><th>Parecer</th><th></th></tr></thead><tbody>'
+      + (l.length ? l.map(function (x) {
+          var d = x.dados || {};
+          return '<tr><td data-l="Certificado"><b>' + esc(x.numero || '—') + '</b><small>Lote ' + esc(d.lote || '—') + '</small></td><td data-l="Fabricação">' + esc(dataBR(x.data_fabricacao) || '—') + '</td>'
+            + '<td data-l="Cliente">' + esc(x.cliente || '—') + '</td><td data-l="Referência">' + esc(x.referencia || '—') + '</td><td data-l="OF">' + esc(x.of_numero || '—') + '</td><td data-l="NF">' + esc(x.nf || '—') + '</td>'
+            + '<td data-l="Parecer">' + (x.aprovado === false ? '<span class="dlq-tag rep">Reprovado</span>' : '<span class="dlq-tag ok">Aprovado</span>') + '<small>' + esc(x.criado_por ? 'por ' + x.criado_por : '') + '</small></td>'
+            + '<td class="dlq-ac"><button type="button" class="dlq-ic" data-ver="' + esc(x.id) + '" title="Imprimir / PDF / WhatsApp / e-mail">🖨</button><button type="button" class="dlq-ic" data-edit="' + esc(x.id) + '" title="Editar">✏️</button><button type="button" class="dlq-ic" data-dup="' + esc(x.id) + '" title="Fazer outro igual (copiar)">📋</button><button type="button" class="dlq-ic del" data-del="' + esc(x.id) + '" title="Excluir">🗑</button></td></tr>';
+        }).join('') : '<tr><td colspan="8" class="dlq-vz">' + (L.lista.length ? 'Nenhum laudo encontrado.' : 'Nenhum laudo ainda. Clique em ＋ Novo laudo.') + '</td></tr>')
+      + '</tbody></table></div></div></div>';
+    var q = document.getElementById('dlq-q'), tm;
+    q.addEventListener('input', function () { clearTimeout(tm); tm = setTimeout(function () { L.q = q.value; render(); }, 200); });
+    if (foco) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
+  }
+  function achar(id) { return (L.lista || []).filter(function (x) { return String(x.id) === String(id); })[0]; }
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest || !e.target.closest('#page-' + PG)) return;
+    var b = e.target.closest('[data-lnovo],[data-ver],[data-edit],[data-dup],[data-del]'); if (!b) return;
+    if (b.hasAttribute('data-lnovo')) return escolherOf();
+    var x = achar(b.getAttribute('data-ver') || b.getAttribute('data-edit') || b.getAttribute('data-dup') || b.getAttribute('data-del')); if (!x) return;
+    if (b.hasAttribute('data-ver')) return enviarImprimir(Object.assign(novoDados(), x.dados || {}));
+    if (b.hasAttribute('data-edit')) return editor({ id: x.id, dados: Object.assign(novoDados(), JSON.parse(JSON.stringify(x.dados || {}))), of_id: x.of_id, cliente_id: x.cliente_id, of_numero: x.of_numero });
+    if (b.hasAttribute('data-dup')) { var d = Object.assign(novoDados(), JSON.parse(JSON.stringify(x.dados || {}))); d.certificado = ''; d.nf = ''; d.ordem_compra = ''; d.qtd_pedido = ''; d.qtd_produzida = ''; d.data_fabricacao = hoje(); d.lote = loteDe(d.data_fabricacao); d.data_laudo = hoje(); return editor({ dados: d, cliente_id: x.cliente_id, aviso: 'Cópia do laudo ' + (x.numero || '') + ' — preencha NF, quantidades e datas.' }); }
+    if (b.hasAttribute('data-del')) {
+      if (!confirm('Excluir o laudo ' + (x.numero || '') + ' de ' + (x.cliente || '') + '?')) return;
+      api('DELETE', '/api/laudos/' + encodeURIComponent(x.id)).then(function () { toast('Laudo excluído.', 'var(--green)'); return carregar(); }).then(render).catch(function (er) { toast('Erro: ' + er.message, 'var(--red)'); });
+    }
+  });
+
+  /* ---------- modal genérico ---------- */
+  function modal(titulo, sub, corpo, rodape, largura) {
+    var ov = document.createElement('div'); ov.className = 'dlq-ov';
+    ov.innerHTML = '<div class="dlq-m" role="dialog" aria-modal="true" style="width:min(' + (largura || 640) + 'px,100%)"><header><div><h2>' + esc(titulo) + '</h2>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div><button type="button" class="dlq-x" data-x aria-label="Fechar">✕</button></header><div class="dlq-mb">' + corpo + '</div>' + (rodape ? '<footer>' + rodape + '</footer>' : '') + '</div>';
+    document.body.appendChild(ov);
+    ov.fechar = function () { ov.remove(); document.removeEventListener('keydown', k, true); };
+    function k(ev) { if (ev.key === 'Escape' && document.querySelector('.dlq-ov:last-of-type') === ov) { ev.stopPropagation(); ov.fechar(); } }
+    document.addEventListener('keydown', k, true);
+    ov.addEventListener('click', function (e) { if (e.target === ov || e.target.closest('[data-x]')) ov.fechar(); });
+    return ov;
+  }
+
+  /* ---------- 1) escolher a OF ---------- */
+  function escolherOf() {
+    var ov = modal('Novo laudo de qualidade', 'Escolha a OF — o laudo já sai preenchido com os dados dela.', ''
+      + '<input class="dlq-in" id="dlq-ofq" type="search" placeholder="🔎 Nº da OF, cliente ou produto…" autocomplete="off">'
+      + '<div class="dlq-ofl" id="dlq-ofl"><div class="dlq-vz">Carregando as OFs…</div></div>',
+      '<button type="button" class="dlq-b" data-branco>Laudo em branco</button><button type="button" class="dlq-b" data-x>Cancelar</button>', 680);
+    var q = ov.querySelector('#dlq-ofq'), box = ov.querySelector('#dlq-ofl');
+    function desenhar() {
+      var toks = norm(q.value).split(' ').filter(Boolean);
+      var l = (L.ofs || []).filter(function (o) { var h = norm([o.of, o.numero, o.cliente_nome, o.cliente, produtoDe(o)].join(' ')); return toks.every(function (t) { return h.indexOf(t) >= 0; }); }).slice(0, 60);
+      box.innerHTML = l.length ? l.map(function (o) {
+        var tem = (L.lista || []).some(function (x) { return String(x.of_id) === String(o.id); });
+        return '<button type="button" class="dlq-of" data-of="' + esc(o.id) + '"><b>OF ' + esc(o.of || o.numero) + '</b><span>' + esc(o.cliente_nome || o.cliente || '—') + '</span><em>' + esc(produtoDe(o)) + '</em><small>' + esc(o.status || '') + ' · ' + nBR(o.qtd_produzida || o.qtd || 0) + ' cx' + (o.data_producao || o.data_conclusao ? ' · ' + dataBR(o.data_producao || o.data_conclusao) : '') + (tem ? ' · <i>já tem laudo</i>' : '') + '</small></button>';
+      }).join('') : '<div class="dlq-vz">Nenhuma OF encontrada.</div>';
+    }
+    q.addEventListener('input', desenhar);
+    setTimeout(function () { q.focus(); }, 50);
+    carregarOfs().then(desenhar).catch(function (er) { box.innerHTML = '<div class="dlq-vz">Erro ao carregar as OFs: ' + esc(er.message) + '</div>'; });
+    ov.addEventListener('click', function (e) {
+      if (e.target.closest('[data-branco]')) { ov.fechar(); return editor({ dados: novoDados() }); }
+      var b = e.target.closest('[data-of]'); if (!b) return;
+      var o = (L.ofs || []).filter(function (x) { return String(x.id) === b.getAttribute('data-of'); })[0]; if (!o) return;
+      var solta = travar(b);
+      montarDaOf(o).then(function (r) {
+        ov.fechar();
+        editor({ dados: r.dados, of_id: o.id, of_numero: r.dados.of_numero, cliente_id: r.cliente_id,
+          aviso: r.info.fonte === 'anterior' ? '✓ Testes, código e referência copiados do último laudo deste produto (nº ' + (r.info.laudo.numero || '—') + ' de ' + dataBR(r.info.laudo.created_at) + '). Confira os valores.' : 'Preenchido com os dados da OF ' + (o.of || o.numero) + '. Gramatura e peso vêm da OF — complete os outros testes. Nos próximos laudos deste produto eles já vêm preenchidos.' });
+      }).catch(function (er) { solta(); toast('Erro: ' + er.message, 'var(--red)'); });
+    });
+  }
+
+  /* ---------- 2) editor com prévia ao vivo ---------- */
+  function editor(E) {
+    var d = E.dados, certTocado = !!d.certificado && d.certificado !== d.nf, loteTocado = !!d.lote && d.lote !== loteDe(d.data_fabricacao);
+    var old = document.getElementById('dlq-ed'); if (old) old.remove();
+    var ed = document.createElement('div'); ed.id = 'dlq-ed';
+    function campo(k, rot, extra) { return '<label' + (extra && extra.cls ? ' class="' + extra.cls + '"' : '') + '>' + rot + '<input class="dlq-in" data-k="' + k + '" value="' + esc(d[k]) + '"' + (extra && extra.tipo ? ' type="' + extra.tipo + '"' : '') + (extra && extra.ph ? ' placeholder="' + esc(extra.ph) + '"' : '') + ' autocomplete="off"></label>'; }
+    function testesHtml() {
+      return d.testes.map(function (t, i) {
+        return '<tr data-i="' + i + '"><td><input class="dlq-in sm" data-t="teste" value="' + esc(t.teste) + '"></td><td><input class="dlq-in sm" data-t="unidade" value="' + esc(t.unidade) + '"></td><td><input class="dlq-in sm" data-t="espec" value="' + esc(t.espec) + '"></td><td><input class="dlq-in sm" data-t="valor" value="' + esc(t.valor) + '"></td><td><button type="button" class="dlq-ic del" data-rm="' + i + '" title="Tirar esta linha">✕</button></td></tr>';
+      }).join('');
+    }
+    ed.innerHTML = '<div class="dlq-edbar"><b>' + (E.id ? '✏️ Editar laudo' : '📄 Novo laudo') + (E.of_numero ? ' · OF ' + esc(E.of_numero) : '') + '</b>'
+      + '<div class="dlq-tabsm"><button type="button" class="on" data-vista="form">Editar</button><button type="button" data-vista="prev">Ver laudo</button></div>'
+      + '<div class="dlq-edbts"><button type="button" class="dlq-b pri" data-acao="salvar">💾 Salvar</button><button type="button" class="dlq-b ok" data-acao="enviar">🖨 Imprimir / PDF / Enviar</button><button type="button" class="dlq-b" data-acao="word">📝 Baixar Word</button><button type="button" class="dlq-b" data-acao="fechar">✕ Fechar</button></div></div>'
+      + '<div class="dlq-edc" data-vis="form"><form class="dlq-form" autocomplete="off" onsubmit="return false">'
+      + (E.aviso ? '<div class="dlq-aviso">' + esc(E.aviso) + '</div>' : '')
+      + '<fieldset><legend>Cabeçalho</legend><div class="dlq-g">' + campo('empresa_titulo', 'Empresa') + campo('titulo', 'Título') + campo('certificado', 'Certificado Nº', { ph: 'Igual à NF se deixar vazio' }) + campo('lote', 'Lote', { ph: 'ddmmaaaa' }) + campo('norma', 'Linha de norma', { cls: 'w2' }) + '</div></fieldset>'
+      + '<fieldset><legend>Cliente e pedido</legend><div class="dlq-g">' + campo('cliente', 'Cliente (razão social)', { cls: 'w2' }) + campo('codigo_cliente', 'Código do cliente') + campo('referencia', 'Referência', { cls: 'w2' }) + campo('qtd_pedido', 'Quantidade do pedido') + campo('qtd_produzida', 'Quantidade produzida') + campo('nf', 'Nota fiscal') + campo('ordem_compra', 'Ordem de compra') + campo('data_fabricacao', 'Data de fabricação', { tipo: 'date' }) + '</div></fieldset>'
+      + '<fieldset><legend>Testes físicos</legend><div class="dlq-tw"><table class="dlq-tt no-card" data-no-mobile-cards="1"><thead><tr><th>Teste físico</th><th>Unidade</th><th>Especificação</th><th>Valor</th><th></th></tr></thead><tbody data-testes>' + testesHtml() + '</tbody></table></div><button type="button" class="dlq-b" data-add>＋ Adicionar linha</button></fieldset>'
+      + '<fieldset><legend>Final</legend><div class="dlq-g">' + campo('validade', 'Prazo de validade', { cls: 'w2' })
+      + '<div class="dlq-par w2"><span>Parecer final</span><label class="' + (d.parecer !== 'reprovado' ? 'on ok' : '') + '"><input type="radio" name="parecer" value="aprovado"' + (d.parecer !== 'reprovado' ? ' checked' : '') + '>✅ Lote aprovado</label><label class="' + (d.parecer === 'reprovado' ? 'on rep' : '') + '"><input type="radio" name="parecer" value="reprovado"' + (d.parecer === 'reprovado' ? ' checked' : '') + '>❌ Lote reprovado</label></div>'
+      + campo('data_laudo', 'Data do laudo', { tipo: 'date' }) + campo('inspetor', 'Inspetor de qualidade', { ph: 'Nome (opcional)' }) + campo('faturamento', 'Faturamento', { ph: 'Nome (opcional)' })
+      + '<label class="w2">Observações <small>(opcional — sai no laudo)</small><textarea class="dlq-in" data-k="obs" rows="2">' + esc(d.obs) + '</textarea></label></div></fieldset>'
+      + '</form><div class="dlq-prev"><iframe title="Prévia do laudo" data-fr></iframe></div></div>';
+    document.body.appendChild(ed);
+    var fr = ed.querySelector('[data-fr]'), tb = ed.querySelector('[data-testes]'), sujo = false, tm;
+    function atualizar() { clearTimeout(tm); tm = setTimeout(function () { fr.srcdoc = docHtml(d); }, 120); }
+    carregarLogo().then(atualizar); atualizar();
+    function set(k, v) { var i = ed.querySelector('[data-k="' + k + '"]'); if (i && i.value !== v) i.value = v; d[k] = v; }
+    ed.querySelector('.dlq-form').addEventListener('input', function (e) {
+      var i = e.target; sujo = true;
+      if (i.hasAttribute('data-k')) {
+        var k = i.getAttribute('data-k'); d[k] = i.value;
+        if (k === 'certificado') certTocado = !!i.value && i.value !== d.nf;
+        if (k === 'lote') loteTocado = !!i.value && i.value !== loteDe(d.data_fabricacao);
+        if (k === 'nf' && !certTocado) set('certificado', i.value);
+        if (k === 'data_fabricacao' && !loteTocado) set('lote', loteDe(i.value));
+      } else if (i.hasAttribute('data-t')) { var tr = i.closest('tr'); d.testes[Number(tr.getAttribute('data-i'))][i.getAttribute('data-t')] = i.value; }
+      else if (i.name === 'parecer') { d.parecer = i.value; ed.querySelectorAll('.dlq-par label').forEach(function (l) { var on = l.querySelector('input').checked; l.className = on ? 'on ' + (l.querySelector('input').value === 'reprovado' ? 'rep' : 'ok') : ''; }); }
+      atualizar();
+    });
+    ed.querySelector('.dlq-form').addEventListener('change', function (e) { if (e.target.name === 'parecer') e.target.dispatchEvent(new Event('input', { bubbles: true })); });
+    function fechar() { ed.remove(); document.removeEventListener('keydown', kd, true); }
+    function kd(ev) { if (ev.key === 'Escape' && !document.querySelector('.dlq-ov,#dti-prev,.dti-ov')) { ev.stopPropagation(); pedirFechar(); } }
+    document.addEventListener('keydown', kd, true);
+    function pedirFechar() { if (sujo && !confirm('Fechar sem salvar as alterações do laudo?')) return; fechar(); }
+    function salvar() {
+      if (!d.certificado && d.nf) set('certificado', d.nf);
+      var corpo = { dados: d, of_id: E.of_id || null, of_numero: E.of_numero || d.of_numero || '', cliente_id: E.cliente_id || null };
+      return (E.id ? api('PUT', '/api/laudos/' + encodeURIComponent(E.id), corpo) : api('POST', '/api/laudos', corpo)).then(function (r) {
+        E.id = r && r.id || E.id; sujo = false;
+        ed.querySelector('.dlq-edbar b').innerHTML = '✏️ Editar laudo' + (E.of_numero ? ' · OF ' + esc(E.of_numero) : '');
+        carregar().then(render).catch(function () {});
+        return r;
+      });
+    }
+    ed.addEventListener('click', function (e) {
+      var v = e.target.closest('[data-vista]'); if (v) { ed.querySelectorAll('[data-vista]').forEach(function (x) { x.classList.toggle('on', x === v); }); ed.querySelector('.dlq-edc').setAttribute('data-vis', v.getAttribute('data-vista')); return; }
+      if (e.target.closest('[data-add]')) { d.testes.push({ teste: '', unidade: '', espec: '', valor: '' }); tb.innerHTML = testesHtml(); sujo = true; atualizar(); var ins = tb.querySelectorAll('tr:last-child input'); if (ins[0]) ins[0].focus(); return; }
+      var rm = e.target.closest('[data-rm]'); if (rm) { d.testes.splice(Number(rm.getAttribute('data-rm')), 1); tb.innerHTML = testesHtml(); sujo = true; atualizar(); return; }
+      var a = e.target.closest('[data-acao]'); if (!a) return;
+      var ac = a.getAttribute('data-acao');
+      if (ac === 'fechar') return pedirFechar();
+      if (ac === 'word') return baixarWord(d);
+      if (ac === 'salvar' || ac === 'enviar') {
+        if (!d.cliente) { toast('Preencha o cliente.', 'var(--red)'); var c = ed.querySelector('[data-k="cliente"]'); if (c) c.focus(); return; }
+        var solta = travar(a, ac === 'salvar' ? 'Salvando…' : '…');
+        salvar().then(function () { if (ac === 'salvar') toast('✓ Laudo salvo.', 'var(--green)'); else return enviarImprimir(d); })
+          .catch(function (er) { toast('Não salvou: ' + er.message, 'var(--red)'); }).then(solta);
+      }
+    });
+  }
+  window.dsLaudoNovo = escolherOf;
+
+  /* ---------- ciclo ---------- */
+  var era = false;
+  setInterval(function () {
+    var a = ativa();
+    if (a && !era) { document.title = 'Laudos de Qualidade — Italy PCP'; L.ofs = null; render(); carregar().then(render).catch(function (e) { var p = document.getElementById('page-' + PG); if (p) p.innerHTML = '<div class="dlq"><div class="dlq-vz">Erro ao carregar os laudos: ' + esc(e.message) + '</div></div>'; }); }
+    else if (a && !document.querySelector('#page-' + PG + ' .dlq')) render();
+    era = a;
+  }, 600);
+
+  var css = document.createElement('style'); css.id = 'ds-laudos-css';
+  css.textContent = '#page-laudos{padding:20px}.dlq{display:grid;gap:14px;color:var(--text,#e2e8f0)}.dlq-hd{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start}.dlq-hd h1{margin:0;font-size:24px;font-weight:900}.dlq-hd p{margin:4px 0 0;color:var(--text2,#94a3b8);font-size:13px;max-width:760px}'
+    + '.dlq-b{min-height:42px;padding:0 16px;border-radius:11px;border:1px solid var(--border,#334155);background:var(--s2,#1e293b);color:var(--text,#e2e8f0);font:inherit;font-weight:800;cursor:pointer;width:auto}.dlq-b:hover{border-color:#3b82f6}.dlq-b.pri{background:linear-gradient(135deg,#2563eb,#1d4ed8);border-color:#2563eb;color:#fff}.dlq-b.ok{background:linear-gradient(135deg,#16a34a,#15803d);border-color:#16a34a;color:#fff}.dlq-b[disabled]{opacity:.6;cursor:wait}'
+    + '.dlq-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}.dlq-cards div{padding:14px 16px;border-radius:14px;border:1px solid var(--border,#334155);background:var(--s1,#111827)}.dlq-cards span{display:block;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--text2,#94a3b8)}.dlq-cards b{display:block;font-size:24px;font-weight:900;margin-top:4px}'
+    + '.dlq-in{width:100%;min-height:42px;padding:0 12px;border-radius:10px;border:1px solid var(--border,#334155);background:var(--s1,#0f172a);color:inherit;font:inherit;box-sizing:border-box}.dlq-in.sm{min-height:36px;padding:0 8px}textarea.dlq-in{padding:8px 12px;min-height:60px}'
+    + '.dlq-panel{border-radius:14px;border:1px solid var(--border,#334155);background:var(--s1,#111827);overflow:hidden}.dlq-tw{overflow:auto}.dlq-t{width:100%;border-collapse:collapse;font-size:13.5px}.dlq-t th{text-align:left;padding:10px 12px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--text2,#94a3b8);border-bottom:1px solid var(--border,#334155);white-space:nowrap}.dlq-t td{padding:10px 12px;border-bottom:1px solid rgba(148,163,184,.1);vertical-align:middle}.dlq-t td small{display:block;font-size:11.5px;color:var(--text2,#94a3b8);margin-top:2px}'
+    + '.dlq-tag{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:800}.dlq-tag.ok{background:rgba(34,197,94,.15);color:#22c55e}.dlq-tag.rep{background:rgba(239,68,68,.15);color:#ef4444}.dlq-ac{white-space:nowrap;text-align:right}.dlq-ic{min-width:38px;min-height:38px;border-radius:10px;border:1px solid var(--border,#334155);background:transparent;color:inherit;cursor:pointer;font-size:15px;margin-left:4px;width:auto}.dlq-ic:hover{border-color:#3b82f6}.dlq-ic.del:hover{border-color:#ef4444}.dlq-vz{padding:28px;text-align:center;color:var(--text2,#94a3b8)}'
+    + '.dlq-ov{position:fixed;inset:0;z-index:100500;background:rgba(2,6,23,.72);display:flex;align-items:center;justify-content:center;padding:16px}.dlq-m{max-height:calc(100vh - 32px);display:flex;flex-direction:column;background:var(--s1,#0f172a);color:var(--text,#e2e8f0);border:1px solid var(--border,#334155);border-radius:16px;box-shadow:0 24px 60px rgba(0,0,0,.5)}.dlq-m header{display:flex;justify-content:space-between;gap:10px;padding:16px 18px 10px}.dlq-m h2{margin:0;font-size:18px}.dlq-m header small{display:block;color:var(--text2,#94a3b8);font-size:12.5px;margin-top:3px}.dlq-x{width:38px;height:38px;border-radius:10px;border:1px solid var(--border,#334155);background:transparent;color:inherit;cursor:pointer;flex:0 0 auto}.dlq-mb{padding:0 18px 12px;overflow:auto;display:grid;gap:10px}.dlq-m footer{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;padding:12px 18px;border-top:1px solid var(--border,#334155)}'
+    + '.dlq-ofl{display:grid;gap:6px;max-height:55vh;overflow:auto}.dlq-of{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;text-align:left;padding:10px 12px;border-radius:11px;border:1px solid var(--border,#334155);background:var(--s2,#1e293b);color:inherit;font:inherit;cursor:pointer;width:100%}.dlq-of:hover{border-color:#3b82f6}.dlq-of b{grid-row:span 3;font-size:14px;align-self:center;white-space:nowrap}.dlq-of span{font-weight:800}.dlq-of em{font-style:normal;color:var(--text2,#94a3b8);font-size:13px}.dlq-of small{font-size:12px;color:var(--text2,#94a3b8)}.dlq-of i{color:#f59e0b;font-style:normal;font-weight:700}'
+    + '#dlq-ed{position:fixed;inset:0;z-index:100400;background:var(--bg,#020617);color:var(--text,#e2e8f0);display:flex;flex-direction:column}.dlq-edbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--border,#334155);background:var(--s1,#0f172a)}.dlq-edbar>b{font-size:15px}.dlq-edbts{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}.dlq-tabsm{display:none;gap:4px}.dlq-tabsm button{min-height:38px;padding:0 14px;border-radius:9px;border:1px solid var(--border,#334155);background:transparent;color:inherit;font:inherit;font-weight:800;width:auto}.dlq-tabsm button.on{background:#2563eb;border-color:#2563eb;color:#fff}'
+    + '.dlq-edc{flex:1;min-height:0;display:grid;grid-template-columns:minmax(380px,1fr) minmax(420px,1fr)}.dlq-form{overflow:auto;padding:14px 16px 40px;display:grid;gap:12px;align-content:start}.dlq-form fieldset{border:1px solid var(--border,#334155);border-radius:14px;padding:12px 14px;margin:0;background:var(--s1,#0f172a)}.dlq-form legend{padding:0 6px;font-weight:900;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:#60a5fa}'
+    + '.dlq-g{display:grid;grid-template-columns:1fr 1fr;gap:10px}.dlq-g label{display:grid;gap:4px;font-size:12px;font-weight:800;color:var(--text2,#94a3b8)}.dlq-g .w2{grid-column:1/-1}.dlq-g small{font-weight:600}.dlq-tt{width:100%;border-collapse:collapse;margin-bottom:8px}.dlq-tt th{font-size:11px;text-align:left;color:var(--text2,#94a3b8);padding:4px;text-transform:uppercase}.dlq-tt td{padding:3px}.dlq-tt td:nth-child(1){min-width:170px}.dlq-tt td:nth-child(2){min-width:80px}.dlq-tt td:nth-child(3),.dlq-tt td:nth-child(4){min-width:100px}'
+    + '.dlq-par{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.dlq-par>span{font-size:12px;font-weight:800;color:var(--text2,#94a3b8);margin-right:6px}.dlq-par label{display:inline-flex;align-items:center;gap:6px;min-height:42px;padding:0 14px;border-radius:10px;border:1px solid var(--border,#334155);cursor:pointer;font-size:14px;color:var(--text,#e2e8f0)}.dlq-par input{display:none}.dlq-par label.on.ok{border-color:#16a34a;background:rgba(34,197,94,.14)}.dlq-par label.on.rep{border-color:#dc2626;background:rgba(239,68,68,.14)}'
+    + '.dlq-aviso{padding:10px 12px;border-radius:11px;border:1px solid rgba(59,130,246,.5);background:rgba(59,130,246,.1);font-size:13px;font-weight:700}.dlq-prev{background:#475569;overflow:auto;padding:16px;display:flex;justify-content:center}.dlq-prev iframe{width:820px;max-width:none;height:1160px;border:0;background:#fff;box-shadow:0 10px 30px rgba(0,0,0,.4);transform-origin:top center;flex:0 0 auto}'
+    + '@media (max-width:1300px){.dlq-prev iframe{zoom:.75}}@media (max-width:1000px){.dlq-edc{grid-template-columns:1fr}.dlq-tabsm{display:flex}.dlq-edc[data-vis="form"] .dlq-prev,.dlq-edc[data-vis="prev"] .dlq-form{display:none}.dlq-prev iframe{zoom:.5}.dlq-edbts{width:100%;margin-left:0}.dlq-edbts .dlq-b{flex:1 1 auto}}'
+    + '@media (max-width:640px){#page-laudos{padding:12px}.dlq-g{grid-template-columns:1fr}.dlq-prev iframe{zoom:.42}.dlq-t thead{display:none}.dlq-t tr{display:block;border-bottom:1px solid var(--border,#334155);padding:8px 4px}.dlq-t td{display:flex;justify-content:space-between;gap:10px;border:0;padding:4px 8px;text-align:right}.dlq-t td::before{content:attr(data-l);font-size:11px;font-weight:800;text-transform:uppercase;color:var(--text2,#94a3b8);text-align:left}.dlq-t td.dlq-ac{justify-content:flex-end}.dlq-t td.dlq-ac::before{content:none}}'
+    + 'html[data-theme="light"] #dlq-ed{background:#f1f5f9}html[data-theme="light"] .dlq-form legend{color:#1d4ed8}html[data-theme="light"] .dlq-tag.ok{color:#15803d}html[data-theme="light"] .dlq-tag.rep{color:#b91c1c}';
+  document.head.appendChild(css);
 })();
 
 /* 16/11: marca que o arquivo do sistema carregou até o fim (o carregamento seguro do index.html espera isto) */

@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261130172558';
-const SW_RUNTIME_VERSION = '20261130172558';
+const PATCH_RUNTIME_VERSION = '20261202090544';
+const SW_RUNTIME_VERSION = '20261202090544';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -28408,6 +28408,66 @@ function _chapaDedupeMw(req, res, next) {
   } catch (_) {}
   next();
 }
+
+/* ===== 02/12: LAUDOS DE QUALIDADE (certificado ABPO) — todos os campos ficam em "dados" (jsonb) e podem ser editados ===== */
+function _laudoLinha(b, usuario, novo) {
+  const d = (b && typeof b.dados === 'object' && b.dados) ? b.dados : {};
+  const s = (v) => String(v ?? '').trim();
+  const dataFab = s(d.data_fabricacao).slice(0, 10);
+  const row = {
+    numero: s(d.certificado) || null, empresa: s(d.empresa_titulo) || null,
+    of_id: /^[0-9a-f-]{36}$/i.test(s(b.of_id)) ? s(b.of_id) : null, of_numero: s(b.of_numero || d.of_numero) || null,
+    cliente_id: /^[0-9a-f-]{36}$/i.test(s(b.cliente_id)) ? s(b.cliente_id) : null, cliente: s(d.cliente) || null,
+    referencia: s(d.referencia) || null, nf: s(d.nf) || null,
+    data_fabricacao: /^\d{4}-\d{2}-\d{2}$/.test(dataFab) ? dataFab : null,
+    aprovado: d.parecer !== 'reprovado', dados: d, updated_at: new Date().toISOString(), alterado_por: usuario,
+  };
+  if (novo) row.criado_por = usuario;
+  return row;
+}
+app.get('/api/laudos', authMiddleware, async (req, res) => {
+  try {
+    let q = supabase.from('laudos_qualidade').select('*').eq('excluido', false).order('created_at', { ascending: false }).limit(Math.min(2000, Number(req.query.limit) || 500));
+    if (req.query.cliente_id) q = q.eq('cliente_id', String(req.query.cliente_id));
+    if (req.query.of_id) q = q.eq('of_id', String(req.query.of_id));
+    const { data, error } = await q;
+    if (error) throw error;
+    setNoCache(res);
+    return ok(res, data || []);
+  } catch (e) { return res.status(500).json({ ok: false, error: String(e.message || e) }); }
+});
+app.get('/api/laudos/:id', authMiddleware, async (req, res) => {
+  try {
+    const { data, error } = await supabase.from('laudos_qualidade').select('*').eq('id', String(req.params.id)).maybeSingle();
+    if (error) throw error;
+    if (!data) return res.status(404).json({ ok: false, error: 'Laudo não encontrado' });
+    return ok(res, data);
+  } catch (e) { return res.status(500).json({ ok: false, error: String(e.message || e) }); }
+});
+app.post('/api/laudos', authMiddleware, _chapaDedupeMw, async (req, res) => {
+  try {
+    const row = _laudoLinha(req.body || {}, String(req.usuario?.nome || ''), true);
+    const { data, error } = await supabase.from('laudos_qualidade').insert(row).select('*').single();
+    if (error) throw error;
+    return ok(res, data);
+  } catch (e) { return res.status(500).json({ ok: false, error: String(e.message || e) }); }
+});
+app.put('/api/laudos/:id', authMiddleware, async (req, res) => {
+  try {
+    const row = _laudoLinha(req.body || {}, String(req.usuario?.nome || ''), false);
+    const { data, error } = await supabase.from('laudos_qualidade').update(row).eq('id', String(req.params.id)).select('*').maybeSingle();
+    if (error) throw error;
+    if (!data) return res.status(404).json({ ok: false, error: 'Laudo não encontrado' });
+    return ok(res, data);
+  } catch (e) { return res.status(500).json({ ok: false, error: String(e.message || e) }); }
+});
+app.delete('/api/laudos/:id', authMiddleware, async (req, res) => {
+  try {
+    const { error } = await supabase.from('laudos_qualidade').update({ excluido: true, alterado_por: String(req.usuario?.nome || ''), updated_at: new Date().toISOString() }).eq('id', String(req.params.id));
+    if (error) throw error;
+    return ok(res, { excluido: true });
+  } catch (e) { return res.status(500).json({ ok: false, error: String(e.message || e) }); }
+});
 
 /* ===== 30/11: ESTOQUE DE TINTAS — cadastro com custo por kg, compras (notas) e consumo ===== */
 function _tNum(v) { if (typeof v === 'number') return Number.isFinite(v) ? v : 0; let s = String(v ?? '').trim(); if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.'); const n = Number(s); return Number.isFinite(n) ? n : 0; }
