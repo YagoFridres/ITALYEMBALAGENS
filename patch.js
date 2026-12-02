@@ -87326,7 +87326,7 @@ window.__perTxt = function (p) {
 (function () {
   if (window.__dsCliDadosFichaOF) return; window.__dsCliDadosFichaOF = true;
   var CAMPOS = [
-    ['fantasia', 'Nome fantasia', 't'], ['ie', 'Inscrição estadual', 't'], ['cep', 'CEP', 't'], ['codigo', 'Código do cliente', 't'],
+    ['fantasia', 'Nome fantasia', 't'], ['cep', 'CEP', 't'], ['codigo', 'Código do cliente', 't'],
     ['pagto', 'Condição de pagamento (C.P.)', 't', 'ex.: Bol 28/42/56 · Ch.28/56 · AV.'], ['contato_comprador', 'Contato do comprador', 't', 'nome e telefone'],
     ['horario_recebimento', 'Horário de recebimento', 't', 'ex.: Até as 17 horas · Horário comercial'],
     ['endereco_entrega', 'Endereço de entrega (se for outro)', 't', '', 1], ['ponto_referencia', 'Ponto de referência', 't', 'ex.: ao lado da CDL', 1],
@@ -87366,13 +87366,16 @@ window.__perTxt = function (p) {
     if (!aberto) { ultimoId = null; return; }
     var fg = m.querySelector('.fg'); if (!fg) return;
     if (!m.querySelector('.dcf-box')) { fg.insertAdjacentHTML('afterend', bloco()); ultimoId = null; }
-    var id = String((document.getElementById('cli-id') || {}).value || (typeof window.CLIENTE_ATUAL_ID !== 'undefined' ? window.CLIENTE_ATUAL_ID : '') || '').trim();
+    var gid = ''; try { gid = (0, eval)('typeof CLIENTE_ATUAL_ID !== "undefined" ? CLIENTE_ATUAL_ID : ""'); } catch (_) {}
+    var id = String((document.getElementById('cli-id') || {}).value || gid || window.__dsCliAbertoId || '').trim();
     if (id === 'undefined' || id === 'null') id = '';
     var chave = id || 'novo';
     if (ultimoId === chave) return; ultimoId = chave;
     preencher({});
     if (id) fetch((window.API_BASE || '') + '/api/clientes/' + encodeURIComponent(id), { headers: { Authorization: 'Bearer ' + tk() } }).then(function (r) { return r.json(); }).then(function (j) { var d = j && (j.data || j); if (d && d.id === id) preencher(d); }).catch(function () {});
   }, 400);
+  // guarda qual cliente foi aberto (o id nem sempre fica no campo escondido)
+  setInterval(function () { var a = window.abrirModalCliente; if (typeof a === 'function' && !a.__dsCfId) { var w = function (id) { window.__dsCliAbertoId = (id && typeof id === 'object') ? id.id : (id || ''); return a.apply(this, arguments); }; w.__dsCfId = true; try { Object.keys(a).forEach(function (k) { w[k] = a[k]; }); } catch (_) {} window.abrirModalCliente = w; } }, 1000);
   // salvar: junta os campos da ficha no PUT do cliente; no cadastro novo, grava logo depois de criar
   var f0 = window.fetch;
   window.fetch = function (u, o) {
