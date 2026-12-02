@@ -87069,7 +87069,7 @@ window.__perTxt = function (p) {
       ['Entrega: ', (D.entrega_end || '') + (D.ponto_ref ? '   Ponto Referência: ' + D.ponto_ref : '')], ['CEP: ', (D.cep || '') + '   -   Cidade: ' + (D.cidade || '')],
       ['Telefone: ', (D.telefone || '') + (D.contato ? '   -   Contato Comprador: ' + D.contato : '')], ['E-mail: ', D.email], ['C.P.: ', D.cp]];
     L.forEach(function (l, i) { var yy = 10 + i * 4.3; s += T(58, yy, l[0], 2.75, false) + T(58 + l[0].length * 1.32, yy, corte(l[1] || '', 82 - l[0].length), 2.75, true); });
-    s += T(58, 53.7, 'Vendedor: ', 2.9, false) + T(71, 53.7, corte(D.vendedor || '', 22), 2.9, true) + T(110, 53.7, 'Horário Recebimento: ', 2.75, false) + T(137, 53.7, corte(D.horario || '', 22), 2.75, true);
+    s += T(58, 53.7, 'Vendedor: ', 2.9, false) + T(72.5, 53.7, corte(D.vendedor || '', 22), 2.9, true) + T(110, 53.7, 'Horário Recebimento: ', 2.75, false) + T(137, 53.7, corte(D.horario || '', 22), 2.75, true);
     // C: material
     var y = 9.6, st = 4.15;
     function lc(r, v) { s += T(178, y, r, 2.75, false) + T(178 + r.length * 1.32, y, corte(v || '', 44 - r.length), 2.75, true); y += st; }
@@ -87085,10 +87085,10 @@ window.__perTxt = function (p) {
     s += T(289, 25, 'Ref: ' + (D.ref || ''), 3.4, true, 'end') + T(289, 30, 'Tab ' + (D.tab || ''), 3.2, true, 'end');
     s += caixa(243, 37, !!D.enviar_laudo) + T(246.8, 36.6, 'Enviar Laudo', 3);
     s += T(266, 43, 'Pedido feito por', 2.9, false, 'middle');
-    ['W', 'E', 'P'].forEach(function (k, i) { var xx = 256 + i * 8; s += T(xx, 48.6, k, 3) + caixa(xx + 2.4, 48.6, D.pedido_por === k); });
+    ['W', 'E', 'P'].forEach(function (k, i) { var xx = 254 + i * 9; s += T(xx, 48.6, k, 3) + caixa(xx + 3, 48.6, D.pedido_por === k); });
     // linha impressão / cores / clichê
-    s += T(8, 60.2, 'Impressão:', 3) + caixa(22, 60.2, !!D.impressao) + T(25.4, 60.2, 'S', 3) + caixa(29, 60.2, !D.impressao) + T(32.4, 60.2, 'N', 3);
-    s += T(38, 60.2, 'Cores: ', 3) + T(47, 60.2, corte(D.cores || '', 34), 3, true) + T(112, 60.2, 'Clichê caixa nº: ', 3) + T(134, 60.2, corte(D.cliche || '', 18), 3, true);
+    s += T(8, 60.2, 'Impressão:', 3) + caixa(24.5, 60.2, !!D.impressao) + T(28, 60.2, 'S', 3) + caixa(31.5, 60.2, !D.impressao) + T(35, 60.2, 'N', 3);
+    s += T(41, 60.2, 'Cores: ', 3) + T(50, 60.2, corte(D.cores || '', 34), 3, true) + T(112, 60.2, 'Clichê caixa nº: ', 3) + T(134, 60.2, corte(D.cliche || '', 18), 3, true);
     // setores
     var tx = [176, 205, 236, 266, 292], ty = 56, rh = 5.6;
     s += '<rect x="176" y="56" width="116" height="' + (rh * 8) + '" fill="none" stroke="#000" stroke-width="0.3"/>';
@@ -87131,10 +87131,10 @@ window.__perTxt = function (p) {
       var doc = new window.jspdf.jsPDF({ orientation: w > h ? 'landscape' : 'portrait', unit: 'mm', format: [w, h], compress: true });
       var fn = (window.svg2pdf && window.svg2pdf.svg2pdf) || window.svg2pdf;
       var p = typeof doc.svg === 'function' ? doc.svg(el, { x: 0, y: 0, width: w, height: h }) : fn(el, doc, { x: 0, y: 0, width: w, height: h });
-      return Promise.resolve(p).then(function () { hold.remove(); doc.save(nome); }, function (e) { hold.remove(); throw e; });
+      return Promise.resolve(p).then(function () { hold.remove(); baixar(doc.output('blob'), 'application/pdf', nome); }, function (e) { hold.remove(); throw e; });
     });
   }
-  function baixar(txt, tipo, nome) { var b = new Blob([txt], { type: tipo }), u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 30000); }
+  function baixar(txt, tipo, nome) { var b = txt instanceof Blob ? txt : new Blob([txt], { type: tipo }), u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 30000); }
   function imprimir(svg) {
     var f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(f);
     f.srcdoc = '<!doctype html><html><head><meta charset="utf-8"><title>Ficha da OF</title><style>@page{size:A4 landscape;margin:0}html,body{margin:0;padding:0}svg{display:block;width:297mm;height:210mm}</style></head><body>' + svg + '</body></html>';
