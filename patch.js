@@ -86646,7 +86646,7 @@ window.__perTxt = function (p) {
     }).catch(function () { LOGO = location.origin + '/logo-italy.png'; return LOGO; });
   }
   function docHtml(d, paraWord) {
-    var logo = LOGO || (location.origin + '/logo-italy.png');
+    var logo = paraWord ? (location.origin + '/logo-italy.png') : (LOGO || (location.origin + '/logo-italy.png')); // Word não abre imagem embutida (data:)
     var x = function (v) { return esc(v == null ? '' : v); };
     var mk = function (v) { return d.parecer === v ? 'x' : '&nbsp;&nbsp;'; };
     var testes = (d.testes || []).filter(function (t) { return t && (t.teste || t.unidade || t.espec || t.valor); });
