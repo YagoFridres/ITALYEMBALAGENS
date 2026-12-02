@@ -32937,7 +32937,15 @@ console.log('[PATCH] versão ' + Date.now() + ' carregado');
       result.duplicata !== true &&
       _resultHttpOk !== false
     );
-    var isDuplicata409 = !!(result && typeof result === 'object' && (result.duplicata === true || _resultHttpStatus === 409));
+    // 02/12: "já está sendo salva" (o mesmo envio repetido) NÃO é OF duplicada — nunca mostra o aviso de duplicata por isso
+    var _emAndamento = !!(result && typeof result === 'object' && (result.em_andamento === true || /sendo salva/i.test(String(result.error || ''))));
+    var isDuplicata409 = !_emAndamento && !!(result && typeof result === 'object' && (result.duplicata === true || _resultHttpStatus === 409));
+    if (_emAndamento) {
+      try { window.toast('⏳ A OF ainda está sendo gravada. Aguarde alguns segundos e confira na Central de OFs — não precisa salvar de novo.', '#0ea5e9', 9000); } catch (_) {}
+      try { var _bE = document.getElementById('btn-salvar-of-rapida'); if (_bE) { _bE.disabled = false; _bE.style.opacity = ''; _bE.style.cursor = ''; _bE.textContent = _bE._oldTxtSalvar || '⚡ Salvar OF'; } } catch (_) {}
+      try { if (typeof window._invalidateOfsCache === 'function') window._invalidateOfsCache(); if (typeof window.carregarOFsUnico === 'function') window.carregarOFsUnico(true); } catch (_) {}
+      return;
+    }
     var numSolicitado = '';
     var numFinal = '';
     var numeroMudou = false;

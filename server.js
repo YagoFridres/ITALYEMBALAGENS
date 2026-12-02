@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261202103819';
-const SW_RUNTIME_VERSION = '20261202103819';
+const PATCH_RUNTIME_VERSION = '20261202104538';
+const SW_RUNTIME_VERSION = '20261202104538';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -6958,17 +6958,33 @@ app.post('/api/ofs', (req, res, next) => {
   const agora = Date.now();
   try { for (const [kk, v] of _ofIdem) if (agora - v.ts > 20 * 60 * 1000) _ofIdem.delete(kk); } catch (_) {}
   const ex = _ofIdem.get(k);
-  if (ex && ex.body) { setNoCache(res); res.set('X-OF-Idem-Replay', '1'); return res.status(ex.status || 200).json(Object.assign({}, ex.body, { idempotente: true })); }
-  if (ex && agora - ex.ts < 90 * 1000) { setNoCache(res); return res.status(409).json({ ok: false, em_andamento: true, error: 'Esta OF já está sendo salva. Aguarde.' }); }
-  const reg = { ts: agora, body: null, status: 200 };
+  const replay = (e) => { setNoCache(res); res.set('X-OF-Idem-Replay', '1'); return res.status(e.status || 200).json(Object.assign({}, e.body, { idempotente: true })); };
+  if (ex && ex.body) return replay(ex);
+  // 02/12: o MESMO envio chegou de novo enquanto o primeiro ainda grava (reenvio automático / rede lenta).
+  // Antes respondia 409 "em andamento" e a tela mostrava "Essa OF já foi salva?" — agora ESPERA o primeiro terminar e devolve o resultado dele.
+  if (ex && ex.espera && agora - ex.ts < 120 * 1000) {
+    return Promise.race([ex.espera, new Promise((r) => setTimeout(r, 90 * 1000))]).then(() => {
+      const atual = _ofIdem.get(k);
+      if (atual && atual.body) return replay(atual);
+      if (atual && !atual.body) { setNoCache(res); return res.status(503).json({ ok: false, em_andamento: true, error: 'A OF ainda está sendo salva. Confira na Central de OFs antes de salvar de novo.' }); }
+      return _ofIdemNovo(k, req, res, next); // o primeiro falhou: este segue normalmente
+    });
+  }
+  return _ofIdemNovo(k, req, res, next);
+});
+function _ofIdemNovo(k, req, res, next) {
+  let fim; const reg = { ts: Date.now(), body: null, status: 200 };
+  reg.espera = new Promise((r) => { fim = r; });
   _ofIdem.set(k, reg);
   const json0 = res.json.bind(res);
   res.json = function (b) {
     try { if (res.statusCode >= 200 && res.statusCode < 300 && b && b.ok !== false) { reg.body = b; reg.status = res.statusCode; } else if (_ofIdem.get(k) === reg) _ofIdem.delete(k); } catch (_) {}
+    try { fim(); } catch (_) {}
     return json0(b);
   };
+  res.on('close', () => { try { fim(); } catch (_) {} });
   next();
-});
+}
 app.post('/api/ofs', authMiddleware, async (req, res) => {
   // #region debug-point B:ofs-post-state
   let _dbgOfStage = 'start';
