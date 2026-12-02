@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261202100039';
-const SW_RUNTIME_VERSION = '20261202100039';
+const PATCH_RUNTIME_VERSION = '20261202101055';
+const SW_RUNTIME_VERSION = '20261202101055';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -35417,7 +35417,9 @@ async function _jarvisLocal({ pergunta, nome, admin }) {
     const val = l.reduce((s, o) => s + (Number(o.valor_total || o.valor_venda) || 0), 0), cx = l.reduce((s, o) => s + (Number(o.qtd_produzida || o.qtd) || 0), 0);
     const porCli = {}; l.forEach((o) => { const k = o.cliNome || o.cliente_nome || '—'; porCli[k] = (porCli[k] || 0) + (Number(o.valor_total || o.valor_venda) || 0); });
     const top = Object.entries(porCli).sort((a, b) => b[1] - a[1]).slice(0, 5);
-    return r(`💰 ${MES[mi].replace('marco', 'março')}/${ano} (OFs concluídas): ${_jlRs(val)} · ${l.length} OFs · ${_jlN(cx)} caixas` + (top.length ? `\nClientes que mais compraram:\n` + top.map(([k, v]) => `• ${k}: ${_jlRs(v)}`).join('\n') : ''));
+    const querRel = /\b(relatorio|analise|imprimir|pdf)\b/.test(n);
+    return r(`💰 ${MES[mi].replace('marco', 'março')}/${ano} (OFs concluídas): ${_jlRs(val)} · ${l.length} OFs · ${_jlN(cx)} caixas` + (top.length ? `\nClientes que mais compraram:\n` + top.map(([k, v]) => `• ${k}: ${_jlRs(v)}`).join('\n') : '')
+      + (querRel ? `\n\n📊 O relatório completo (para imprimir/PDF) está em Financeiro › Relatórios › Vendas e Faturamento. Já abri para você.` : ''), querRel ? { acoes: [{ tipo: 'abrir_tela', pagina: 'relatorios' }] } : undefined);
   }
   // ---- facas e clichês de um cliente/produto ----
   if (temQualquer('faca', 'facas', 'cliche', 'cliches') && !navVerbo) {
