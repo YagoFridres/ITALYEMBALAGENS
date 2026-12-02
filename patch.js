@@ -81223,6 +81223,8 @@ window.__perTxt = function (p) {
     if (pg === 'nova-of') { try { if (typeof go === 'function') go('pcp'); } catch (_) {} setTimeout(function () { try { window.abrirNovaOfRapida(); } catch (_) {} }, 600); return; }
     if (pg === 'relatorio-semana') { try { if (typeof go === 'function') go('pcp'); } catch (_) {} setTimeout(function () { try { window.dsRelatorioSemana(); } catch (_) {} }, 800); return; }
     try { if (typeof go === 'function') go(pg); } catch (_) {}
+    // 02/12: Outros Estoques — já abre na aba pedida (tinta, cola, faca, clichê, e-mails)
+    if (a.aba && pg === 'tintas') setTimeout(function () { var b = document.querySelector('[data-dos-aba="' + a.aba + '"]'); if (b) b.click(); }, 700);
     if (a.buscar && pg === 'pcp') {
       var n = 0, t = setInterval(function () { var i = document.querySelector('#ds-central .dsc-busca input, .dsc-busca input'); if (i) { clearInterval(t); i.value = a.buscar; i.dispatchEvent(new Event('input', { bubbles: true })); } else if (++n > 30) clearInterval(t); }, 200);
     }

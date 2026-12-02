@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261202090726';
-const SW_RUNTIME_VERSION = '20261202090726';
+const PATCH_RUNTIME_VERSION = '20261202095405';
+const SW_RUNTIME_VERSION = '20261202095405';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -35261,6 +35261,226 @@ ${admin ? '' : '- Este usuário não é administrador: não mostre dados finance
   return { texto: 'Fiz muitas consultas e não consegui fechar a resposta. Pode reformular a pergunta de forma mais específica?', acoes: ctx.acoes };
 }
 
+
+// ===================== 02/12: JARVIS LOCAL — entende as perguntas e consulta o sistema SEM depender de IA externa =====================
+// Cada tela: [id, nome, onde fica no menu, palavras que a identificam, dica de uso, aba (Outros Estoques)]
+const _JL_TELAS = [
+  ['nova-of', 'Nova OF', 'Produção › Central de OFs › botão "+ Nova OF"', ['nova of', 'criar of', 'lancar of', 'cadastrar of', 'abrir of nova', 'novo pedido', 'lancar pedido', 'criar pedido', 'fazer of', 'fazer pedido'], 'Abre a janela de nova OF: escolha o cliente, o produto, a quantidade e a data de entrega e salve.'],
+  ['pcp', 'Central de OFs', 'Produção › Central de OFs', ['central de ofs', 'central de of', 'central', 'ofs', 'ordens de fabricacao', 'ordem de fabricacao', 'pedidos', 'lista de ofs'], 'Todas as OFs, com busca por número, cliente ou produto.'],
+  ['ofmaq', 'OFs por Máquina', 'Produção › OFs por Máquina', ['ofs por maquina', 'fila da maquina', 'fila das maquinas', 'programacao das maquinas', 'programacao', 'sequenciamento'], 'A fila de cada máquina.'],
+  ['historico-passagens', 'Passagens', 'Produção › Passagens', ['passagens', 'passagem', 'historico de passagens', 'passou na maquina'], 'Histórico do que passou em cada máquina.'],
+  ['relatorio-semana', 'Relatório da Semana', 'Central de OFs › botão "Relatório da semana" (e em Relatórios)', ['relatorio da semana', 'relatorio semanal', 'o que sai na semana', 'pedidos da semana', 'entregas da semana'], 'O que vai sair em cada dia da semana, separado por cliente.'],
+  ['roteiro-semana', 'Roteiro de Entrega', 'Cadastros › Roteiro de Entrega', ['roteiro de entrega', 'roteiro', 'rota', 'rotas', 'cidades por dia', 'dia de entrega da cidade'], 'Quais cidades recebem em cada dia da semana.'],
+  ['clientes', 'Clientes', 'Cadastros › Clientes', ['clientes', 'cliente', 'cadastro de cliente', 'cadastrar cliente', 'novo cliente'], 'Cadastro de clientes (razão social, CNPJ, contato, cidades de entrega).'],
+  ['tipos-caixa', 'Tipos de Caixa', 'Cadastros › Tipos de Caixa', ['tipos de caixa', 'tipo de caixa', 'modelos de caixa'], ''],
+  ['cores-impressao', 'Cores de Impressão', 'Cadastros › Cores de Impressão', ['cores de impressao', 'cor de impressao', 'cores'], ''],
+  ['gramaturas', 'Gramaturas', 'Cadastros › Gramaturas', ['gramaturas', 'gramatura', 'papeis', 'tipos de papel', 'preco do papel'], 'Papéis cadastrados com gramatura e preço por m².'],
+  ['operadores', 'Operadores', 'Cadastros › Operadores', ['operadores', 'operador', 'funcionarios da maquina'], ''],
+  ['vendedores', 'Vendedores', 'Cadastros › Vendedores', ['vendedores', 'vendedor', 'representantes', 'representante'], ''],
+  ['mapa-clientes', 'Mapa de Clientes', 'Cadastros › Mapa de Clientes', ['mapa de clientes', 'mapa'], ''],
+  ['compras-papelao', 'Compra de Papelão', 'Compras › Compra de Papelão', ['compra de papelao', 'comprar papelao', 'compras de papelao', 'pedido de papelao', 'compra de chapa', 'comprar chapa', 'compra de chapas', 'pedido de chapa', 'repor estoque'], 'Monte a compra, gere o PDF e mande por e-mail ao fornecedor. O botão "E-mails dos fornecedores" mostra o que foi enviado e as respostas.'],
+  ['almoxarifado', 'Almoxarifado', 'Compras › Almoxarifado', ['almoxarifado', 'itens diversos', 'ferramentas', 'parafusos'], ''],
+  ['fornecedores', 'Fornecedores', 'Compras › Fornecedores', ['fornecedores', 'fornecedor', 'cadastro de fornecedor', 'novo fornecedor'], 'Cadastro de fornecedores (papelão, itens diversos, tintas, colas, facas, clichês) e os e-mails de cada um.'],
+  ['estoque', 'Estoque de Chapas', 'Estoque › Estoque de Chapas', ['estoque de chapas', 'estoque de chapa', 'chapas', 'chapa', 'retalhos', 'retalho', 'estoque'], 'Chapas e retalhos com quantidade, tamanho e fornecedor.'],
+  ['entradas-estoque', 'Entradas e Saídas', 'Estoque › Entradas e Saídas', ['entradas e saidas', 'entradas', 'saidas', 'entrada de chapa', 'saida de chapa', 'movimentacao', 'movimentacoes'], 'Tudo que entrou e saiu de chapas, dia a dia.'],
+  ['checklist-recebimento', 'Checklist de Recebimento', 'Estoque › Checklist de Recebimento', ['checklist de recebimento', 'checklist', 'recebimento', 'conferencia de recebimento', 'conferir carga'], ''],
+  ['tintas', 'Outros Estoques › Tintas', 'Estoque › Outros Estoques › aba Tintas', ['estoque de tintas', 'estoque de tinta', 'tintas', 'tinta', 'pedido de tinta', 'compra de tinta', 'sulflex'], 'Tintas com custo por kg, entrada/saída, nota de compra e pedido de compra em PDF.', 'tinta'],
+  ['tintas', 'Outros Estoques › Colas', 'Estoque › Outros Estoques › aba Colas', ['estoque de colas', 'estoque de cola', 'colas', 'cola', 'pevecol', 'pedido de cola', 'compra de cola'], 'Colas com custo por kg, entrada/saída e pedido de compra.', 'cola'],
+  ['tintas', 'Outros Estoques › Facas', 'Estoque › Outros Estoques › aba Facas', ['estoque de facas', 'estoque de faca', 'facas', 'faca'], '', 'faca'],
+  ['tintas', 'Outros Estoques › Clichês', 'Estoque › Outros Estoques › aba Clichês', ['estoque de cliches', 'estoque de cliche', 'cliches', 'cliche'], '', 'cliche'],
+  ['tintas', 'Outros Estoques › E-mails', 'Estoque › Outros Estoques › aba E-mails', ['emails dos fornecedores de tinta', 'emails de tinta', 'email da sulflex', 'emails das tintas'], 'E-mails enviados e recebidos dos fornecedores de tinta, cola, faca e clichê.', 'email'],
+  ['tintas', 'Outros Estoques', 'Estoque › Outros Estoques', ['outros estoques'], 'Abas Tintas, Colas, Facas, Clichês e E-mails.'],
+  ['simd', 'Simulador de Desperdício', 'Estoque › Simulador de Desperdício', ['simulador de desperdicio', 'simulador', 'desperdicio', 'aproveitamento da chapa'], ''],
+  ['laudos', 'Laudos de Qualidade', 'Qualidade › Laudos de Qualidade (também em Relatórios › Perdas e Qualidade)', ['laudos de qualidade', 'laudo de qualidade', 'laudos', 'laudo', 'certificado de qualidade', 'certificado abpo', 'abpo'], 'Clique em "+ Novo laudo", escolha a OF e o laudo já vem preenchido; dá para editar tudo, imprimir, baixar PDF/Word e mandar por WhatsApp ou e-mail.'],
+  ['inconformidades', 'Inconformidades', 'Qualidade › Inconformidades', ['inconformidades', 'inconformidade', 'nao conformidade', 'reclamacao', 'reclamacoes'], ''],
+  ['caixas-perdidas', 'Caixas Perdidas', 'Qualidade › Caixas Perdidas', ['caixas perdidas', 'perdas', 'perda', 'caixa perdida'], ''],
+  ['maquinas', 'Máquinas', 'Máquinas › Máquinas', ['maquinas', 'cadastro de maquina', 'maquina'], ''],
+  ['tempos-reais', 'Tempos Reais', 'Máquinas › Tempos Reais', ['tempos reais', 'tempo real', 'tempos de maquina', 'tempo de producao'], ''],
+  ['orcamentos', 'Orçamentos', 'Financeiro › Orçamentos', ['orcamentos', 'orcamento', 'cotacao para cliente', 'proposta'], ''],
+  ['comissoes', 'Comissões', 'Financeiro › Comissões', ['comissoes', 'comissao'], ''],
+  ['toneladas-vendidas', 'Toneladas Vendidas', 'Financeiro › Toneladas Vendidas (pede a senha do financeiro)', ['toneladas vendidas', 'toneladas', 'tonelada'], ''],
+  ['central-custos', 'Central de Custos', 'Financeiro › Central de Custos', ['central de custos', 'custos', 'despesas', 'lancamentos de custo'], ''],
+  ['relatorios', 'Relatórios', 'Financeiro › Relatórios (pede a senha do financeiro)', ['relatorios', 'relatorio', 'central de relatorios'], 'Escolha a categoria no menu do topo (Vendas, Clientes, Produção, Perdas e Qualidade, Estoque, Compras…).'],
+  ['agenda', 'Agenda', 'Comunicação › Agenda', ['agenda', 'compromissos', 'calendario'], ''],
+  ['usuarios', 'Usuários', 'Sistema › Usuários', ['usuarios', 'usuario', 'senha de usuario', 'permissoes', 'cadastrar usuario'], ''],
+  ['configuracoes', 'Configurações', 'Sistema › Configurações', ['configuracoes', 'configuracao', 'ajustes', 'email do sistema'], ''],
+];
+function _jlNorm(t) { return _jvNorm(t).replace(/[-_/]/g, ' ').replace(/[^a-z0-9\s.,x]/g, ' ').replace(/\s+/g, ' ').trim(); }
+function _jlTem(n, frase) { return (' ' + n + ' ').includes(' ' + frase + ' '); }
+function _jlAcharTela(n) {
+  let best = null;
+  for (const t of _JL_TELAS) for (const s of t[3]) {
+    const sn = _jlNorm(s);
+    if (_jlTem(n, sn) || _jlTem(n, sn.replace(/s\b/g, '')) || (sn.endsWith('s') && _jlTem(n, sn.slice(0, -1)))) {
+      const sc = sn.length; if (!best || sc > best.sc) best = { t, sc, s: sn };
+    }
+  }
+  return best;
+}
+function _jlData(iso) { const s = String(iso || '').slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s.split('-').reverse().join('/') : '—'; }
+function _jlRs(v) { return 'R$ ' + (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function _jlN(v) { return (Number(v) || 0).toLocaleString('pt-BR'); }
+function _jlSomaDias(iso, d) { const x = new Date(iso + 'T12:00:00'); x.setDate(x.getDate() + d); return x.toISOString().slice(0, 10); }
+let _JL_OFS = null;
+async function _jlOfs() { if (_JL_OFS && Date.now() - _JL_OFS.t < 60000) return _JL_OFS.l; const l = await _jvCarregarOfs(); _JL_OFS = { t: Date.now(), l }; return l; }
+async function _jlTabela(tab, cols) { const { data, error } = await supabase.from(tab).select(cols || '*').limit(5000); if (error) throw error; return (data || []).filter((r) => !r.deleted_at && r.excluido !== true); }
+function _jlLinhaOf(c) { return `• OF ${c.of} · ${c.cliente || '—'} · ${c.produto || '—'}${c.qtd ? ' · ' + _jlN(c.qtd) + ' cx' : ''} · entrega ${_jlData(c.entrega)}${c.situacao === 'atrasada' ? ' ⚠️ atrasada' : ''}${c.urgente ? ' 🔥' : ''}`; }
+function _jlListaOfs(lista, hoje, titulo, max) {
+  const ord = lista.slice().sort((x, y) => String(x.data_entrega || x.ent || '9').localeCompare(String(y.data_entrega || y.ent || '9')));
+  const m = max || 25;
+  return `${titulo} — ${lista.length} OF${lista.length === 1 ? '' : 's'}` + (lista.length ? ':\n' + ord.slice(0, m).map((o) => _jlLinhaOf(_jvOfCompacta(o, hoje))).join('\n') + (lista.length > m ? `\n…e mais ${lista.length - m}. Abri a Central de OFs para ver todas.` : '') : '.');
+}
+// palavras que não ajudam a buscar
+const _JL_PARADAS = new Set(('a o as os de da do das dos e em no na nos nas um uma pra para por com sem que qual quais quanto quantos quantas como onde fica ficam esta estao cade tem tenho ha me mostra mostre mostrar ver veja quero queria preciso '
+  + 'procura procurar procure acha achar ache busca buscar busque encontra encontrar encontre sobre isso esse essa aquele aquela jarvis por favor pf vc voce sabe saber informacao informacoes dados lista listar do sistema sistema area tela aba menu abrir abre abra ir vai leva').split(' '));
+function _jlTermos(n) { return n.split(' ').filter((w) => w.length > 1 && !_JL_PARADAS.has(w)); }
+
+async function _jarvisLocal({ pergunta, nome, admin }) {
+  const hoje = _assistTodayIso();
+  const n = _jlNorm(pergunta);
+  if (!n) return null;
+  if (/\b\d{1,4}\s*x\s*\d{1,4}\s*x\s*\d{1,4}\b/.test(n)) return null; // pedido com medidas (cria OF) — fica com o modo de pedidos
+  const temQualquer = (...l) => l.some((w) => _jlTem(n, _jlNorm(w)));
+  const navVerbo = /\b(onde|cade|aonde|abrir|abre|abra|ir para|ir pra|vai para|vai pra|leva|me leva|entrar|acessar|acesso|como faco|como faz|como eu|como lanco|como lancar|como cadastro|como cadastrar|como crio|como criar|como fazer|como gero|como gerar|como imprimo|como imprimir|qual tela|que tela|qual menu|qual aba|em que lugar|em qual lugar|tela de|tela do|tela da|area de|area do|area da|parte de|parte do|parte da)\b/.test(n);
+  const r = (texto, extra) => ({ texto, ...(extra || {}) });
+  const abrir = (t, buscar) => ({ tipo: 'abrir_tela', pagina: t[0], aba: t[5] || undefined, buscar: buscar || undefined });
+
+  // ---- ajuda ----
+  if (/^(ajuda|help|oi|ola|bom dia|boa tarde|boa noite|e ai|opa)\b/.test(n) && n.split(' ').length <= 4 || /o que (voce|vc) (faz|sabe)|como (te|voce) uso|o que posso (perguntar|pedir)/.test(n)) {
+    return r(`Oi ${nome}! Eu acho as coisas do sistema e te levo até elas. Exemplos:\n• "onde fica os laudos" / "abrir estoque de tintas"\n• "OF 4706" — mostra tudo da OF\n• "OFs atrasadas", "urgentes", "entregas de amanhã", "entregas da semana"\n• "OFs do cliente BRQ" / "quantas OFs em aberto"\n• "telefone do cliente BRQ" / "fornecedor Trombini"\n• "tem chapa 1660x2620" / "estoque de tinta preta"\n• "laudo da OF 4706"\n• "procura Mussarela" — procura em OFs, clientes, estoque e telas`);
+  }
+
+  // ---- laudo de uma OF ----
+  const mOf = n.match(/\b(?:of|ofs|ordem|op|pedido n|pedido numero|o\.f\.)\s*(?:n|no|numero|nº)?\s*#?\s*(\d{2,7})\b/);
+  if (temQualquer('laudo', 'laudos', 'certificado') && mOf) {
+    const ls = (await _jlTabela('laudos_qualidade').catch(() => [])).filter((x) => String(x.of_numero || '').replace(/\D/g, '') === mOf[1]);
+    const t = _JL_TELAS.find((x) => x[0] === 'laudos');
+    if (!ls.length) return r(`A OF ${mOf[1]} ainda não tem laudo. Abri a tela de Laudos de Qualidade: clique em "+ Novo laudo" e escolha a OF ${mOf[1]} — ele já vem preenchido.`, { acoes: [abrir(t)] });
+    return r(`Laudo(s) da OF ${mOf[1]}:\n` + ls.map((x) => `• Certificado ${x.numero || '—'} · ${x.cliente || '—'} · ${x.referencia || '—'} · NF ${x.nf || '—'} · ${x.aprovado === false ? 'Reprovado' : 'Aprovado'} · feito em ${_jlData(x.created_at)}`).join('\n') + '\nAbri a tela de Laudos para você imprimir ou editar.', { acoes: [abrir(t)] });
+  }
+
+  // ---- uma OF específica ----
+  if (mOf && !/\bnova\b/.test(n)) {
+    const l = await _jlOfs();
+    const o = l.find((x) => String(x.of || x.numero || '').replace(/\D/g, '') === mOf[1] && !x.deleted_at) || l.find((x) => String(x.of || x.numero || '').replace(/\D/g, '') === mOf[1]);
+    if (!o) return r(`Não achei a OF ${mOf[1]}. Confira o número — se quiser, procuro pelo cliente ou produto.`);
+    const c = _jvOfCompacta(o, hoje);
+    const sit = { aberta: 'Em aberto', atrasada: '⚠️ Atrasada', concluida: '✅ Concluída', cancelada: '❌ Cancelada' }[c.situacao] || c.status;
+    return r(`OF ${c.of} — ${sit}${c.status && !/conclu|cancel/i.test(c.status) ? ' (' + c.status + ')' : ''}\n• Cliente: ${c.cliente || '—'}\n• Produto: ${c.produto || '—'}\n• Quantidade: ${_jlN(c.qtd)} cx${o.qtd_produzida ? ' · produzidas ' + _jlN(o.qtd_produzida) : ''}\n• Entrega: ${_jlData(c.entrega)}${c.cidade ? ' · ' + c.cidade : ''}\n• Criada em: ${_jlData(c.criada)}${o.data_conclusao ? ' · concluída em ' + _jlData(o.data_conclusao) : ''}` + (c.maquina ? `\n• Máquina: ${c.maquina}` : '') + (c.vendedor ? `\n• Vendedor: ${c.vendedor}` : '') + (c.num_pedido ? `\n• Pedido do cliente: ${c.num_pedido}` : '') + (admin && c.valor ? `\n• Valor: ${_jlRs(c.valor)}` : '') + `\nAbri a OF na Central de OFs.`,
+      { acoes: [{ tipo: 'abrir_tela', pagina: 'pcp', buscar: String(c.of) }] });
+  }
+
+  // ---- nova OF ----
+  if (/\b(lanc\w*|cri\w*|fazer|faco|abrir|abro|cadastr\w*|gerar|gero)\s+(uma\s+|um\s+)?(nova\s+|novo\s+)?(of|ordem|pedido)\b/.test(n) || /\bnov[ao] (of|ordem de fabricacao|pedido)\b/.test(n)) {
+    const t = _JL_TELAS.find((x) => x[0] === 'nova-of');
+    return r(`📍 Para lançar uma OF nova: ${t[2]}.\n${t[4]}\nJá abri a janela para você.`, { acoes: [abrir(t)] });
+  }
+  // ---- navegação: "onde fica…", "abrir…", "como faço…" ----
+  const achou = _jlAcharTela(n), tela = achou && achou.t;
+  const sobra = achou ? _jlTermos(n).filter((w) => !achou.s.split(' ').some((x) => x === w || x === w + 's' || x + 's' === w)) : [];
+  if (tela && (navVerbo || !sobra.length)) {
+    if (!admin && ['comissoes', 'central-custos', 'usuarios', 'configuracoes'].includes(tela[0])) return r(`${tela[1]} fica em ${tela[2]}, mas essa área é só para administradores.`);
+    return r(`📍 ${tela[1]} fica em: ${tela[2]}.` + (tela[4] ? `\n${tela[4]}` : '') + `\nJá abri para você.`, { acoes: [abrir(tela)] });
+  }
+
+  // ---- listas de OFs ----
+  const falaOf = temQualquer('of', 'ofs', 'pedido', 'pedidos', 'ordem', 'ordens', 'entrega', 'entregas', 'producao');
+  const atras = /\batrasad/.test(n), urg = /\burgent/.test(n), abertas = /\b(em aberto|abertas|aberta|pendente|pendentes)\b/.test(n);
+  const diaAlvo = /\bhoje\b/.test(n) ? hoje : /\bdepois de amanha\b/.test(n) ? _jlSomaDias(hoje, 2) : /\bamanha\b/.test(n) ? _jlSomaDias(hoje, 1) : null;
+  const semana = /\b(semana|esta semana|essa semana|proxima semana|proximos 7 dias)\b/.test(n);
+  const quantas = /\bquant[oa]s\b/.test(n);
+  // "OFs do cliente X" / "pedidos da BRQ"
+  let cliTxt = '';
+  const mCli = n.match(/\b(?:ofs|of|pedidos|pedido|entregas)\s+(?:do|da|de|dos|das)\s+(?:cliente\s+)?(.+)$/);
+  if (mCli && !/^(semana|mes|hoje|amanha|dia|maquina)/.test(mCli[1])) cliTxt = mCli[1].replace(/\b(em aberto|abertas|aberta|atrasadas|atrasada|urgentes|concluidas|desta semana|da semana|de hoje|de amanha|este mes|deste mes)\b/g, '').trim();
+  if (falaOf && (atras || urg || abertas || diaAlvo || semana || quantas || cliTxt || /\bconcluid/.test(n))) {
+    const l = await _jlOfs();
+    const a = {};
+    if (atras) a.situacao = 'atrasada'; else if (urg) a.situacao = 'urgente'; else if (/\bconcluid/.test(n)) a.situacao = 'concluida'; else a.situacao = 'aberta';
+    if (diaAlvo) { a.entrega_de = diaAlvo; a.entrega_ate = diaAlvo; }
+    if (semana) { const d = new Date(hoje + 'T12:00:00'), w = d.getDay() || 7; const ini = /proxima/.test(n) ? _jlSomaDias(hoje, 8 - w) : _jlSomaDias(hoje, 1 - w); a.entrega_de = ini; a.entrega_ate = _jlSomaDias(ini, 6); }
+    if (cliTxt) a.texto = cliTxt;
+    let f = _jvFiltrarOfs(l, a, hoje);
+    if (a.situacao === 'concluida' && diaAlvo) f = _jvFiltrarOfs(l, { situacao: 'concluida' }, hoje).filter((o) => String(o.data_conclusao || '').slice(0, 10) === diaAlvo);
+    const rot = (atras ? 'OFs atrasadas' : urg ? 'OFs urgentes' : a.situacao === 'concluida' ? 'OFs concluídas' : 'OFs em aberto') + (cliTxt ? ` de "${cliTxt.toUpperCase()}"` : '') + (diaAlvo ? ` com entrega em ${_jlData(diaAlvo)}` : '') + (semana ? ` com entrega de ${_jlData(a.entrega_de)} a ${_jlData(a.entrega_ate)}` : '');
+    if (quantas) {
+      const qtd = f.reduce((s, o) => s + (Number(o.qtd || o.quantidade) || 0), 0), val = f.reduce((s, o) => s + (Number(o.valor_total || o.valor_venda) || 0), 0);
+      return r(`${rot}: ${f.length} OF${f.length === 1 ? '' : 's'} · ${_jlN(qtd)} caixas` + (admin ? ` · ${_jlRs(val)}` : '') + (f.length ? '\n' + f.slice(0, 8).map((o) => _jlLinhaOf(_jvOfCompacta(o, hoje))).join('\n') + (f.length > 8 ? `\n…e mais ${f.length - 8}.` : '') : ''), { acoes: f.length ? [{ tipo: 'abrir_tela', pagina: 'pcp', buscar: cliTxt || undefined }] : [] });
+    }
+    return r(_jlListaOfs(f, hoje, rot), { acoes: f.length ? [{ tipo: 'abrir_tela', pagina: 'pcp', buscar: cliTxt || undefined }] : [] });
+  }
+
+  // ---- cliente ----
+  const mCliente = n.match(/\b(?:telefone|fone|whats|whatsapp|email|e mail|endereco|cnpj|contato|cidade|dados|cadastro|codigo)\s+(?:do|da|de)\s+(?:cliente\s+)?(.+)$/) || n.match(/^(?:o\s+)?cliente\s+(.+)$/);
+  if (mCliente) {
+    const termo = mCliente[1].replace(/^(cliente)\s+/, '').trim();
+    const l = (await _jlTabela('clientes').catch(() => [])).filter((c) => _jvMatchTexto([c.nome, c.rs, c.razao_social, c.cnpj, c.documento, c.cidade, c.codigo], termo));
+    if (!l.length) {
+      const fo = (await _jlTabela('fornecedores').catch(() => [])).filter((c) => _jvMatchTexto([c.nome, c.razao_social, c.cnpj], termo));
+      if (fo.length) return r(fo.slice(0, 5).map((f) => `🚚 Fornecedor ${f.nome}${f.tipo ? ' (' + f.tipo + ')' : ''}\n• Telefone: ${f.telefone || f.tel || '—'} · E-mail: ${f.email || '—'}\n• Contato: ${f.contato || '—'} · ${[f.cidade, f.uf || f.estado].filter(Boolean).join('/') || '—'}`).join('\n\n'));
+      return r(`Não achei cliente com "${termo}". Tente outra parte do nome ou o CNPJ.`);
+    }
+    return r(l.slice(0, 5).map((c) => `👥 ${c.nome}${(c.rs || c.razao_social) && (c.rs || c.razao_social) !== c.nome ? ' — ' + (c.rs || c.razao_social) : ''}\n• CNPJ: ${c.cnpj || c.documento || '—'}${c.codigo ? ' · Código: ' + c.codigo : ''}\n• Telefone: ${c.tel || c.telefone || '—'} · E-mail: ${c.email || '—'}\n• ${[c.endereco, c.cidade && (c.cidade + (c.uf ? '/' + c.uf : ''))].filter(Boolean).join(' · ') || 'sem endereço'}`).join('\n\n') + (l.length > 5 ? `\n\n…e mais ${l.length - 5} clientes parecidos.` : ''), { acoes: [{ tipo: 'abrir_tela', pagina: 'clientes' }] });
+  }
+  const mForn = n.match(/^(?:o\s+)?fornecedor\s+(.+)$/) || n.match(/\b(?:telefone|email|e mail|contato)\s+(?:do|da)\s+fornecedor\s+(.+)$/);
+  if (mForn) {
+    const fo = (await _jlTabela('fornecedores').catch(() => [])).filter((c) => _jvMatchTexto([c.nome, c.razao_social, c.cnpj, c.tipo], mForn[1]));
+    if (!fo.length) return r(`Não achei fornecedor com "${mForn[1]}".`);
+    return r(fo.slice(0, 5).map((f) => `🚚 ${f.nome}${f.tipo ? ' (' + f.tipo + ')' : ''}\n• Telefone: ${f.telefone || f.tel || '—'} · E-mail: ${f.email || '—'}\n• Contato: ${f.contato || '—'} · ${[f.cidade, f.uf || f.estado].filter(Boolean).join('/') || '—'}`).join('\n\n'), { acoes: [{ tipo: 'abrir_tela', pagina: 'fornecedores' }] });
+  }
+
+  // ---- estoque de chapas ----
+  const mMed = n.match(/\b(\d{2,4})\s*x\s*(\d{2,4})\b/);
+  if ((temQualquer('chapa', 'chapas', 'retalho', 'retalhos') || (mMed && temQualquer('estoque', 'tem'))) && !temQualquer('compra', 'comprar')) {
+    let l = await _jlTabela('chapas_estoque_v2').catch(() => []);
+    if (mMed) { const a1 = mMed[1], b1 = mMed[2]; l = l.filter((c) => { const t = _jlNorm(c.tamanho).replace(/\s/g, ''); return t.includes(a1 + 'x' + b1) || t.includes(b1 + 'x' + a1); }); }
+    const resto = _jlTermos(n.replace(/\b\d{2,4}\s*x\s*\d{2,4}\b/, '')).filter((w) => !/^(chapa|chapas|retalho|retalhos|estoque|tem|medida|tamanho|quantas|quantos|qtd|quantidade|ainda)$/.test(w));
+    if (resto.length) { const f2 = l.filter((c) => _jvMatchTexto([c.fornecedor, c.nomenclatura, c.nome, c.categoria, c.tamanho, c.cliente, c.gramatura], resto.join(' '))); if (f2.length) l = f2; }
+    if (temQualquer('retalho', 'retalhos')) { const f3 = l.filter((c) => /retalho/i.test(String(c.categoria || c.nome || ''))); if (f3.length) l = f3; }
+    const comSaldo = l.filter((c) => Number(c.quantidade_atual ?? c.quantidade) > 0).sort((a, b) => Number(b.quantidade_atual ?? b.quantidade) - Number(a.quantidade_atual ?? a.quantidade));
+    const tot = comSaldo.reduce((s, c) => s + Number(c.quantidade_atual ?? c.quantidade), 0);
+    if (!comSaldo.length) return r(`Não tem chapa${mMed ? ' ' + mMed[1] + 'x' + mMed[2] : ''}${resto.length ? ' de "' + resto.join(' ') + '"' : ''} com saldo no estoque agora.`, { acoes: [{ tipo: 'abrir_tela', pagina: 'estoque' }] });
+    return r(`📦 Estoque${mMed ? ' ' + mMed[1] + 'x' + mMed[2] : ''}${resto.length ? ' "' + resto.join(' ') + '"' : ''}: ${_jlN(tot)} chapas em ${comSaldo.length} item(ns)\n` + comSaldo.slice(0, 15).map((c) => `• ${c.tamanho || '—'} · ${c.nomenclatura || '—'} · ${c.fornecedor || '—'} · ${_jlN(c.quantidade_atual ?? c.quantidade)} un${c.categoria ? ' · ' + c.categoria : ''}${c.empresa_vinculada ? ' · ' + c.empresa_vinculada : ''}`).join('\n') + (comSaldo.length > 15 ? `\n…e mais ${comSaldo.length - 15}.` : ''), { acoes: [{ tipo: 'abrir_tela', pagina: 'estoque' }] });
+  }
+
+  // ---- tintas / colas ----
+  if (temQualquer('tinta', 'tintas', 'cola', 'colas') && /\b(tem|quanto|quantos|estoque|saldo|sobrou|falta|acabando|minimo|preco|custo|valor)\b/.test(n)) {
+    const tipo = temQualquer('cola', 'colas') ? 'cola' : 'tinta';
+    let l = (await _jlTabela('tintas_estoque').catch(() => [])).filter((t) => t.ativo !== false && String(t.tipo || 'tinta') === tipo);
+    const resto = _jlTermos(n).filter((w) => !/^(tinta|tintas|cola|colas|estoque|tem|quanto|quantos|saldo|kg|sobrou|ainda|preco|custo|valor|minimo|falta|acabando)$/.test(w));
+    if (resto.length) { const f2 = l.filter((t) => _jvMatchTexto([t.codigo, t.descricao, t.fornecedor, t.obs], resto.join(' '))); if (f2.length) l = f2; }
+    if (/\b(falta|acabando|minimo)\b/.test(n)) l = l.filter((t) => Number(t.estoque_minimo_kg) > 0 && Number(t.estoque_kg) < Number(t.estoque_minimo_kg));
+    const t = _JL_TELAS.find((x) => x[5] === tipo);
+    if (!l.length) return r(`Não achei ${tipo === 'cola' ? 'cola' : 'tinta'}${resto.length ? ' "' + resto.join(' ') + '"' : ''}${/\b(falta|acabando|minimo)\b/.test(n) ? ' abaixo do mínimo' : ''}.`, { acoes: [abrir(t)] });
+    return r(`${tipo === 'cola' ? '🧪 Colas' : '🖌️ Tintas'}:\n` + l.slice(0, 20).map((x) => `• ${x.codigo ? x.codigo + ' – ' : ''}${x.descricao} · ${_jlN(x.estoque_kg)} kg` + (admin || /preco|custo|valor/.test(n) ? ` · ${_jlRs(x.custo_kg)}/kg` : '') + (x.fornecedor ? ' · ' + x.fornecedor : '')).join('\n'), { acoes: [abrir(t)] });
+  }
+
+  // ---- busca geral: "procura X", "acha X", "onde está X" ----
+  const busca = /\b(procura|procure|procurar|acha|ache|achar|busca|busque|buscar|encontra|encontre|encontrar|pesquisa|pesquise)\b/.test(n);
+  if (busca) {
+    const termos = _jlTermos(n); if (!termos.length) return null;
+    const txt = termos.join(' ');
+    const [ofs, clis, forns, chs] = await Promise.all([_jlOfs().catch(() => []), _jlTabela('clientes').catch(() => []), _jlTabela('fornecedores').catch(() => []), _jlTabela('chapas_estoque_v2').catch(() => [])]);
+    const fo = _jvFiltrarOfs(ofs, { texto: txt, situacao: 'todas' }, hoje).filter((o) => !o.deleted_at).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    const fc = clis.filter((c) => _jvMatchTexto([c.nome, c.rs, c.cnpj, c.cidade], txt));
+    const ff = forns.filter((c) => _jvMatchTexto([c.nome, c.razao_social, c.tipo], txt));
+    const fe = chs.filter((c) => Number(c.quantidade_atual ?? c.quantidade) > 0 && _jvMatchTexto([c.fornecedor, c.nomenclatura, c.tamanho, c.nome, c.cliente], txt));
+    const tl0 = _jlAcharTela(n), tl = tl0 && tl0.t;
+    const partes = [];
+    if (tl) partes.push(`📍 Tela: ${tl[1]} (${tl[2]})`);
+    if (fo.length) partes.push(`📋 ${fo.length} OF(s):\n` + fo.slice(0, 8).map((o) => _jlLinhaOf(_jvOfCompacta(o, hoje))).join('\n'));
+    if (fc.length) partes.push(`👥 Cliente(s): ` + fc.slice(0, 6).map((c) => c.nome).join(', '));
+    if (ff.length) partes.push(`🚚 Fornecedor(es): ` + ff.slice(0, 6).map((c) => c.nome + (c.tipo ? ' (' + c.tipo + ')' : '')).join(', '));
+    if (fe.length) partes.push(`📦 No estoque de chapas: ` + fe.slice(0, 6).map((c) => `${c.tamanho} ${c.nomenclatura} (${_jlN(c.quantidade_atual ?? c.quantidade)} un)`).join(', '));
+    if (!partes.length) return r(`Procurei "${txt}" nas OFs, clientes, fornecedores, estoque de chapas e nas telas e não achei nada. Tente outra palavra (parte do nome, número da OF, medida 1660x2620…).`);
+    return r(`Resultado para "${txt}":\n\n` + partes.join('\n\n'), { acoes: tl ? [abrir(tl)] : (fo.length ? [{ tipo: 'abrir_tela', pagina: 'pcp', buscar: txt }] : []) });
+  }
+
+  // ---- pergunta que é só o nome de uma tela ("laudos", "estoque de tintas") ----
+  if (tela && sobra.length === 0) return r(`📍 ${tela[1]} fica em: ${tela[2]}.` + (tela[4] ? `\n${tela[4]}` : '') + `\nJá abri para você.`, { acoes: [abrir(tela)] });
+  return null;
+}
+
 app.post('/api/assistente', authMiddleware, async (req, res) => {
   try {
     const { nome: nomeFull, email, perfil } = await _assistUser(req);
@@ -35274,12 +35494,21 @@ app.post('/api/assistente', authMiddleware, async (req, res) => {
 
     const respond = (txt, extra) => res.json({ ok: true, resposta: String(txt || '').trim(), ...(extra && typeof extra === 'object' ? extra : {}) });
     const naoEntendi = () => respond(
-      `Desculpe ${nome}, não entendi sua pergunta. Tente perguntar sobre OFs, faturamento, estoque, clientes ou perdas.`,
+      `${nome}, não entendi essa. Eu sei:\n• achar telas: "onde fica os laudos", "abrir estoque de tintas", "como lanço uma OF"\n• OFs: "OF 4706", "OFs atrasadas", "entregas de amanhã", "OFs do cliente BRQ", "quantas OFs em aberto"\n• cadastros: "telefone do cliente BRQ", "fornecedor Trombini"\n• estoque: "tem chapa 1660x2620", "estoque de tinta preta", "colas"\n• procurar qualquer coisa: "procura Mussarela"`,
       { suggestions: ['/ajuda', '/resumo', '/atrasadas', '/estoque'] }
     );
 
     const has = (...words) => words.every((w) => norm.includes(_assistNorm(w)));
     const hasAny = (...words) => words.some((w) => norm.includes(_assistNorm(w)));
+
+    // 02/12: primeiro o JARVIS LOCAL — entende a pergunta e consulta o sistema sem depender de IA externa
+    if (!norm.startsWith('/')) {
+      try {
+        const adminJ = /admin/i.test(String(perfil || req?.usuario?.perfil || ''));
+        const loc = await _jarvisLocal({ pergunta, nome, admin: adminJ });
+        if (loc && loc.texto) return respond(loc.texto, { origem_ia: 'jarvis_local', acoes_tela: loc.acoes || [], navegar: (loc.acoes || [])[0] || null });
+      } catch (eL) { console.warn('[JARVIS LOCAL] falhou:', eL?.message); }
+    }
 
     const empIdCtx = String(req.body?.empId || req.body?.emp_id || req.query?.empId || '').trim() || null;
 
@@ -35357,8 +35586,7 @@ app.post('/api/assistente', authMiddleware, async (req, res) => {
         if (rAg && rAg.texto) return respond(rAg.texto, { origem_ia: 'jarvis_ferramentas', acoes_tela: rAg.acoes || [], navegar: (rAg.acoes || [])[0] || null });
       } catch (eAg) {
         console.warn('[JARVIS AGENTE] falhou:', eAg?.message);
-        // mostra o motivo para administrador (ajuda a corrigir); para os demais, segue no modo antigo
-        if (/admin/i.test(String(perfil || req?.usuario?.perfil || ''))) return respond('⚠️ O Jarvis IA não conseguiu consultar agora. Motivo técnico: ' + String(eAg?.message || eAg).slice(0, 300) + '\n\n(Mande esta mensagem para o suporte.)', { origem_ia: 'erro' });
+        // 02/12: sem crédito/sem internet na IA externa: não mostra erro técnico — segue no modo próprio do Jarvis
       }
     }
 
