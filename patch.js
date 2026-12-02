@@ -87369,7 +87369,11 @@ window.__perTxt = function (p) {
     var aberto = m.classList.contains('open') || m.classList.contains('show') || getComputedStyle(m).display !== 'none';
     if (!aberto) { ultimoId = null; return; }
     var fg = m.querySelector('.fg'); if (!fg) return;
-    if (!m.querySelector('.dcf-campo')) { var obs = document.getElementById('cl-obs'); var alvo = obs && obs.closest('.mf'); if (alvo && alvo.parentElement === fg) alvo.insertAdjacentHTML('beforebegin', bloco()); else fg.insertAdjacentHTML('beforeend', bloco()); ultimoId = null; }
+    // 02/12: dados usados nas OFs do sistema em cima (inclui Observações); dados das ordens impressas (ficha) embaixo
+    if (!m.querySelector('.dcf-campo')) { fg.insertAdjacentHTML('beforeend', '<div class="mf fgf dcf-sep">📄 Dados que saem nas ordens impressas (ficha da OF)</div>' + bloco()); ultimoId = null; }
+    else { var sep = fg.querySelector('.dcf-sep'), ultimo = fg.lastElementChild; if (sep && ultimo && !ultimo.classList.contains('dcf-campo')) { var mov = [].slice.call(fg.querySelectorAll('.dcf-sep,.dcf-campo')); mov.forEach(function (x) { fg.appendChild(x); }); } }
+    // Estado ao lado da Cidade (sem buraco na linha)
+    try { var est = fg.querySelector('#cl-estado, #cl-uf, select[id*="estado"], select[id*="uf"]'); var estMf = est && est.closest('.mf'); var cid = fg.querySelector('.ds-cl-cidextra'); if (estMf && cid && estMf.parentElement === fg && estMf.nextElementSibling !== cid && estMf.compareDocumentPosition(cid) & Node.DOCUMENT_POSITION_PRECEDING) fg.insertBefore(estMf, cid); } catch (_) {}
     var gid = ''; try { gid = (0, eval)('typeof CLIENTE_ATUAL_ID !== "undefined" ? CLIENTE_ATUAL_ID : ""'); } catch (_) {}
     var id = String((document.getElementById('cli-id') || {}).value || gid || window.__dsCliAbertoId || '').trim();
     if (id === 'undefined' || id === 'null') id = '';
@@ -87403,7 +87407,8 @@ window.__perTxt = function (p) {
   css.textContent = '#modal-cli .modal{width:min(1180px,96vw)!important;max-width:96vw!important;max-height:94vh;overflow:auto}'
     + '@media (min-width:1000px){#modal-cli .fg{grid-template-columns:repeat(3,minmax(0,1fr))!important}#modal-cli .fg>.fgf{grid-column:1/-1}}'
     + '#modal-cli .dcf-ckw{display:flex;align-items:flex-end}#modal-cli label.dcf-ck{display:flex!important;align-items:center;gap:8px;cursor:pointer;min-height:40px;margin:0}#modal-cli .dcf-ck input{width:18px!important;height:18px;flex:0 0 auto}'
-    + '#modal-cli .dcf-campo input:not([type=checkbox]),#modal-cli .dcf-campo select{width:100%;box-sizing:border-box}';
+    + '#modal-cli .dcf-campo input:not([type=checkbox]),#modal-cli .dcf-campo select{width:100%;box-sizing:border-box}'
+    + '#modal-cli .dcf-sep{grid-column:1/-1;margin-top:10px;padding:8px 0 2px;border-top:1px solid var(--border,#334155);font-size:.78rem;font-weight:800;letter-spacing:.03em;text-transform:uppercase;color:var(--accent,#60a5fa)}';
   document.head.appendChild(css);
 })();
 
