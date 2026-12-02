@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261202095405';
-const SW_RUNTIME_VERSION = '20261202095405';
+const PATCH_RUNTIME_VERSION = '20261202095943';
+const SW_RUNTIME_VERSION = '20261202095943';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -34698,6 +34698,7 @@ async function _callOpenAI({ mensagem, sistema, historico, json, modelo }) {
 }
 
 async function _callJarvisIA({ pergunta, nomeUsuario, dadosContexto, historico, modo }) {
+  if (_JARVIS_SEM_IA) return { ok: false, text: '', origem: 'jarvis_local' }; // 02/12: sem IA externa
   try {
     const temClaude = !!String(process.env.ANTHROPIC_API_KEY || '').trim();
     const temOpenAI = !!OPENAI_API_KEY;
@@ -35263,6 +35264,7 @@ ${admin ? '' : '- Este usuário não é administrador: não mostre dados finance
 
 
 // ===================== 02/12: JARVIS LOCAL — entende as perguntas e consulta o sistema SEM depender de IA externa =====================
+const _JARVIS_SEM_IA = true; // o Jarvis não usa ChatGPT/Claude: tudo é respondido pelas regras abaixo, com os dados do sistema
 // Cada tela: [id, nome, onde fica no menu, palavras que a identificam, dica de uso, aba (Outros Estoques)]
 const _JL_TELAS = [
   ['nova-of', 'Nova OF', 'Produção › Central de OFs › botão "+ Nova OF"', ['nova of', 'criar of', 'lancar of', 'cadastrar of', 'abrir of nova', 'novo pedido', 'lancar pedido', 'criar pedido', 'fazer of', 'fazer pedido'], 'Abre a janela de nova OF: escolha o cliente, o produto, a quantidade e a data de entrega e salve.'],
@@ -35580,7 +35582,7 @@ app.post('/api/assistente', authMiddleware, async (req, res) => {
     }
 
     // 10/11: JARVIS com ferramentas — consulta o banco e responde (comandos /... continuam no modo antigo)
-    if (!norm.startsWith('/') && OPENAI_API_KEY && !(hasAny('imagem', 'foto', 'img', 'figura') && hasAny('of', 'pedido'))) {
+    if (!_JARVIS_SEM_IA && !norm.startsWith('/') && OPENAI_API_KEY && !(hasAny('imagem', 'foto', 'img', 'figura') && hasAny('of', 'pedido'))) {
       try {
         const rAg = await _jarvisAgente({ pergunta, historico: req.body?.historico || req.body?.history || [], nome, perfil, req });
         if (rAg && rAg.texto) return respond(rAg.texto, { origem_ia: 'jarvis_ferramentas', acoes_tela: rAg.acoes || [], navegar: (rAg.acoes || [])[0] || null });
@@ -36051,6 +36053,10 @@ app.post('/api/assistente', authMiddleware, async (req, res) => {
         Object.assign(dados, ctx || {});
       }
 
+      // 02/12: Jarvis sem IA externa — os relatórios prontos ficam na Central de Relatórios
+      if (_JARVIS_SEM_IA) {
+        return respond(`📊 Os relatórios ficam em Financeiro › Relatórios (pede a senha do financeiro). Escolha a categoria no menu do topo — tem relatórios de OFs, clientes, vendas, estoque, perdas, compras, toneladas e mais. Já abri para você.`, { origem_ia: 'jarvis_local', acoes_tela: [{ tipo: 'abrir_tela', pagina: 'relatorios' }] });
+      }
       const useClaude = !!String(process.env.ANTHROPIC_API_KEY || '').trim();
       if (!useClaude) {
         return respond(`${nome}, para gerar relatório automático eu preciso da chave ANTHROPIC_API_KEY configurada no servidor.`);
@@ -37631,8 +37637,8 @@ app.post('/api/assistente', authMiddleware, async (req, res) => {
       'tendencia', 'tendência', 'relatório', 'relatorio', 'dashboard', 'insight'
     );
     const modoReq = String(req.body?.modo || '').trim().toLowerCase();
-    const turboDisponivel = !!(String(process.env.ANTHROPIC_API_KEY || '').trim() && OPENAI_API_KEY);
-    const modoIA = (modoReq === 'turbo' && turboDisponivel) ? 'turbo' : (isComplexo && OPENAI_API_KEY ? 'turbo' : 'normal');
+    const turboDisponivel = !_JARVIS_SEM_IA && !!(String(process.env.ANTHROPIC_API_KEY || '').trim() && OPENAI_API_KEY);
+    const modoIA = (modoReq === 'turbo' && turboDisponivel) ? 'turbo' : (isComplexo && OPENAI_API_KEY && !_JARVIS_SEM_IA ? 'turbo' : 'normal');
 
     const isCmd = _jarvisHasAny(norm, '/ajuda', '/resumo', '/estoque', '/atrasadas', '/dashboard');
 
@@ -37645,7 +37651,10 @@ app.post('/api/assistente', authMiddleware, async (req, res) => {
     }
 
     const pediuRelatorio = _jarvisHasAny(norm, 'relatorio', 'relatório', 'gerar relatorio', 'gerar relatório', 'exportar', 'imprimir', 'baixar relatorio', 'baixar relatório', 'pdf');
-    if (!isCmd && pediuRelatorio && OPENAI_API_KEY) {
+    if (!isCmd && pediuRelatorio && _JARVIS_SEM_IA) {
+      return respond(`📊 Os relatórios ficam em Financeiro › Relatórios (pede a senha do financeiro). Escolha a categoria no menu do topo e clique no relatório — dá para imprimir e salvar em PDF. Já abri para você.`, { origem_ia: 'jarvis_local', acoes_tela: [{ tipo: 'abrir_tela', pagina: 'relatorios' }] });
+    }
+    if (!isCmd && pediuRelatorio && OPENAI_API_KEY && !_JARVIS_SEM_IA) {
       try {
         const promptRelatorio = `Gere um relatório completo sobre: ${pergunta}
 
@@ -37689,7 +37698,7 @@ O HTML deve:
       }
     }
 
-    const temIA = !!OPENAI_API_KEY || !!process.env.ANTHROPIC_API_KEY;
+    const temIA = !_JARVIS_SEM_IA && (!!OPENAI_API_KEY || !!process.env.ANTHROPIC_API_KEY);
     if (temIA) {
       let dadosCtx = {};
       try {
@@ -37726,9 +37735,8 @@ app.get('/api/ia/status', authMiddleware, async (req, res) => {
   try {
     return res.json({
       ok: true,
-      claude: { ativo: !!String(process.env.ANTHROPIC_API_KEY || '').trim(), modelo: 'claude-sonnet-4' },
-      openai: { ativo: !!OPENAI_API_KEY, modelo: 'gpt-4o' },
-      modo_turbo_disponivel: !!(String(process.env.ANTHROPIC_API_KEY || '').trim() && OPENAI_API_KEY),
+      // 02/12: o Jarvis responde sozinho, sem ChatGPT/Claude
+      claude: { ativo: false }, openai: { ativo: false }, modo_turbo_disponivel: false, jarvis_local: true,
     });
   } catch (e) {
     return res.status(500).json({ ok: false, error: String(e?.message || e) });
@@ -37743,6 +37751,10 @@ app.post('/api/jarvis/turbo', authMiddleware, async (req, res) => {
     const historico = Array.isArray(req.body?.historico) ? req.body.historico : [];
 
     if (!pergunta) return res.status(400).json({ ok: false, error: 'pergunta_obrigatoria' });
+    if (_JARVIS_SEM_IA) { // 02/12: sem modo turbo (IA externa) — responde pelo Jarvis próprio
+      const loc = await _jarvisLocal({ pergunta, nome: nomeUsuario, admin: /admin/i.test(String(req?.usuario?.perfil || '')) }).catch(() => null);
+      return res.json({ ok: true, resposta: loc?.texto || `${nomeUsuario}, não entendi essa. Pergunte por exemplo: "onde fica os laudos", "OF 4706", "OFs atrasadas", "tem chapa 1660x2620".`, origem_ia: 'jarvis_local', acoes_tela: loc?.acoes || [] });
+    }
 
     const hoje = new Date().toISOString().slice(0, 10);
     const month = new Date().getMonth() + 1;
