@@ -87035,11 +87035,11 @@ window.__perTxt = function (p) {
     var W = cols.reduce(function (s, v) { return s + v; }, 0), H = rows.reduce(function (s, v) { return s + v; }, 0);
     var sc = Math.min((w - 24) / W, (h - 22) / H), dw = W * sc, dh = H * sc;
     var x0 = x + (w - 22 - dw) / 2 + 4, y0 = y + (h - 20 - dh) / 2 + 2, out = '';
-    var cola = !!d.cola && rows.length >= 3 && cols.length >= 2, cx = x0;
+    var cola = !!d.cola && rows.length >= 3 && cols.length >= 2, ci = d.cola === 'dir' ? cols.length - 1 : 0, cx = x0;
     cols.forEach(function (cw, i) {
       var cy = y0;
       rows.forEach(function (rh, j) {
-        if (!(cola && i === 0 && (j === 0 || j === rows.length - 1))) out += '<rect x="' + cx.toFixed(2) + '" y="' + cy.toFixed(2) + '" width="' + (cw * sc).toFixed(2) + '" height="' + (rh * sc).toFixed(2) + '" fill="none" stroke="#000" stroke-width="0.3"/>';
+        if (!(cola && i === ci && (j === 0 || j === rows.length - 1))) out += '<rect x="' + cx.toFixed(2) + '" y="' + cy.toFixed(2) + '" width="' + (cw * sc).toFixed(2) + '" height="' + (rh * sc).toFixed(2) + '" fill="none" stroke="#000" stroke-width="0.3"/>';
         cy += rh * sc;
       });
       out += T(cx + cw * sc / 2, y0 + dh + 4.6, fmt(cw), 3.4, true, 'middle');
@@ -87115,8 +87115,8 @@ window.__perTxt = function (p) {
     var m = 20, fs = Math.max(8, Math.min(30, Math.max(W, H) / 45)), lw = 0.5;
     var PW = W + 2 * m + fs * 4, PH = H + 2 * m + fs * 4;
     var s = '<svg xmlns="http://www.w3.org/2000/svg" width="' + PW + 'mm" height="' + PH + 'mm" viewBox="0 0 ' + PW + ' ' + PH + '"><g id="corte">';
-    var cola = !!d.cola && rows.length >= 3 && cols.length >= 2, cx = m;
-    cols.forEach(function (cw, i) { var cy = m; rows.forEach(function (rh, j) { if (!(cola && i === 0 && (j === 0 || j === rows.length - 1))) s += '<rect x="' + cx + '" y="' + cy + '" width="' + cw + '" height="' + rh + '" fill="none" stroke="#000" stroke-width="' + lw + '"/>'; cy += rh; }); cx += cw; });
+    var cola = !!d.cola && rows.length >= 3 && cols.length >= 2, ci = d.cola === 'dir' ? cols.length - 1 : 0, cx = m;
+    cols.forEach(function (cw, i) { var cy = m; rows.forEach(function (rh, j) { if (!(cola && i === ci && (j === 0 || j === rows.length - 1))) s += '<rect x="' + cx + '" y="' + cy + '" width="' + cw + '" height="' + rh + '" fill="none" stroke="#000" stroke-width="' + lw + '"/>'; cy += rh; }); cx += cw; });
     s += '</g><g id="cotas">';
     cx = m; cols.forEach(function (cw) { s += T(cx + cw / 2, m + H + fs * 1.3, fmt(cw), fs, true, 'middle'); cx += cw; });
     var cy = m; rows.forEach(function (rh) { s += T(m + W + fs * 0.6, cy + rh / 2 + fs / 3, fmt(rh), fs, true, 'start'); cy += rh; });
@@ -87218,7 +87218,7 @@ window.__perTxt = function (p) {
       + '<div class="w2 dfo-mont" data-mont><span>Montar pelas medidas da caixa (mm):</span><input class="dfo-in sm" data-m="C" placeholder="C" value="' + esc(dz.C || '') + '"><input class="dfo-in sm" data-m="L" placeholder="L" value="' + esc(dz.L || '') + '"><input class="dfo-in sm" data-m="A" placeholder="A" value="' + esc(dz.A || '') + '"><input class="dfo-in sm" data-m="aba" placeholder="aba" value="' + esc(dz.aba || '40') + '"><button type="button" class="dfo-b" data-a="montar">Montar</button></div>'
       + '<label class="w2" data-gr>Colunas (da esquerda para a direita, mm)<input class="dfo-in" data-dz="cols" value="' + esc(dz.cols || '') + '" placeholder="ex.: 40 303 183 303 183"></label>'
       + '<label class="w2" data-gr>Linhas (de cima para baixo, mm)<input class="dfo-in" data-dz="rows" value="' + esc(dz.rows || '') + '" placeholder="ex.: 93 55 93"></label>'
-      + '<label class="dfo-ck w2" data-gr><input type="checkbox" data-dz="cola"' + (dz.cola ? ' checked' : '') + '> 1ª coluna é aba de cola (aparece só na faixa do meio)</label>'
+      + '<label class="w2" data-gr>Aba de cola (aparece só na faixa do meio)<select class="dfo-in" data-dz="cola"><option value=""' + (!dz.cola ? ' selected' : '') + '>Sem aba de cola</option><option value="esq"' + (dz.cola && dz.cola !== 'dir' ? ' selected' : '') + '>1ª coluna (esquerda)</option><option value="dir"' + (dz.cola === 'dir' ? ' selected' : '') + '>Última coluna (direita)</option></select></label>'
       + '<label class="w2" data-tx>Texto do desenho (uma linha por medida)<textarea class="dfo-in" data-dz="texto" rows="3" placeholder="FACA 550 x 750&#10;PAPEL 790 x 590">' + esc(dz.texto || '') + '</textarea></label>'
       + '<div class="w2 dfo-tot" data-tot></div></div></fieldset>'
       + '<fieldset><legend>Cliente</legend><div class="dfo-g">' + sel('empresa', 'Empresa (logo)', [['E1', 'Italy Embalagens'], ['E2', 'Cartoeste'], ['E3', 'Oestepack']]) + inp('of_numero', 'Nº da OF')
@@ -87290,7 +87290,7 @@ window.__perTxt = function (p) {
         var r = montarMedidas(D.desenho.modelo, g('C'), g('L'), g('A'), g('aba'));
         if (!r || !(+g('C')) || ((D.desenho.modelo !== 'chapa' && D.desenho.modelo !== 'cantoneira') && !(+g('L')))) return toast('Digite C, L e A da caixa (em mm).', 'var(--red)');
         D.desenho.cols = r.cols.join(' '); D.desenho.rows = r.rows.join(' '); D.desenho.cola = r.cola;
-        ed.querySelector('[data-dz="cols"]').value = D.desenho.cols; ed.querySelector('[data-dz="rows"]').value = D.desenho.rows; ed.querySelector('[data-dz="cola"]').checked = r.cola;
+        ed.querySelector('[data-dz="cols"]').value = D.desenho.cols; ed.querySelector('[data-dz="rows"]').value = D.desenho.rows; ed.querySelector('[data-dz="cola"]').value = r.cola ? 'esq' : '';
         sujo = true; atualizar(); toast('Medidas montadas — ajuste as compensações se precisar.', 'var(--green)'); return;
       }
       if (a === 'semimg') { D.img = ''; sujo = true; var box = ed.querySelector('.dfo-img'); var im = box.querySelector('img'); if (im) im.outerHTML = '<i>sem imagem</i>'; b.remove(); atualizar(); return; }
