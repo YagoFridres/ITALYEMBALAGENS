@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261202095943';
-const SW_RUNTIME_VERSION = '20261202095943';
+const PATCH_RUNTIME_VERSION = '20261202100039';
+const SW_RUNTIME_VERSION = '20261202100039';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -35349,7 +35349,7 @@ async function _jarvisLocal({ pergunta, nome, admin }) {
 
   // ---- ajuda ----
   if (/^(ajuda|help|oi|ola|bom dia|boa tarde|boa noite|e ai|opa)\b/.test(n) && n.split(' ').length <= 4 || /o que (voce|vc) (faz|sabe)|como (te|voce) uso|o que posso (perguntar|pedir)/.test(n)) {
-    return r(`Oi ${nome}! Eu acho as coisas do sistema e te levo até elas. Exemplos:\n• "onde fica os laudos" / "abrir estoque de tintas"\n• "OF 4706" — mostra tudo da OF\n• "OFs atrasadas", "urgentes", "entregas de amanhã", "entregas da semana"\n• "OFs do cliente BRQ" / "quantas OFs em aberto"\n• "telefone do cliente BRQ" / "fornecedor Trombini"\n• "tem chapa 1660x2620" / "estoque de tinta preta"\n• "laudo da OF 4706"\n• "procura Mussarela" — procura em OFs, clientes, estoque e telas`);
+    return r(`Oi ${nome}! Eu acho as coisas do sistema e te levo até elas. Exemplos:\n• "onde fica os laudos" / "abrir estoque de tintas"\n• "OF 4706" — mostra tudo da OF\n• "OFs atrasadas", "urgentes", "entregas de amanhã", "entregas da semana"\n• "OFs do cliente BRQ" / "quantas OFs em aberto"\n• "telefone do cliente BRQ" / "fornecedor Trombini"\n• "tem chapa 1660x2620" / "estoque de tinta preta"\n• "laudo da OF 4706" / "faca da BRQ" / "clichê Mussarela"\n• "o que tem na IMP 01" / "fila da coladeira"\n• "que dia entrega em Guarujá" / "roteiro de segunda"\n• "faturamento de novembro" / "últimas compras de papelão"\n• "procura Mussarela" — procura em OFs, clientes, estoque e telas`);
   }
 
   // ---- laudo de uma OF ----
@@ -35385,6 +35385,59 @@ async function _jarvisLocal({ pergunta, nome, admin }) {
     return r(`📍 ${tela[1]} fica em: ${tela[2]}.` + (tela[4] ? `\n${tela[4]}` : '') + `\nJá abri para você.`, { acoes: [abrir(tela)] });
   }
 
+  // ---- máquina: "o que tem na IMP 01", "fila da coladeira", "OFs na riscador" ----
+  if (!navVerbo || /\b(fila|tem na|esta na|estao na|ofs na|ofs da|na maquina)\b/.test(n)) {
+    const maqs = await _jlTabela('maquinas', 'id,nome,ativo').catch(() => []);
+    const mq = maqs.filter((m) => m.nome && _jlTem(n, _jlNorm(m.nome))).sort((a, b) => String(b.nome).length - String(a.nome).length)[0];
+    if (mq && /\b(fila|tem|esta|estao|ofs|of|pedidos|rodando|produzindo|programad\w*|o que|quantas|quantos)\b/.test(n)) {
+      const l = await _jlOfs();
+      const nm = _jlNorm(mq.nome);
+      const f = _jvFiltrarOfs(l, { situacao: 'aberta' }, hoje).filter((o) => { const c = _jvOfCompacta(o, hoje); return _jlNorm(c.maquina || '').includes(nm) || _jlNorm(o.maquina_agendada || '') === nm; });
+      return r(_jlListaOfs(f, hoje, `🖨️ ${mq.nome} — OFs em aberto`, 25), { acoes: [{ tipo: 'abrir_tela', pagina: 'ofmaq' }] });
+    }
+  }
+  // ---- roteiro: "que dia entrega em Guarujá", "roteiro de segunda" ----
+  const DIAS = ['', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado', 'domingo'];
+  if (temQualquer('roteiro', 'rota', 'que dia', 'qual dia', 'dia de entrega', 'entrega em', 'entregamos em', 'vai para', 'cidades de')) {
+    const ro = (await _jlTabela('roteiro_entrega').catch(() => [])).filter((x) => x.ativo !== false);
+    const dia = DIAS.findIndex((d, i) => i && _jlTem(n, d));
+    if (dia > 0) { const c = ro.filter((x) => Number(x.dia_semana) === dia).map((x) => x.cidade); return r(`🗓️ ${DIAS[dia][0].toUpperCase() + DIAS[dia].slice(1).replace('terca', 'terça')}: ${c.length ? c.join(', ') : 'nenhuma cidade cadastrada'}.`, { acoes: [{ tipo: 'abrir_tela', pagina: 'roteiro-semana' }] }); }
+    const cid = ro.filter((x) => x.cidade && _jlTem(n, _jlNorm(x.cidade)));
+    if (cid.length) return r(cid.map((x) => `🗓️ ${x.cidade}: ${(DIAS[Number(x.dia_semana)] || '—').replace('terca', 'terça')}-feira`.replace('sabado-feira', 'sábado').replace('domingo-feira', 'domingo')).join('\n'), { acoes: [{ tipo: 'abrir_tela', pagina: 'roteiro-semana' }] });
+  }
+  // ---- faturamento / vendas do mês (só administrador) ----
+  if (/\b(faturamento|faturou|faturamos|vendemos|vendeu|vendas|vendido)\b/.test(n)) {
+    if (!admin) return r('Os valores de faturamento são só para administradores.');
+    const MES = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+    let mi = MES.findIndex((m) => _jlTem(n, m)), ano = Number(hoje.slice(0, 4));
+    if (mi < 0) mi = /\bmes passado\b/.test(n) ? Number(hoje.slice(5, 7)) - 2 : Number(hoje.slice(5, 7)) - 1;
+    if (mi < 0) { mi += 12; ano--; } else if (mi > Number(hoje.slice(5, 7)) - 1 && !/\b20\d\d\b/.test(n)) ano--;
+    const ym = ano + '-' + String(mi + 1).padStart(2, '0');
+    const l = (await _jlOfs()).filter((o) => !o.deleted_at && /conclu/i.test(o.status || '') && String(o.data_conclusao || '').slice(0, 7) === ym);
+    const val = l.reduce((s, o) => s + (Number(o.valor_total || o.valor_venda) || 0), 0), cx = l.reduce((s, o) => s + (Number(o.qtd_produzida || o.qtd) || 0), 0);
+    const porCli = {}; l.forEach((o) => { const k = o.cliNome || o.cliente_nome || '—'; porCli[k] = (porCli[k] || 0) + (Number(o.valor_total || o.valor_venda) || 0); });
+    const top = Object.entries(porCli).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    return r(`💰 ${MES[mi].replace('marco', 'março')}/${ano} (OFs concluídas): ${_jlRs(val)} · ${l.length} OFs · ${_jlN(cx)} caixas` + (top.length ? `\nClientes que mais compraram:\n` + top.map(([k, v]) => `• ${k}: ${_jlRs(v)}`).join('\n') : ''));
+  }
+  // ---- facas e clichês de um cliente/produto ----
+  if (temQualquer('faca', 'facas', 'cliche', 'cliches') && !navVerbo) {
+    const cli = temQualquer('cliche', 'cliches');
+    const termos = _jlTermos(n).filter((w) => !/^(faca|facas|cliche|cliches|estoque|cliente|tem|existe)$/.test(w));
+    if (termos.length) {
+      const l = (await _jlTabela(cli ? 'cliches_estoque' : 'facas_estoque').catch(() => [])).filter((x) => x.ativo !== false && _jvMatchTexto(x, termos.join(' ')));
+      const t = _JL_TELAS.find((x) => x[5] === (cli ? 'cliche' : 'faca'));
+      if (!l.length) return r(`Não achei ${cli ? 'clichê' : 'faca'} com "${termos.join(' ')}".`, { acoes: [abrir(t)] });
+      return r(`${cli ? '🖋️ Clichês' : '🔪 Facas'} com "${termos.join(' ')}":\n` + l.slice(0, 15).map((x) => `• ${x.codigo || x.numero || '—'} · ${x.nome || '—'}${x.medidas || x.medida_produto ? ' · ' + (x.medidas || x.medida_produto) : ''}${x.localizacao || x.local_armazenamento ? ' · local: ' + (x.localizacao || x.local_armazenamento) : ''}${x.quantidade_atual != null ? ' · ' + _jlN(x.quantidade_atual) + ' un' : ''}`).join('\n'), { acoes: [abrir(t)] });
+    }
+  }
+  // ---- compras de papelão recentes ----
+  if (temQualquer('compra de papelao', 'compras de papelao', 'ultima compra', 'ultimas compras', 'compras de chapa') && !navVerbo) {
+    const l = (await _jlTabela('compras_chapas').catch(() => [])).filter((c) => !/cancel/i.test(c.status || '')).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    const termos = _jlTermos(n).filter((w) => !/^(compra|compras|papelao|chapa|chapas|ultima|ultimas|de)$/.test(w));
+    const f = termos.length ? l.filter((c) => _jvMatchTexto([c.fornecedor, c.fornecedor_nome, c.numero_compra, c.status], termos.join(' '))) : l;
+    return r(`🛒 Compras de papelão${termos.length ? ' "' + termos.join(' ') + '"' : ''} (mais recentes):\n` + (f.slice(0, 10).map((c) => `• CMP-${String(c.numero_compra || '').padStart(3, '0')} · ${c.fornecedor || c.fornecedor_nome || '—'} · ${_jlData(c.data_compra || c.created_at)} · ${c.status || '—'}`).join('\n') || 'nenhuma'), { acoes: [{ tipo: 'abrir_tela', pagina: 'compras-papelao' }] });
+  }
+
   // ---- listas de OFs ----
   const falaOf = temQualquer('of', 'ofs', 'pedido', 'pedidos', 'ordem', 'ordens', 'entrega', 'entregas', 'producao');
   const atras = /\batrasad/.test(n), urg = /\burgent/.test(n), abertas = /\b(em aberto|abertas|aberta|pendente|pendentes)\b/.test(n);
@@ -35394,7 +35447,7 @@ async function _jarvisLocal({ pergunta, nome, admin }) {
   // "OFs do cliente X" / "pedidos da BRQ"
   let cliTxt = '';
   const mCli = n.match(/\b(?:ofs|of|pedidos|pedido|entregas)\s+(?:do|da|de|dos|das)\s+(?:cliente\s+)?(.+)$/);
-  if (mCli && !/^(semana|mes|hoje|amanha|dia|maquina)/.test(mCli[1])) cliTxt = mCli[1].replace(/\b(em aberto|abertas|aberta|atrasadas|atrasada|urgentes|concluidas|desta semana|da semana|de hoje|de amanha|este mes|deste mes)\b/g, '').trim();
+  if (mCli && !/^(semana|mes|hoje|amanha|dia|maquina)/.test(mCli[1])) cliTxt = mCli[1].replace(/^(vendedor|vendedora|representante)\s+/, '').replace(/\b(em aberto|abertas|aberta|atrasadas|atrasada|urgentes|concluidas|desta semana|da semana|de hoje|de amanha|este mes|deste mes)\b/g, '').trim();
   if (falaOf && (atras || urg || abertas || diaAlvo || semana || quantas || cliTxt || /\bconcluid/.test(n))) {
     const l = await _jlOfs();
     const a = {};
