@@ -87437,7 +87437,7 @@ window.__perTxt = function (p) {
   }
   function linhaItem(t) {
     var p = t.split(' · '), num = /^\d+\.\s/.test(t);
-    if (num) return '<li class="djv-li num"><span>' + esc(t.replace(/^(\d+)\.\s*/, '$1')) + '</span><div>' + esc(t.replace(/^\d+\.\s*/, '')) + '</div></li>';
+    if (num) return '<li class="djv-li num"><span>' + esc((t.match(/^\d+/) || [''])[0]) + '</span><div>' + esc(t.replace(/^\d+\.\s*/, '')) + '</div></li>';
     return '<li class="djv-li"><b>' + esc(p[0]) + '</b>' + (p.length > 1 ? '<div class="djv-meta">' + p.slice(1).map(function (x) { var w = /atrasad/i.test(x) ? ' w' : (/urgent|🔥/i.test(x) ? ' u' : ''); return '<span class="djv-chip' + w + '">' + esc(x) + '</span>'; }).join('') + '</div>' : '') + '</li>';
   }
   function botoesAcao(acoes) {
@@ -87492,7 +87492,7 @@ window.__perTxt = function (p) {
     if (!S.hist.length) { box.innerHTML = boasVindas(); mostrarPainel(-1); return; }
     box.innerHTML = S.hist.map(function (m, i) {
       if (m.de === 'eu') return '<div class="djv-m eu"><div class="djv-b">' + esc(m.t) + '</div></div>';
-      var p = partes(m.t), longo = p.itens.length > 3;
+      var p = partes(m.t), passos = p.itens.length && /^\d+\.\s/.test(p.itens[0]), longo = !passos && p.itens.length > 3;
       var corpo = '<b class="djv-bt">' + esc(p.titulo) + '</b>' + (p.itens.length ? '<ul class="djv-ul pq">' + p.itens.slice(0, longo ? 3 : 99).map(linhaItem).join('') + '</ul>' : '') + (p.txts.length ? p.txts.map(function (t) { return '<p>' + esc(t) + '</p>'; }).join('') : '');
       var res = m.res != null ? m.res : -1;
       return '<div class="djv-m ia"><span class="djv-mava">🤖</span><div class="djv-b">' + corpo + (longo ? '<button type="button" class="djv-vertudo" data-ver="' + res + '">Ver os ' + p.itens.length + ' no painel →</button>' : '')
