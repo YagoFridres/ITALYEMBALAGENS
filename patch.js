@@ -87098,8 +87098,10 @@ window.__perTxt = function (p) {
     for (var k = 1; k < 4; k++) s += '<line x1="' + tx[k] + '" y1="' + ty + '" x2="' + tx[k] + '" y2="' + (ty + rh * 8) + '" stroke="#000" stroke-width="0.2"/>';
     // arte do cliente
     if (D.img) s += '<image x="180" y="' + (ty + rh * 8 + 4) + '" width="108" height="' + (188 - (ty + rh * 8) - 8) + '" preserveAspectRatio="xMidYMid meet" href="' + D.img + '" xlink:href="' + D.img + '"/>';
+    // aviso do cliente (ex.: entregar quando tiver carga)
+    if (D.alerta) s += '<rect x="7" y="63.6" width="' + Math.min(166, 8 + String(D.alerta).length * 1.75) + '" height="5.4" rx="1" fill="#fde047"/>' + T(9, 67.6, corte(D.alerta, 90), 3.3, true);
     // desenho
-    s += planificacao(D, 6, 63, 169, 124);
+    s += planificacao(D, 6, D.alerta ? 69 : 63, 169, D.alerta ? 118 : 124);
     // rodapé
     if (D.obs_rodape) s += T(148.5, 199, corte(D.obs_rodape, 95), 5, true, 'middle');
     s += '</svg>';
@@ -87142,7 +87144,7 @@ window.__perTxt = function (p) {
   }
 
   /* ---------- dados: OF + cliente + ficha guardada ---------- */
-  var CAMPOS_CLIENTE = ['entrega_por', 'transp_nome', 'entrega_end', 'ponto_ref', 'contato', 'cp', 'horario', 'pedido_por', 'obs_rodape', 'enviar_laudo', 'fantasia', 'ie', 'cep', 'razao', 'telefone', 'email', 'endereco'];
+  var CAMPOS_CLIENTE = ['alerta', 'entrega_por', 'transp_nome', 'entrega_end', 'ponto_ref', 'contato', 'cp', 'horario', 'pedido_por', 'obs_rodape', 'enviar_laudo', 'fantasia', 'ie', 'cep', 'razao', 'telefone', 'email', 'endereco'];
   var FORA_DO_MODELO = ['data_pedido', 'data_entrega', 'quantidade', 'of_numero', 'qtd_chapas', 'retalho', 'empresa', 'vendedor'];
   function lista(j) { return Array.isArray(j) ? j : ((j && (j.data || j.rows)) || []); }
   function acharOF(ref) {
@@ -87160,12 +87162,16 @@ window.__perTxt = function (p) {
     var emp = String(o.emp_id || o.empId || 'E1').toUpperCase();
     return {
       empresa: /^E[123]$/.test(emp) ? emp : 'E1', of_numero: String(o.of || o.numero || ''), entrega_por: 'italy',
-      razao: String(c.rs || c.razao_social || o.cliNome || o.cliente_nome || '').toUpperCase(), fantasia: c.nome || '', cnpj: c.cnpj || c.documento || '', ie: c.ie || '',
+      razao: String(c.rs || c.razao_social || o.cliNome || o.cliente_nome || '').toUpperCase(), fantasia: c.fantasia || c.nome || '', cnpj: c.cnpj || c.documento || '', ie: c.ie || '',
       endereco: c.endereco || '', cep: c.cep || '', cidade: [c.cidade || o.cidade_entrega || '', c.uf || ''].filter(Boolean).join('/'), telefone: c.tel || c.telefone || '', email: c.email || '', cp: c.pagto || '',
+      // 02/12: dados da ficha que ficam no cadastro do cliente
+      contato: c.contato_comprador || c.contato || '', horario: c.horario_recebimento || '', entrega_end: c.endereco_entrega || '', ponto_ref: c.ponto_referencia || '',
+      entrega_por: c.entrega_por === 'transp' ? 'transp' : 'italy', transp_nome: c.transportadora || '', pedido_por: c.pedido_feito_por || '', enviar_laudo: !!c.enviar_laudo, paletizado: !!c.paletizar,
+      alerta: c.obs_ficha_alerta || '',
       vendedor: o.vendNome || o.vendedor || '', papel: o.gramatura_nome || (o.gramatura ? o.gramatura + 'g' : ''), cor_papel: 'pardo',
       ref_caixa: o.descricao || o.produto || '', modelo_caixa: o.tipo_caixa || '', quantidade: String(o.qtd_pedida || o.qtd || o.quantidade || ''),
       data_pedido: String(o.data_pedido || o.dia || o.created_at || '').slice(0, 10), data_entrega: String(o.data_entrega || o.ent || '').slice(0, 10),
-      impressao: !!cores, cores: cores, img: img, obs_rodape: '',
+      impressao: !!cores, cores: cores, img: img, obs_rodape: c.obs_ficha || '',
       desenho: comp && larg ? { modelo: 'chapa', cols: String(comp), rows: String(larg), cola: false } : { modelo: '8_tampas', cols: '', rows: '', cola: true }
     };
   }
@@ -87179,7 +87185,8 @@ window.__perTxt = function (p) {
       var o = r[0], c = r[1] && (r[1].data || r[1]), f = r[2] || {}, D = base(o, c), aviso = '';
       if (f.propria && f.propria.dados) { D = Object.assign(D, f.propria.dados); aviso = 'Ficha desta OF (salva antes).'; }
       else {
-        if (f.doCliente && f.doCliente.dados) CAMPOS_CLIENTE.forEach(function (k) { var v = f.doCliente.dados[k]; if (v !== undefined && v !== '' && v !== null) D[k] = v; });
+        // o cadastro do cliente manda; a última ficha do cliente só completa o que estiver vazio
+        if (f.doCliente && f.doCliente.dados) CAMPOS_CLIENTE.forEach(function (k) { var v = f.doCliente.dados[k]; if (v !== undefined && v !== '' && v !== null && (D[k] === '' || D[k] == null || D[k] === false)) D[k] = v; });
         if (f.modelo && f.modelo.dados) { Object.keys(f.modelo.dados).forEach(function (k) { if (FORA_DO_MODELO.indexOf(k) < 0) D[k] = f.modelo.dados[k]; }); aviso = '✓ Desenho, medidas e dados copiados da última ficha deste produto (OF ' + (f.modelo.of_numero || '—') + '). Confira e imprima.'; }
         else aviso = 'Ficha montada com os dados da OF e do cliente. Escolha o modelo e as medidas do desenho — no próximo pedido deste produto já vem tudo pronto.';
       }
@@ -87223,7 +87230,7 @@ window.__perTxt = function (p) {
       + inp('papel', 'Papel', 'w2') + sel('cor_papel', 'Cor do papel', [['pardo', 'Pardo'], ['branco', 'Branco']]) + inp('chapa_utilizada', 'Chapa utilizada') + inp('qtd_chapas', 'Quantidade (chapas)')
       + inp('ref_caixa', 'Ref. caixa', 'w2') + inp('modelo_caixa', 'Modelo caixa') + inp('quantidade', 'Quantidade') + inp('retalho', 'Retalho') + inp('fardos', 'Fardos') + chk('paletizado', 'Paletizado') + chk('furacao', 'Furação') + '</div></fieldset>'
       + '<fieldset><legend>Impressão e observação</legend><div class="dfo-g">' + chk('impressao', 'Tem impressão') + inp('cliche', 'Clichê caixa nº') + inp('cores', 'Cores', 'w2')
-      + inp('obs_rodape', 'Observação em destaque (rodapé)', 'w2', 'ex.: *Dobrar e amarrar fardos com 10 caixas')
+      + inp('obs_rodape', 'Observação em destaque (rodapé)', 'w2', 'ex.: *Dobrar e amarrar fardos com 10 caixas') + inp('alerta', 'Aviso em amarelo (entrega/produção)', 'w2', 'ex.: Entregar quando tiver carga pra lá')
       + '<div class="w2 dfo-img"><span>Imagem/arte da caixa (lado direito da ficha)</span>' + (D.img ? '<img src="' + esc(D.img) + '" alt="">' : '<i>sem imagem</i>') + '<label class="dfo-b">📷 Trocar imagem<input type="file" accept="image/*" data-img hidden></label>' + (D.img ? '<button type="button" class="dfo-b" data-a="semimg">Tirar imagem</button>' : '') + '</div></div></fieldset>'
       + '</form><div class="dfo-prev"><div class="dfo-folha" data-folha></div></div></div>';
     document.body.appendChild(ed);
@@ -87310,6 +87317,86 @@ window.__perTxt = function (p) {
     + '.dfo-menu{position:fixed;z-index:100500;width:300px;background:var(--s1,#0f172a);border:1px solid var(--border,#334155);border-radius:12px;padding:6px;box-shadow:0 18px 40px rgba(0,0,0,.45);display:grid;gap:4px}.dfo-menu button{display:grid;gap:2px;text-align:left;padding:9px 11px;border-radius:9px;border:0;background:transparent;color:var(--text,#e2e8f0);font:inherit;cursor:pointer;width:100%}.dfo-menu button:hover{background:var(--s2,#1e293b)}.dfo-menu b{font-size:13.5px}.dfo-menu span{font-size:12px;color:var(--text2,#94a3b8)}'
     + '@media (max-width:1000px){.dfo-c{grid-template-columns:1fr}.dfo-tabsm{display:flex}.dfo-c[data-vis="form"] .dfo-prev,.dfo-c[data-vis="prev"] .dfo-form{display:none}.dfo-bts{width:100%;margin-left:0}.dfo-bts .dfo-b{flex:1 1 auto;justify-content:center}}@media (max-width:640px){.dfo-g{grid-template-columns:1fr}.dfo-sub{display:none}}'
     + 'html[data-theme="light"] #dfo-ed{background:#f1f5f9}html[data-theme="light"] .dfo-form legend{color:#1d4ed8}';
+  document.head.appendChild(css);
+})();
+
+
+/* ===== 02/12: CLIENTE — "Dados da ficha da OF" (fantasia, IE, CEP, C.P., entrega, contato do comprador, horário…)
+ * Aparece na janela do cliente; salva junto com o cadastro. A Ficha da OF usa esses dados para sair completa. ===== */
+(function () {
+  if (window.__dsCliFicha) return; window.__dsCliFicha = true;
+  var CAMPOS = [
+    ['fantasia', 'Nome fantasia', 't'], ['ie', 'Inscrição estadual', 't'], ['cep', 'CEP', 't'], ['codigo', 'Código do cliente', 't'],
+    ['pagto', 'Condição de pagamento (C.P.)', 't', 'ex.: Bol 28/42/56 · Ch.28/56 · AV.'], ['contato_comprador', 'Contato do comprador', 't', 'nome e telefone'],
+    ['horario_recebimento', 'Horário de recebimento', 't', 'ex.: Até as 17 horas · Horário comercial'],
+    ['endereco_entrega', 'Endereço de entrega (se for outro)', 't', '', 1], ['ponto_referencia', 'Ponto de referência', 't', 'ex.: ao lado da CDL', 1],
+    ['entrega_por', 'Entrega', 's', [['italy', 'Italy (própria)'], ['transp', 'Transportadora']]], ['transportadora', 'Transportadora', 't'],
+    ['pedido_feito_por', 'Pedido costuma vir por', 's', [['', '—'], ['W', 'W — WhatsApp'], ['E', 'E — E-mail'], ['P', 'P — Pessoalmente']]],
+    ['enviar_laudo', 'Enviar laudo de qualidade', 'c'], ['paletizar', 'Paletizar', 'c'],
+    ['obs_ficha', 'Observação em destaque na ficha (rodapé)', 't', 'ex.: *Dobrar e amarrar fardos com 10 caixas', 1],
+    ['obs_ficha_alerta', 'Aviso para a produção/entrega', 't', 'ex.: Entregar quando tiver carga pra lá', 1]
+  ];
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function tk() { try { return localStorage.getItem('token') || ''; } catch (_) { return ''; } }
+  function bloco() {
+    return '<details class="dcf-box" open><summary>📄 Dados da ficha da OF <small>— saem na folha de produção</small></summary><div class="dcf-g">'
+      + CAMPOS.map(function (c) {
+        var id = 'clf-' + c[0], w = c[4] ? ' dcf-w' : '';
+        if (c[2] === 'c') return '<label class="dcf-ck"><input type="checkbox" id="' + id + '"> ' + c[1] + '</label>';
+        if (c[2] === 's') return '<label class="' + w + '">' + c[1] + '<select id="' + id + '">' + c[3].map(function (o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('') + '</select></label>';
+        return '<label class="' + w + '">' + c[1] + '<input id="' + id + '" autocomplete="off"' + (c[3] ? ' placeholder="' + esc(c[3]) + '"' : '') + '></label>';
+      }).join('') + '</div></details>';
+  }
+  function preencher(d) {
+    CAMPOS.forEach(function (c) {
+      var e = document.getElementById('clf-' + c[0]); if (!e) return;
+      if (c[2] === 'c') e.checked = !!d[c[0]];
+      else e.value = d[c[0]] == null ? (c[0] === 'entrega_por' ? 'italy' : '') : String(d[c[0]]);
+    });
+  }
+  function ler() {
+    var o = {};
+    CAMPOS.forEach(function (c) { var e = document.getElementById('clf-' + c[0]); if (!e) return; o[c[0]] = c[2] === 'c' ? !!e.checked : String(e.value || '').trim(); });
+    return o;
+  }
+  var ultimoId = null;
+  setInterval(function () {
+    var m = document.getElementById('modal-cli'); if (!m) return;
+    var aberto = m.classList.contains('open') || m.classList.contains('show') || getComputedStyle(m).display !== 'none';
+    if (!aberto) { ultimoId = null; return; }
+    var fg = m.querySelector('.fg'); if (!fg) return;
+    if (!m.querySelector('.dcf-box')) { fg.insertAdjacentHTML('afterend', bloco()); ultimoId = null; }
+    var id = String((document.getElementById('cli-id') || {}).value || (typeof window.CLIENTE_ATUAL_ID !== 'undefined' ? window.CLIENTE_ATUAL_ID : '') || '').trim();
+    if (id === 'undefined' || id === 'null') id = '';
+    var chave = id || 'novo';
+    if (ultimoId === chave) return; ultimoId = chave;
+    preencher({});
+    if (id) fetch((window.API_BASE || '') + '/api/clientes/' + encodeURIComponent(id), { headers: { Authorization: 'Bearer ' + tk() } }).then(function (r) { return r.json(); }).then(function (j) { var d = j && (j.data || j); if (d && d.id === id) preencher(d); }).catch(function () {});
+  }, 400);
+  // salvar: junta os campos da ficha no PUT do cliente; no cadastro novo, grava logo depois de criar
+  var f0 = window.fetch;
+  window.fetch = function (u, o) {
+    var url = String(u && u.url || u || ''), m = String(o && o.method || 'GET').toUpperCase();
+    var box = document.querySelector('#modal-cli .dcf-box');
+    if (!box || !o || !/\/api\/clientes(\/[0-9a-f-]{36})?(\?|$)/i.test(url.replace(/^https?:\/\/[^/]+/, '')) || (m !== 'PUT' && m !== 'POST')) return f0.apply(this, arguments);
+    var extra = ler();
+    if (m === 'PUT') {
+      try { var b = JSON.parse(o.body || '{}'); Object.assign(b, extra); o = Object.assign({}, o, { body: JSON.stringify(b) }); } catch (_) {}
+      return f0.call(this, u, o);
+    }
+    if (/\/api\/clientes\/?(\?|$)/.test(url.replace(/^https?:\/\/[^/]+/, ''))) {
+      return f0.apply(this, arguments).then(function (r) {
+        r.clone().json().then(function (j) { var d = j && (j.data || j); if (d && d.id) f0((window.API_BASE || '') + '/api/clientes/' + encodeURIComponent(d.id), { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tk() }, body: JSON.stringify(extra) }).catch(function () {}); }).catch(function () {});
+        return r;
+      });
+    }
+    return f0.apply(this, arguments);
+  };
+  var css = document.createElement('style');
+  css.textContent = '.dcf-box{margin:12px 0 4px;border:1px solid var(--border,#334155);border-radius:12px;padding:8px 12px;background:color-mix(in srgb,var(--accent,#3b82f6) 5%,transparent)}.dcf-box summary{cursor:pointer;font-weight:800;font-size:.85rem;padding:4px 0}.dcf-box summary small{font-weight:500;color:var(--text3,#94a3b8)}'
+    + '.dcf-g{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin-top:8px}.dcf-g label{display:grid;gap:4px;font-size:.72rem;font-weight:700;color:var(--text2,#94a3b8);text-transform:uppercase;letter-spacing:.02em}.dcf-g .dcf-w{grid-column:1/-1}'
+    + '.dcf-g input:not([type=checkbox]),.dcf-g select{width:100%;min-height:38px;box-sizing:border-box}.dcf-g label.dcf-ck{display:flex;align-items:center;gap:8px;text-transform:none;font-size:.85rem;color:var(--text,#e2e8f0);min-height:38px}.dcf-ck input{width:18px;height:18px}'
+    + '@media (max-width:640px){.dcf-g{grid-template-columns:1fr}}';
   document.head.appendChild(css);
 })();
 

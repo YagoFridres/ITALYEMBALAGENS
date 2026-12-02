@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261202112407';
-const SW_RUNTIME_VERSION = '20261202112407';
+const PATCH_RUNTIME_VERSION = '20261202140943';
+const SW_RUNTIME_VERSION = '20261202140943';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -5583,6 +5583,11 @@ function clientesPayload(p) {
     cidades_entrega: 'cidades_entrega',
     ie: 'ie',
     inscricao_estadual: 'ie',
+    // 02/12: dados da ficha da OF (folha de produção)
+    fantasia: 'fantasia', nome_fantasia: 'fantasia', cep: 'cep', pagto: 'pagto', condicao_pagamento: 'pagto', codigo: 'codigo',
+    endereco_entrega: 'endereco_entrega', ponto_referencia: 'ponto_referencia', contato_comprador: 'contato_comprador',
+    horario_recebimento: 'horario_recebimento', entrega_por: 'entrega_por', transportadora: 'transportadora',
+    pedido_feito_por: 'pedido_feito_por', enviar_laudo: 'enviar_laudo', paletizar: 'paletizar', obs_ficha: 'obs_ficha', obs_ficha_alerta: 'obs_ficha_alerta',
   };
   Object.entries(map).forEach(([from, to]) => {
     if (b[from] !== undefined) out[to] = b[from];
@@ -5598,7 +5603,8 @@ function clientesPayload(p) {
   }
   out.updated_at = new Date().toISOString();
   // campo apagado no formulário ('' ) vira null para realmente apagar no banco
-  const _apagaveis = ['rs', 'cnpj', 'cpf', 'tel', 'email', 'cidade', 'uf', 'endereco', 'contato', 'observacoes', 'ramo', 'telefone', 'documento', 'ie'];
+  const _apagaveis = ['rs', 'cnpj', 'cpf', 'tel', 'email', 'cidade', 'uf', 'endereco', 'contato', 'observacoes', 'ramo', 'telefone', 'documento', 'ie',
+    'fantasia', 'cep', 'pagto', 'codigo', 'endereco_entrega', 'ponto_referencia', 'contato_comprador', 'horario_recebimento', 'transportadora', 'pedido_feito_por', 'obs_ficha', 'obs_ficha_alerta', 'entrega_por'];
   Object.keys(out).forEach(k => {
     if (out[k] === undefined) delete out[k];
     else if (out[k] === '') { if (_apagaveis.includes(k)) out[k] = null; else delete out[k]; }
