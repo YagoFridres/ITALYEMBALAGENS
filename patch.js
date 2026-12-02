@@ -87324,7 +87324,7 @@ window.__perTxt = function (p) {
 /* ===== 02/12: CLIENTE — "Dados da ficha da OF" (fantasia, IE, CEP, C.P., entrega, contato do comprador, horário…)
  * Aparece na janela do cliente; salva junto com o cadastro. A Ficha da OF usa esses dados para sair completa. ===== */
 (function () {
-  if (window.__dsCliFicha) return; window.__dsCliFicha = true;
+  if (window.__dsCliDadosFichaOF) return; window.__dsCliDadosFichaOF = true;
   var CAMPOS = [
     ['fantasia', 'Nome fantasia', 't'], ['ie', 'Inscrição estadual', 't'], ['cep', 'CEP', 't'], ['codigo', 'Código do cliente', 't'],
     ['pagto', 'Condição de pagamento (C.P.)', 't', 'ex.: Bol 28/42/56 · Ch.28/56 · AV.'], ['contato_comprador', 'Contato do comprador', 't', 'nome e telefone'],
