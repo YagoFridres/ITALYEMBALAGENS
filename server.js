@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261202104851';
-const SW_RUNTIME_VERSION = '20261202104851';
+const PATCH_RUNTIME_VERSION = '20261202111920';
+const SW_RUNTIME_VERSION = '20261202111920';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -28485,6 +28485,36 @@ app.delete('/api/laudos/:id', authMiddleware, async (req, res) => {
     const { error } = await supabase.from('laudos_qualidade').update({ excluido: true, alterado_por: String(req.usuario?.nome || ''), updated_at: new Date().toISOString() }).eq('id', String(req.params.id));
     if (error) throw error;
     return ok(res, { excluido: true });
+  } catch (e) { return res.status(500).json({ ok: false, error: String(e.message || e) }); }
+});
+
+/* ===== 02/12: FICHA DA OF (folha de produção com o desenho da caixa) ===== */
+function _fichaProdKey(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim().slice(0, 200); }
+// devolve a ficha desta OF; se não tiver, a última do MESMO cliente + produto (modelo) e a última do cliente (cabeçalho)
+app.get('/api/of-fichas/:ofId', authMiddleware, async (req, res) => {
+  try {
+    setNoCache(res);
+    const ofId = String(req.params.ofId || '');
+    const { data: propria } = await supabase.from('of_fichas').select('*').eq('of_id', ofId).maybeSingle();
+    const cli = String(req.query.cliente_id || ''), pk = _fichaProdKey(req.query.produto || '');
+    let modelo = null, doCliente = null;
+    if (!propria && /^[0-9a-f-]{36}$/i.test(cli)) {
+      if (pk) { const { data } = await supabase.from('of_fichas').select('*').eq('cliente_id', cli).eq('produto_key', pk).order('updated_at', { ascending: false }).limit(1); modelo = (data || [])[0] || null; }
+      const { data: d2 } = await supabase.from('of_fichas').select('*').eq('cliente_id', cli).order('updated_at', { ascending: false }).limit(1); doCliente = (d2 || [])[0] || null;
+    }
+    return ok(res, { propria: propria || null, modelo, doCliente });
+  } catch (e) { return res.status(500).json({ ok: false, error: String(e.message || e) }); }
+});
+app.put('/api/of-fichas/:ofId', authMiddleware, async (req, res) => {
+  try {
+    const ofId = String(req.params.ofId || '');
+    if (!/^[0-9a-f-]{36}$/i.test(ofId)) return res.status(400).json({ ok: false, error: 'OF inválida' });
+    const b = req.body || {};
+    const row = { of_id: ofId, of_numero: String(b.of_numero || '').slice(0, 30) || null, cliente_id: /^[0-9a-f-]{36}$/i.test(String(b.cliente_id || '')) ? b.cliente_id : null,
+      produto_key: _fichaProdKey(b.produto) || null, dados: (b.dados && typeof b.dados === 'object') ? b.dados : {}, alterado_por: String(req.usuario?.nome || ''), updated_at: new Date().toISOString() };
+    const { data, error } = await supabase.from('of_fichas').upsert(row, { onConflict: 'of_id' }).select('*').single();
+    if (error) throw error;
+    return ok(res, data);
   } catch (e) { return res.status(500).json({ ok: false, error: String(e.message || e) }); }
 });
 
