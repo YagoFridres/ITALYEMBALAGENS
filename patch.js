@@ -87179,7 +87179,8 @@ window.__perTxt = function (p) {
   function itensSvg(D, x, y, w, h) {
     var ls = String(D.itens || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean).slice(0, 16);
     if (!ls.length) return '';
-    var fs = Math.min(5.6, (h - 6) / ls.length / 1.45), out = '';
+    var temOf = ls.some(function (l) { return /→|->/.test(l); }), larg = Math.max.apply(null, ls.map(function (l) { return l.split(/\s*(?:→|->)\s*/)[0].length; }));
+    var fs = Math.min(5.6, (h - 6) / ls.length / 1.45, (w - (temOf ? 17 : 0)) / (Math.max(larg, 8) * 0.6)), out = '';
     ls.forEach(function (l, i) {
       var yy = y + 6 + i * fs * 1.45, m = l.split(/\s*(?:→|->)\s*/);
       var zero = /^0+\s*-/.test(l);
@@ -87379,7 +87380,7 @@ window.__perTxt = function (p) {
       contato: c.contato_comprador || c.contato || '', horario: c.horario_recebimento || '', entrega_end: c.endereco_entrega || '', ponto_ref: c.ponto_referencia || '',
       entrega_por: c.entrega_por === 'transp' ? 'transp' : 'italy', transp_nome: c.transportadora || '', pedido_por: c.pedido_feito_por || '', enviar_laudo: !!c.enviar_laudo, paletizado: !!c.paletizar,
       alerta: c.obs_ficha_alerta || '',
-      vendedor: o.vendNome || o.vendedor || '', papel: o.gramatura_nome || (o.gramatura ? o.gramatura + 'g' : ''), cor_papel: 'pardo',
+      vendedor: o.vendNome || o.vendedor || '', papel: (ehPizza(o) || /SALGAD/.test(norm(o.tipo_caixa))) ? '' : (o.gramatura_nome || (o.gramatura ? o.gramatura + 'g' : '')), cor_papel: 'pardo',
       ref_caixa: o.descricao || o.produto || '', modelo_caixa: o.tipo_caixa || '', quantidade: String(o.qtd_pedida || o.qtd || o.quantidade || ''),
       data_pedido: String(o.data_pedido || o.dia || o.created_at || '').slice(0, 10), data_entrega: String(o.data_entrega || o.ent || '').slice(0, 10),
       impressao: !!cores, cores: cores, img: img, obs_rodape: c.obs_ficha || '', precos: rs.precos || '', itens: rs.itens || '', sg_fundo: rs.sg_fundo || '',
