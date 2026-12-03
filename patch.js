@@ -87108,7 +87108,8 @@ window.__perTxt = function (p) {
   function peca(m, cols, rows, cola, x, y, w, h) {
     var W = somar(cols), H = somar(rows), piz = m === 'pizza';
     var top = piz ? 2 : 6, bot = 10, dir = piz ? 2 : 16, aw = w - dir - 4, ah = h - top - bot;
-    var lim = m === 'cantoneira' ? 12 : piz ? 1e9 : 4, A = Math.max(1 / lim, Math.min(lim, W / H)), dw, dh;
+    // esquemático deitado, como nas ordens de vocês (a medida real vai nas cotas e no arquivo do Corel)
+    var A = piz ? W / H : Math.max(1.2, Math.min(m === 'cantoneira' ? 5 : 3.2, W / H)), dw, dh;
     if (A > aw / ah) { dw = aw; dh = aw / A; } else { dh = ah; dw = ah * A; }
     var x0 = x + 2 + (aw - dw) / 2, y0 = y + top + (ah - dh) / 2;
     var xs = bordas(x0, escala(cols, dw)), ys = bordas(y0, escala(rows, dh));
@@ -87357,7 +87358,7 @@ window.__perTxt = function (p) {
       ed.querySelectorAll('[data-cl]').forEach(function (e) { e.hidden = !(m === '8_tampas' || m === '4_tampas' || m === 'livre' || m === 'chapa'); });
       var cols = nums(D.desenho.cols), rows = nums(D.desenho.rows), W = cols.reduce(function (s, v) { return s + v; }, 0), H = rows.reduce(function (s, v) { return s + v; }, 0);
       var chapa = (Number(o.dim_comprimento) || 0) && (Number(o.dim_largura) || 0) ? Number(o.dim_comprimento) + ' x ' + Number(o.dim_largura) : '';
-      ed.querySelector('[data-tot]').innerHTML = m === 'texto' ? '' : (W && H ? 'Tamanho total do desenho: <b>' + fmt(W) + ' x ' + fmt(H) + ' mm</b>' + (chapa ? ' · medida na OF: ' + chapa : '') : 'Preencha as colunas e as linhas (ou use "Montar").');
+      ed.querySelector('[data-tot]').innerHTML = m === 'texto' ? '' : (W && H ? 'Tamanho total do desenho: <b>' + fmt(W) + ' x ' + fmt(H) + (m === 'pizza' && Math.max(W, H) <= 150 ? ' cm' : ' mm') + '</b>' + (chapa ? ' · medida na OF: ' + chapa : '') : 'Preencha as colunas e as linhas (ou use "Montar").');
     }
     function atualizar() { clearTimeout(tm); tm = setTimeout(function () { folha.innerHTML = fichaSvg(D, true); folha.classList.toggle('com-ov', !!(D.imagens && D.imagens.length)); }, 80); vis(); }
     // 03/12: logos/imagens por cima do desenho — várias, arrastáveis, só gravam no "Salvar"
