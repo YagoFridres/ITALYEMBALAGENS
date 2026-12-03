@@ -87003,7 +87003,7 @@ window.__perTxt = function (p) {
    * e o tamanho total embaixo. Na ficha o desenho é esquemático (legível); no Corel sai em tamanho real. */
   var MODELOS = [
     ['pizza', 'Pizza (octogonal)', 'medida da caixa (ex.: 35 x 35)'],
-    ['salgado', 'Salgado', 'dois desenhos · aba + meio + aba'],
+    ['salgado', 'Salgado (fundo e tampa)', 'desenho do fundo e da tampa com as medidas de cada tamanho'],
     ['8_tampas', '8 Tampas', 'C + L + C + L + aba de cola · abas de L/2 em cima e embaixo'],
     ['4_tampas', '4 Tampas', 'C + L + C + L + aba de cola · abas só embaixo'],
     ['envoltoria', 'Envoltória', 'aba + A + C + A + aba · L + A + L + A + aba'],
@@ -87041,6 +87041,7 @@ window.__perTxt = function (p) {
     else if (/5 ?PAINE/.test(t)) m = '5_paineis';
     else if (/CANTONEIR/.test(tx)) m = 'cantoneira';
     var dz = { modelo: m, cols: '', rows: '', cola: false }, r = null;
+    if (m === 'salgado') return dz; // salgado: fundo + tampa, medidas em texto
     if (!ESTRUT[m]) r = comp ? montarMedidas(m, comp, larg || comp, 0, 40) : null;
     else if (C && L && A) { r = montarMedidas(m, C, L, A, 40); dz.C = C; dz.L = L; dz.A = A; }
     if (r) { dz.cols = r.cols.join(' '); dz.rows = r.rows.join(' '); dz.cola = r.cola; }
@@ -87137,10 +87138,54 @@ window.__perTxt = function (p) {
       var tam = Math.min(9, (h - 10) / ls.length / 1.35);
       return ls.map(function (l, i) { return T(x + w / 2, y + (h - ls.length * tam * 1.35) / 2 + (i + 0.85) * tam * 1.35, l, tam, true, 'middle'); }).join('');
     }
+    if (d.modelo === 'salgado') return salgadoSvg(D, x, y, w, h);
     if (!nums(d.cols).length || !nums(d.rows).length) return T(x + w / 2, y + h / 2, 'Sem desenho — preencha as medidas', 4, false, 'middle', '#999');
     var p = pecasDe(d), gap = 3, ph = (h - (p.l.length - 1) * gap) / p.l.length, out = '';
     p.l.forEach(function (pc, k) { out += peca(p.m, pc[0], pc[1], d.cola, x, y + k * (ph + gap), w, ph); });
     if (p.falta && edit) out += T(x + w / 2, y + h - 0.5, 'Digite C, L e A da caixa e clique em "Montar" para sair o desenho completo', 2.8, true, 'middle', '#b45309');
+    return out;
+  }
+  // 03/12: salgado como nas ordens — FUNDO e TAMPA lado a lado, com as medidas de cada tamanho embaixo
+  function pecaSalgado(x, y, k, lw) {
+    function n(v) { return String(Math.round(v * 100) / 100); }
+    function R(a, b, w, h, ex) { return '<rect x="' + n(x + a * k) + '" y="' + n(y + b * k) + '" width="' + n(w * k) + '" height="' + n(h * k) + '" fill="none" stroke="#000" stroke-width="' + lw + '"' + (ex || '') + '/>'; }
+    function Ln(a1, b1, a2, b2, ex) { return '<line x1="' + n(x + a1 * k) + '" y1="' + n(y + b1 * k) + '" x2="' + n(x + a2 * k) + '" y2="' + n(y + b2 * k) + '" stroke="#000" stroke-width="' + lw + '"' + (ex || '') + '/>'; }
+    var o = '';
+    // abas laterais (cantos separados) e a peça do meio
+    [[0, 12], [88, 100]].forEach(function (c) { o += R(c[0], 5, 12, 20) + R(c[0], 25, 12, 115) + R(c[0], 140, 12, 20); });
+    o += '<polygon points="' + [[13.5, 2], [40, 2], [42, 0], [58, 0], [60, 2], [86.5, 2], [86.5, 165], [13.5, 165]].map(function (p) { return n(x + p[0] * k) + ',' + n(y + p[1] * k); }).join(' ') + '" fill="none" stroke="#000" stroke-width="' + lw + '"/>';
+    o += Ln(13.5, 25, 86.5, 25) + Ln(13.5, 140, 86.5, 140);
+    var tr = ' stroke-dasharray="' + n(4 * k) + ' ' + n(2.2 * k) + '" stroke-width="' + n(Math.max(lw * 2.5, 1.2 * k)) + '" stroke="#777"';
+    o += '<line x1="' + n(x + 13.5 * k) + '" y1="' + n(y + 13 * k) + '" x2="' + n(x + 86.5 * k) + '" y2="' + n(y + 13 * k) + '"' + tr + '/>';
+    o += '<line x1="' + n(x + 13.5 * k) + '" y1="' + n(y + 152 * k) + '" x2="' + n(x + 86.5 * k) + '" y2="' + n(y + 152 * k) + '"' + tr + '/>';
+    [30, 133].forEach(function (b) { o += '<rect x="' + n(x + 41 * k) + '" y="' + n(y + b * k) + '" width="' + n(18 * k) + '" height="' + n(2.6 * k) + '" rx="' + n(1.3 * k) + '" fill="#888" stroke="#555" stroke-width="' + lw + '"/>'; });
+    return o;
+  }
+  function salgadoSvg(D, x, y, w, h) {
+    var F = String(D.sg_fundo || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
+    var Tp = String(D.sg_tampa || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
+    var nl = Math.max(F.length, Tp.length, 1), fs = 4.2, th = 7 + nl * fs * 1.3, pw = w / 2 - 6, ph = h - th - 3;
+    var k = Math.min(pw / 100, ph / 165), dw = 100 * k, out = '';
+    [['FUNDO', F], ['TAMPA', Tp]].forEach(function (pc, i) {
+      var cx = x + w / 4 + i * w / 2, x0 = cx - dw / 2, y0 = y + 2;
+      out += pecaSalgado(x0, y0, k, 0.3);
+      var ty = y0 + 165 * k + 6;
+      out += T(cx, ty, pc[0], 4.4, true, 'middle');
+      pc[1].forEach(function (l, j) { out += T(cx, ty + 1.5 + (j + 1) * fs * 1.3, corte(l, 22), fs, true, 'middle'); });
+    });
+    return out;
+  }
+  // quantidades do pedido em negrito ao lado do desenho
+  function itensSvg(D, x, y, w, h) {
+    var ls = String(D.itens || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean).slice(0, 16);
+    if (!ls.length) return '';
+    var fs = Math.min(5.6, (h - 6) / ls.length / 1.45), out = '';
+    ls.forEach(function (l, i) {
+      var yy = y + 6 + i * fs * 1.45, m = l.split(/\s*(?:→|->)\s*/);
+      var zero = /^0+\s*-/.test(l);
+      out += T(x, yy, corte(m[0], Math.floor(w / (fs * 0.56))), fs, !zero, 'start', zero ? '#444' : '#000');
+      if (m[1]) out += T(x + w, yy, '→ ' + m[1], fs * 0.62, false, 'end', '#1d4ed8');
+    });
     return out;
   }
   function fichaSvg(D, edit) {
@@ -87176,10 +87221,22 @@ window.__perTxt = function (p) {
     // D: pedido
     var p = dmy(D.data_pedido), e = dmy(D.data_entrega);
     s += T(243, 12, 'Pedido:', 3.4) + T(258, 12, p.join('  '), 4, true) + T(243, 18, 'Entrega:', 3.4) + T(258, 18, e.join('  '), 4, true, 'start', '#000');
-    s += T(289, 25, 'Ref: ' + (D.ref || ''), 3.4, true, 'end') + T(289, 30, 'Tab ' + (D.tab || ''), 3.2, true, 'end');
-    s += caixa(243, 37, !!D.enviar_laudo) + T(246.8, 36.6, 'Enviar Laudo', 3);
-    s += T(266, 43, 'Pedido feito por', 2.9, false, 'middle');
-    ['W', 'E', 'P'].forEach(function (k, i) { var xx = 254 + i * 9; s += T(xx, 48.6, k, 3) + caixa(xx + 3, 48.6, D.pedido_por === k); });
+    var pr = String(D.precos || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean).slice(0, 12);
+    if (pr.length) {
+      // 03/12: preços do cliente por modelo/tamanho (ex.: Salgado P - 2,76 · 25x25 - 2,28), como nas ordens
+      s += '<line x1="240" y1="20.8" x2="292" y2="20.8" stroke="#000" stroke-width="0.25"/>';
+      var meio = Math.ceil(pr.length / 2), lh = Math.min(3.5, 19 / meio), ft = Math.min(2.7, lh * 0.82);
+      pr.forEach(function (l, i) { var col = i < meio ? 0 : 1, yy = 24.4 + (i % meio) * lh; s += T(col ? 290 : 242, yy, corte(l, 19), ft, true, col ? 'end' : 'start'); });
+      s += T(290, 46, (D.ref ? 'Ref: ' + D.ref + '   ' : '') + (D.tab ? 'Tab ' + D.tab : ''), 2.8, true, 'end');
+      s += caixa(242, 50, !!D.enviar_laudo, 2.3) + T(245.2, 49.8, 'Enviar Laudo', 2.6);
+      s += T(242, 54.6, 'Pedido feito por', 2.5);
+      ['W', 'E', 'P'].forEach(function (k, i) { var xx = 263.5 + i * 9.5; s += T(xx, 54.6, k, 2.8) + caixa(xx + 2.6, 54.6, D.pedido_por === k, 2.3); });
+    } else {
+      s += T(289, 25, 'Ref: ' + (D.ref || ''), 3.4, true, 'end') + T(289, 30, 'Tab ' + (D.tab || ''), 3.2, true, 'end');
+      s += caixa(243, 37, !!D.enviar_laudo) + T(246.8, 36.6, 'Enviar Laudo', 3);
+      s += T(266, 43, 'Pedido feito por', 2.9, false, 'middle');
+      ['W', 'E', 'P'].forEach(function (k, i) { var xx = 254 + i * 9; s += T(xx, 48.6, k, 3) + caixa(xx + 3, 48.6, D.pedido_por === k); });
+    }
     // linha impressão / cores / clichê
     s += T(8, 60.2, 'Impressão:', 3) + caixa(24.5, 60.2, !!D.impressao) + T(28, 60.2, 'S', 3) + caixa(31.5, 60.2, !D.impressao) + T(35, 60.2, 'N', 3);
     s += T(41, 60.2, 'Cores: ', 3) + T(50, 60.2, corte(D.cores || '', 34), 3, true) + T(112, 60.2, 'Clichê caixa nº: ', 3) + T(134, 60.2, corte(D.cliche || '', 18), 3, true);
@@ -87195,7 +87252,9 @@ window.__perTxt = function (p) {
     // aviso do cliente (ex.: entregar quando tiver carga)
     if (D.alerta) s += '<rect x="7" y="63.6" width="' + Math.min(166, 8 + String(D.alerta).length * 1.75) + '" height="5.4" rx="1" fill="#fde047"/>' + T(9, 67.6, corte(D.alerta, 90), 3.3, true);
     // desenho
-    s += planificacao(D, 6, D.alerta ? 69 : 63, 169, D.alerta ? 118 : 124, edit);
+    var temIt = !!String(D.itens || '').trim(), ay = D.alerta ? 69 : 63, ah = D.alerta ? 118 : 124;
+    s += planificacao(D, 6, ay, temIt ? 106 : 169, ah, edit);
+    if (temIt) s += itensSvg(D, 114, ay + 4, 59, ah - 8);
     // 03/12: logos/imagens por cima (o usuário arrasta para a melhor posição)
     (D.imagens || []).forEach(function (im, n) {
       if (!im || !im.src) return;
@@ -87255,7 +87314,48 @@ window.__perTxt = function (p) {
 
   /* ---------- dados: OF + cliente + ficha guardada ---------- */
   var CAMPOS_CLIENTE = ['alerta', 'entrega_por', 'transp_nome', 'entrega_end', 'ponto_ref', 'contato', 'cp', 'horario', 'pedido_por', 'obs_rodape', 'enviar_laudo', 'fantasia', 'ie', 'cep', 'razao', 'telefone', 'email', 'endereco'];
-  var FORA_DO_MODELO = ['data_pedido', 'data_entrega', 'quantidade', 'of_numero', 'qtd_chapas', 'retalho', 'empresa', 'vendedor'];
+  var FORA_DO_MODELO = ['data_pedido', 'data_entrega', 'quantidade', 'of_numero', 'qtd_chapas', 'retalho', 'empresa', 'vendedor', 'itens', 'precos'];
+  CAMPOS_CLIENTE.push('sg_tampa', 'tab');
+  /* 03/12: modelos do cliente (pizza 25x25, salgado P…) com o último preço e as quantidades deste pedido */
+  function ehPizza(x) { var t = norm(x.tipo_caixa) + ' ' + norm(x.gramatura_nome), c = +x.dim_comprimento || 0; return /PIZZ/.test(t) || (!norm(x.tipo_caixa) && c > 0 && c <= 150 && /PIZZ/.test(norm(x.cliNome || x.cliente_nome))); }
+  function familia(x) { return ehPizza(x) ? 'pz' : /SALGAD/.test(norm(x.tipo_caixa)) ? 'sg' : 'o:' + norm(x.tipo_caixa); }
+  function nomeModelo(x) {
+    var c = +x.dim_comprimento || 0, l = +x.dim_largura || 0;
+    if (ehPizza(x)) return c && c <= 150 ? c + 'x' + (l || c) : String(x.gramatura_nome || x.descricao || '');
+    if (/SALGAD/.test(norm(x.tipo_caixa))) { var tk = norm(x.descricao || x.produto).split(' ').filter(function (t) { return /^(P{1,3}|M|G{1,2})$/.test(t); }).pop(); return 'Salgado ' + (tk || norm(x.gramatura_nome).replace(/^SALGADOS? ?/, '')); }
+    return String(x.descricao || x.produto || '');
+  }
+  function ordemNome(a, b) {
+    var ord = ['SALGADO PPP', 'SALGADO PP', 'SALGADO P', 'SALGADO M', 'SALGADO G', 'SALGADO GG'], ia = ord.indexOf(norm(a)), ib = ord.indexOf(norm(b));
+    if (ia >= 0 || ib >= 0) return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+    var na = parseFloat(a), nb = parseFloat(b); if (isFinite(na) && isFinite(nb)) return na - nb;
+    return String(a).localeCompare(String(b));
+  }
+  function resumoCliente(o, hist) {
+    var cid = String(o.cliente_id || o.cli_id || o.cliId || ''); if (!cid) return null;
+    var dia = String(o.data_pedido || o.created_at || '').slice(0, 10);
+    var doCli = (hist || []).filter(function (x) { return String(x.cliente_id || x.cli_id || x.cliId || '') === cid && !/CANCEL/i.test(x.status || ''); });
+    var pedido = doCli.filter(function (x) { return String(x.data_pedido || x.created_at || '').slice(0, 10) === dia; });
+    if (!pedido.some(function (x) { return String(x.id) === String(o.id); })) pedido.push(o);
+    var fams = {}; pedido.forEach(function (x) { fams[familia(x)] = 1; });
+    var mod = {};
+    doCli.concat([o]).forEach(function (x) {
+      var f = familia(x); if (!fams[f]) return;
+      var nm = nomeModelo(x); if (!nm) return;
+      var m = mod[nm] || (mod[nm] = { nome: nm, fam: f, preco: 0, quando: '', qtd: 0, ofs: [] });
+      var q = String(x.created_at || x.data_pedido || ''), v = Number(x.valor_unitario || x.preco) || 0;
+      if (v > 0 && q >= m.quando) { m.preco = v; m.quando = q; }
+    });
+    pedido.forEach(function (x) { var m = mod[nomeModelo(x)]; if (!m) return; m.qtd += Number(x.qtd_pedida || x.qtd || x.quantidade) || 0; m.ofs.push(String(x.of || x.numero || '')); });
+    var lista = Object.keys(mod).map(function (k) { return mod[k]; }).filter(function (m) { return m.fam === 'pz' || m.fam === 'sg' || m.qtd > 0; });
+    lista.sort(function (a, b) { return a.fam === b.fam ? ordemNome(a.nome, b.nome) : (a.fam === 'sg' ? -1 : b.fam === 'sg' ? 1 : 0); });
+    var real = function (v) { return v.toFixed(2).replace('.', ','); };
+    var precos = lista.filter(function (m) { return m.preco > 0 && (m.fam === 'pz' || m.fam === 'sg'); }).map(function (m) { return m.nome + ' - ' + real(m.preco); }).join('\n');
+    var itens = lista.length > 1 || (lista[0] && (lista[0].fam === 'pz' || lista[0].fam === 'sg')) ? lista.slice().sort(function (a, b) { return a.fam === b.fam ? ordemNome(a.nome, b.nome) : (a.fam === 'pz' ? -1 : b.fam === 'pz' ? 1 : 0); }).map(function (m) { return m.qtd + ' - ' + (m.fam === 'pz' ? 'cx ' : '') + m.nome + (m.ofs.length ? ' → OF ' + m.ofs.join(', ') : ''); }).join('\n') : '';
+    var fundo = {}; doCli.forEach(function (x) { if (!/SALGAD/.test(norm(x.tipo_caixa))) return; var a = +x.dim_comprimento || 0, b = +x.dim_largura || 0; if (a > 50 && b > 50) fundo[Math.min(a, b) + ' x ' + Math.max(a, b)] = Math.min(a, b); });
+    var sg = Object.keys(fundo).sort(function (a, b) { return fundo[a] - fundo[b]; }).join('\n');
+    return { precos: precos, itens: itens, sg_fundo: sg };
+  }
   function lista(j) { return Array.isArray(j) ? j : ((j && (j.data || j.rows)) || []); }
   function acharOF(ref) {
     if (ref && typeof ref === 'object' && ref.id) return Promise.resolve(ref);
@@ -87264,8 +87364,8 @@ window.__perTxt = function (p) {
     if (o) return Promise.resolve(o);
     return api('GET', '/api/ofs?limit=5000').then(function (j) { return lista(j).filter(function (x) { return String(x.of || x.numero) === n || String(x.id) === n; })[0]; });
   }
-  function base(o, c) {
-    c = c || {};
+  function base(o, c, hist) {
+    c = c || {}; var rs = resumoCliente(o, hist) || {};
     var cores = (Array.isArray(o.cores_impressao) ? o.cores_impressao : []).map(function (x) { return x && (x.nome || x.name || x); }).filter(Boolean).join(' e ');
     var img = o.imagem_url || (Array.isArray(o.imgs) && o.imgs[0]) || '';
     var comp = Number(o.dim_comprimento || o.caixa_comprimento) || 0, larg = Number(o.dim_largura || o.caixa_largura) || 0;
@@ -87281,7 +87381,7 @@ window.__perTxt = function (p) {
       vendedor: o.vendNome || o.vendedor || '', papel: o.gramatura_nome || (o.gramatura ? o.gramatura + 'g' : ''), cor_papel: 'pardo',
       ref_caixa: o.descricao || o.produto || '', modelo_caixa: o.tipo_caixa || '', quantidade: String(o.qtd_pedida || o.qtd || o.quantidade || ''),
       data_pedido: String(o.data_pedido || o.dia || o.created_at || '').slice(0, 10), data_entrega: String(o.data_entrega || o.ent || '').slice(0, 10),
-      impressao: !!cores, cores: cores, img: img, obs_rodape: c.obs_ficha || '',
+      impressao: !!cores, cores: cores, img: img, obs_rodape: c.obs_ficha || '', precos: rs.precos || '', itens: rs.itens || '', sg_fundo: rs.sg_fundo || '',
       desenho: detectar(o, c), imagens: []
     };
   }
@@ -87290,9 +87390,10 @@ window.__perTxt = function (p) {
       if (!o) throw new Error('OF não encontrada');
       var cid = o.cliente_id || o.cli_id || o.cliId || '';
       return Promise.all([o, cid ? api('GET', '/api/clientes/' + encodeURIComponent(cid)).catch(function () { return null; }) : null,
-        api('GET', '/api/of-fichas/' + encodeURIComponent(o.id) + '?cliente_id=' + encodeURIComponent(cid) + '&produto=' + encodeURIComponent(o.descricao || o.produto || '')).catch(function () { return {}; }), logo()]);
+        api('GET', '/api/of-fichas/' + encodeURIComponent(o.id) + '?cliente_id=' + encodeURIComponent(cid) + '&produto=' + encodeURIComponent(o.descricao || o.produto || '')).catch(function () { return {}; }), logo(),
+        api('GET', '/api/ofs?limit=5000').then(lista).catch(function () { return [].concat(window.OFs || []); })]);
     }).then(function (r) {
-      var o = r[0], c = r[1] && (r[1].data || r[1]), f = r[2] || {}, D = base(o, c), aviso = '';
+      var o = r[0], c = r[1] && (r[1].data || r[1]), f = r[2] || {}, hist = r[4] || [], D = base(o, c, hist), aviso = '';
       if (f.propria && f.propria.dados) { D = Object.assign(D, f.propria.dados); aviso = 'Ficha desta OF (salva antes).'; }
       else {
         // o cadastro do cliente manda; a última ficha do cliente só completa o que estiver vazio
@@ -87301,7 +87402,7 @@ window.__perTxt = function (p) {
         else aviso = 'Ficha montada com os dados da OF e do cliente. Escolha o modelo e as medidas do desenho — no próximo pedido deste produto já vem tudo pronto.';
       }
       // dados que sempre vêm da OF atual
-      var b = base(o, c); ['of_numero', 'quantidade', 'data_pedido', 'data_entrega', 'empresa'].forEach(function (k) { if (!f.propria) D[k] = b[k]; });
+      var b = base(o, c, hist); ['of_numero', 'quantidade', 'data_pedido', 'data_entrega', 'empresa'].forEach(function (k) { if (!f.propria) D[k] = b[k]; });
       if (!D.img) D.img = b.img;
       // 03/12: modelo pelo tipo da OF (pizza, salgado, envoltória…) quando a ficha guardada era só a chapa
       if (!D.desenho || !D.desenho.modelo || (D.desenho.modelo === 'chapa' && b.desenho.modelo !== 'chapa')) D.desenho = b.desenho;
@@ -87331,11 +87432,13 @@ window.__perTxt = function (p) {
       + '<div class="w2 dfo-mont" data-mont><span>Montar pelas medidas da caixa (mm):</span><input class="dfo-in sm" data-m="C" placeholder="C" value="' + esc(dz.C || '') + '"><input class="dfo-in sm" data-m="L" placeholder="L" value="' + esc(dz.L || '') + '"><input class="dfo-in sm" data-m="A" placeholder="A" value="' + esc(dz.A || '') + '"><input class="dfo-in sm" data-m="aba" placeholder="aba" value="' + esc(dz.aba || '40') + '"><button type="button" class="dfo-b" data-a="montar">Montar</button></div>'
       + '<label class="w2" data-gr>Colunas (da esquerda para a direita, mm)<input class="dfo-in" data-dz="cols" value="' + esc(dz.cols || '') + '" placeholder="ex.: 40 303 183 303 183"></label>'
       + '<label class="w2" data-gr>Linhas (de cima para baixo, mm)<input class="dfo-in" data-dz="rows" value="' + esc(dz.rows || '') + '" placeholder="ex.: 93 55 93"></label>'
-      + '<label class="w2" data-sg>2º desenho do salgado — colunas (só se for diferente do 1º)<input class="dfo-in" data-dz="cols2" value="' + esc(dz.cols2 || '') + '" placeholder="igual ao 1º"></label>'
-      + '<label class="w2" data-sg>2º desenho do salgado — linhas<input class="dfo-in" data-dz="rows2" value="' + esc(dz.rows2 || '') + '" placeholder="igual ao 1º"></label>'
+      + '<label class="w2" data-sg>Medidas do FUNDO (uma por linha)<textarea class="dfo-in" data-k="sg_fundo" rows="3" placeholder="306 x 484&#10;400 x 635&#10;410 x 725">' + esc(D.sg_fundo || '') + '</textarea></label>'
+      + '<label class="w2" data-sg>Medidas da TAMPA (uma por linha)<textarea class="dfo-in" data-k="sg_tampa" rows="3" placeholder="320 x 506&#10;400 x 635&#10;406 x 716">' + esc(D.sg_tampa || '') + '</textarea></label>'
       + '<label class="w2" data-gr data-cl>Aba de cola (aparece só na faixa do meio)<select class="dfo-in" data-dz="cola"><option value=""' + (!dz.cola ? ' selected' : '') + '>Sem aba de cola</option><option value="esq"' + (dz.cola && dz.cola !== 'dir' ? ' selected' : '') + '>1ª coluna (esquerda)</option><option value="dir"' + (dz.cola === 'dir' ? ' selected' : '') + '>Última coluna (direita)</option></select></label>'
       + '<label class="w2" data-tx>Texto do desenho (uma linha por medida)<textarea class="dfo-in" data-dz="texto" rows="3" placeholder="FACA 550 x 750&#10;PAPEL 790 x 590">' + esc(dz.texto || '') + '</textarea></label>'
       + '<div class="w2 dfo-tot" data-tot></div>'
+      + '<label class="w2">Quantidades do pedido (saem em negrito ao lado do desenho — uma por linha)<textarea class="dfo-in" data-k="itens" rows="4" placeholder="50 - cx 35x35 → OF 5344">' + esc(D.itens || '') + '</textarea></label>'
+      + '<label class="w2">Preços do cliente (saem embaixo das datas — uma por linha)<textarea class="dfo-in" data-k="precos" rows="4" placeholder="Salgado P - 2,76&#10;25x25 - 2,28">' + esc(D.precos || '') + '</textarea></label>'
       + '<div class="w2 dfo-ovbox"><span>Logos e imagens sobre o desenho</span><div class="dfo-ovs" data-ovs></div><div class="dfo-ovbts"><label class="dfo-b">➕ Adicionar logo/imagem<input type="file" accept="image/*" multiple data-ovadd hidden></label>' + (D.img ? '<button type="button" class="dfo-b" data-a="ovarte">Pôr a arte da OF no desenho</button>' : '') + '</div><small>Arraste a imagem na ficha para posicionar · o quadradinho azul aumenta/diminui · o ✕ vermelho tira.</small></div></div></fieldset>'
       + '<fieldset><legend>Cliente</legend><div class="dfo-g">' + sel('empresa', 'Empresa (logo)', [['E1', 'Italy Embalagens'], ['E2', 'Cartoeste'], ['E3', 'Oestepack']]) + inp('of_numero', 'Nº da OF')
       + inp('razao', 'Razão social', 'w2') + inp('fantasia', 'Nome fantasia') + inp('cnpj', 'CNPJ') + inp('ie', 'Insc. estadual') + inp('cep', 'CEP') + inp('endereco', 'Endereço', 'w2')
@@ -87353,12 +87456,13 @@ window.__perTxt = function (p) {
     var folha = ed.querySelector('[data-folha]'), sujo = false, tm;
     function vis() {
       var m = D.desenho.modelo; ed.querySelectorAll('[data-tx]').forEach(function (e) { e.hidden = m !== 'texto'; }); ed.querySelectorAll('[data-gr]').forEach(function (e) { e.hidden = m === 'texto'; });
-      var mt = ed.querySelector('[data-mont]'); mt.hidden = m === 'texto' || m === 'livre';
+      ed.querySelectorAll('[data-gr]').forEach(function (e) { if (m === 'salgado') e.hidden = true; });
+      var mt = ed.querySelector('[data-mont]'); mt.hidden = m === 'texto' || m === 'livre' || m === 'salgado';
       ed.querySelectorAll('[data-sg]').forEach(function (e) { e.hidden = m !== 'salgado'; });
       ed.querySelectorAll('[data-cl]').forEach(function (e) { e.hidden = !(m === '8_tampas' || m === '4_tampas' || m === 'livre' || m === 'chapa'); });
       var cols = nums(D.desenho.cols), rows = nums(D.desenho.rows), W = cols.reduce(function (s, v) { return s + v; }, 0), H = rows.reduce(function (s, v) { return s + v; }, 0);
       var chapa = (Number(o.dim_comprimento) || 0) && (Number(o.dim_largura) || 0) ? Number(o.dim_comprimento) + ' x ' + Number(o.dim_largura) : '';
-      ed.querySelector('[data-tot]').innerHTML = m === 'texto' ? '' : (W && H ? 'Tamanho total do desenho: <b>' + fmt(W) + ' x ' + fmt(H) + (m === 'pizza' && Math.max(W, H) <= 150 ? ' cm' : ' mm') + '</b>' + (chapa ? ' · medida na OF: ' + chapa : '') : 'Preencha as colunas e as linhas (ou use "Montar").');
+      ed.querySelector('[data-tot]').innerHTML = m === 'texto' || m === 'salgado' ? '' : (W && H ? 'Tamanho total do desenho: <b>' + fmt(W) + ' x ' + fmt(H) + (m === 'pizza' && Math.max(W, H) <= 150 ? ' cm' : ' mm') + '</b>' + (chapa ? ' · medida na OF: ' + chapa : '') : 'Preencha as colunas e as linhas (ou use "Montar").');
     }
     function atualizar() { clearTimeout(tm); tm = setTimeout(function () { folha.innerHTML = fichaSvg(D, true); folha.classList.toggle('com-ov', !!(D.imagens && D.imagens.length)); }, 80); vis(); }
     // 03/12: logos/imagens por cima do desenho — várias, arrastáveis, só gravam no "Salvar"
