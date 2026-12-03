@@ -87180,12 +87180,13 @@ window.__perTxt = function (p) {
     var ls = String(D.itens || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean).slice(0, 16);
     if (!ls.length) return '';
     var temOf = ls.some(function (l) { return /→|->/.test(l); }), larg = Math.max.apply(null, ls.map(function (l) { return l.split(/\s*(?:→|->)\s*/)[0].length; }));
-    var fs = Math.min(5.6, (h - 6) / ls.length / 1.45, (w - (temOf ? 17 : 0)) / (Math.max(larg, 8) * 0.6)), out = '';
+    var fs = Math.min(5.6, (h - 6) / ls.length / 1.45, (w - (temOf ? 19 : 0)) / (Math.max(larg, 8) * 0.62)), out = '';
     ls.forEach(function (l, i) {
       var yy = y + 6 + i * fs * 1.45, m = l.split(/\s*(?:→|->)\s*/);
       var zero = /^0+\s*-/.test(l);
       out += T(x, yy, corte(m[0], Math.floor(w / (fs * 0.56))), fs, !zero, 'start', zero ? '#444' : '#000');
-      if (m[1]) out += T(x + w, yy, '→ ' + m[1], fs * 0.62, false, 'end', '#1d4ed8');
+      // OF logo depois do nome, no lugar da seta (nunca por cima do texto)
+      if (m[1]) out += T(Math.min(x + w - 13, x + corte(m[0], 99).length * fs * 0.6 + 1.6), yy, '→ ' + m[1], Math.min(fs * 0.62, 2.9), false, 'start', '#1d4ed8');
     });
     return out;
   }
