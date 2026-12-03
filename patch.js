@@ -87338,6 +87338,7 @@ window.__perTxt = function (p) {
     var pedido = doCli.filter(function (x) { return String(x.data_pedido || x.created_at || '').slice(0, 10) === dia; });
     if (!pedido.some(function (x) { return String(x.id) === String(o.id); })) pedido.push(o);
     var fams = {}; pedido.forEach(function (x) { fams[familia(x)] = 1; });
+    if (fams.pz || fams.sg) doCli.forEach(function (x) { var f = familia(x); if (f === 'pz' || f === 'sg') fams[f] = 1; }); // pizza e salgado andam juntos na ordem
     var mod = {};
     doCli.concat([o]).forEach(function (x) {
       var f = familia(x); if (!fams[f]) return;
