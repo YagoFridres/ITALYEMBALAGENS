@@ -86997,34 +86997,138 @@ window.__perTxt = function (p) {
   var LOGO = '';
   function logo() { if (LOGO) return Promise.resolve(LOGO); return paraDataUrl(location.origin + '/logo-italy.png').then(function (d) { LOGO = d; return d; }); }
 
-  /* ---------- medidas do desenho: modelos prontos (as medidas compensadas vocês ajustam) ---------- */
+  /* ---------- medidas do desenho: modelos prontos (as medidas compensadas vocês ajustam) ----------
+   * 03/12: desenhos no formato das ordens de vocês — pizza octogonal, salgado (2 desenhos), envoltória,
+   * 8 tampas (cola à direita), 5 painéis e cantoneira; medidas das colunas em cima, das linhas à direita
+   * e o tamanho total embaixo. Na ficha o desenho é esquemático (legível); no Corel sai em tamanho real. */
   var MODELOS = [
-    ['8_tampas', '8 Tampas', 'aba de cola + C + L + C + L · abas de L/2 em cima e embaixo'],
-    ['4_tampas', '4 Tampas', 'aba de cola + C + L + C + L · abas só embaixo'],
-    ['envoltoria', 'Envoltória', 'aba + A + C + A + aba · L/2 + A + L + A + L/2'],
-    ['5_paineis', '5 Painéis', 'A + L + A + L + A (ajuste as medidas)'],
-    ['cantoneira', 'Cantoneira', 'duas abas + comprimento'],
+    ['pizza', 'Pizza (octogonal)', 'medida da caixa (ex.: 35 x 35)'],
+    ['salgado', 'Salgado', 'dois desenhos · aba + meio + aba'],
+    ['8_tampas', '8 Tampas', 'C + L + C + L + aba de cola · abas de L/2 em cima e embaixo'],
+    ['4_tampas', '4 Tampas', 'C + L + C + L + aba de cola · abas só embaixo'],
+    ['envoltoria', 'Envoltória', 'aba + A + C + A + aba · L + A + L + A + aba'],
+    ['5_paineis', '5 Painéis', 'L + A + L + A + L · L + C + L'],
+    ['cantoneira', 'Cantoneira', 'comprimento · duas abas'],
     ['chapa', 'Chapa / chapado', 'só o retângulo da chapa'],
     ['texto', 'Só texto (faca/papel)', 'escreve as medidas em letras grandes (ex.: FACA 550 x 750 / PAPEL 790 x 590)'],
     ['livre', 'Livre', 'você digita as colunas e as linhas']
   ];
+  var ESTRUT = { '8_tampas': 1, '4_tampas': 1, envoltoria: 1, '5_paineis': 1 };
   function montarMedidas(m, C, L, A, aba) {
     C = +C || 0; L = +L || 0; A = +A || 0; aba = +aba || 40; var h = Math.round(L / 2);
-    if (m === '8_tampas') return { cols: [aba, C, L, C, L], rows: [h, A, h], cola: true };
-    if (m === '4_tampas') return { cols: [aba, C, L, C, L], rows: [A, h], cola: false };
-    if (m === 'envoltoria') return { cols: [aba, A, C, A, aba], rows: [h, A, L, A, h], cola: false };
-    if (m === '5_paineis') return { cols: [A, L, A, L, A], rows: [C], cola: false };
-    if (m === 'cantoneira') return { cols: [aba, aba], rows: [C], cola: false };
-    if (m === 'chapa') return { cols: [C], rows: [L], cola: false };
+    if (m === 'pizza') return { cols: [C], rows: [L || C], cola: false };
+    if (m === 'salgado') return { cols: [aba, Math.max(1, C - 2 * aba), aba], rows: [aba, Math.max(1, (L || C) - 2 * aba), aba], cola: false };
+    if (m === '8_tampas') return { cols: [C, L, C, L, aba], rows: [h, A, h], cola: 'dir' };
+    if (m === '4_tampas') return { cols: [C, L, C, L, aba], rows: [A, h], cola: 'dir' };
+    if (m === 'envoltoria') return { cols: [aba, A, C, A, aba], rows: [L, A, L, A, aba], cola: false };
+    if (m === '5_paineis') return { cols: [L, A, L, A, L], rows: [L, C, L], cola: false };
+    if (m === 'cantoneira') { var a = L ? Math.round(L / 2) : aba; return { cols: [C], rows: [a, a], cola: false }; }
+    if (m === 'chapa') return { cols: [C], rows: [L || C], cola: false };
     return null;
+  }
+  // modelo certo pelo tipo de caixa da OF (pizza, salgado, envoltória, 8 tampas…)
+  function detectar(o, c) {
+    c = c || {};
+    var t = norm(o.tipo_caixa || ''), tx = norm([o.tipo_caixa, o.descricao, o.produto, c.fantasia, c.nome, c.rs, o.cliNome, o.cliente_nome].join(' '));
+    var comp = Number(o.dim_comprimento || o.caixa_comprimento) || 0, larg = Number(o.dim_largura || o.caixa_largura) || 0;
+    var C = Number(o.caixa_comprimento) || 0, L = Number(o.caixa_largura) || 0, A = Number(o.caixa_altura) || 0;
+    var m = 'chapa';
+    if (/PIZZ/.test(t) || (!t && /PIZZ/.test(tx) && comp && comp <= 150)) m = 'pizza';
+    else if (/SALGAD/.test(t)) m = 'salgado';
+    else if (/ENVOLT/.test(t)) m = 'envoltoria';
+    else if (/8 ?TAMPA/.test(t)) m = '8_tampas';
+    else if (/4 ?TAMPA/.test(t)) m = '4_tampas';
+    else if (/5 ?PAINE/.test(t)) m = '5_paineis';
+    else if (/CANTONEIR/.test(tx)) m = 'cantoneira';
+    var dz = { modelo: m, cols: '', rows: '', cola: false }, r = null;
+    if (!ESTRUT[m]) r = comp ? montarMedidas(m, comp, larg || comp, 0, 40) : null;
+    else if (C && L && A) { r = montarMedidas(m, C, L, A, 40); dz.C = C; dz.L = L; dz.A = A; }
+    if (r) { dz.cols = r.cols.join(' '); dz.rows = r.rows.join(' '); dz.cola = r.cola; }
+    else if (comp && larg) { dz.cols = String(comp); dz.rows = String(larg); }
+    return dz;
   }
 
   /* ---------- desenho (SVG) ---------- */
   function T(x, y, t, s, b, anc, cor) { return '<text x="' + x.toFixed(2) + '" y="' + y.toFixed(2) + '" font-family="Helvetica, Arial, sans-serif" font-size="' + s + '"' + (b ? ' font-weight="bold"' : '') + (anc ? ' text-anchor="' + anc + '"' : '') + ' fill="' + (cor || '#000') + '">' + esc(t) + '</text>'; }
   function corte(t, n) { t = String(t == null ? '' : t); return t.length > n ? t.slice(0, n - 1) + '…' : t; }
   function caixa(x, y, ok, s) { s = s || 2.6; return '<rect x="' + x + '" y="' + (y - s + 0.3) + '" width="' + s + '" height="' + s + '" fill="none" stroke="#000" stroke-width="0.25"/>' + (ok ? T(x + s / 2, y - 0.1, 'X', s * 1.05, true, 'middle') : ''); }
+  function somar(a) { return a.reduce(function (s, v) { return s + v; }, 0); }
+  function rotulo(W, H) { return fmt(Math.max(W, H)) + ' x ' + fmt(Math.min(W, H)); }
+  // tamanhos na tela: esquemático (uma aba fina continua visível ao lado de um painel enorme)
+  function escala(vals, total) { var w = vals.map(function (v) { return Math.pow(Math.max(v, 0.0001), 0.65); }), s = somar(w); return w.map(function (v) { return v / s * total; }); }
+  function bordas(o, a) { var r = [o]; a.forEach(function (v) { r.push(r[r.length - 1] + v); }); return r; }
+  // linhas de corte/vinco de cada modelo; xs/ys = bordas das colunas/linhas
+  function formas(m, cola, xs, ys, lw) {
+    var nC = xs.length - 1, nR = ys.length - 1, out = '';
+    function n(v) { return String(Math.round(v * 100) / 100); }
+    function pin(fill) { return fill ? ' fill="' + fill + '" stroke="#000" stroke-width="' + lw + '"' : ' fill="none" stroke="#000" stroke-width="' + lw + '"'; }
+    function R(x, y, w, h, fill) { return '<rect x="' + n(x) + '" y="' + n(y) + '" width="' + n(w) + '" height="' + n(h) + '"' + pin(fill) + '/>'; }
+    function C(i, j, fill) { return R(xs[i], ys[j], xs[i + 1] - xs[i], ys[j + 1] - ys[j], fill); }
+    function P(pts, fill) { return '<polygon points="' + pts.map(function (p) { return n(p[0]) + ',' + n(p[1]); }).join(' ') + '"' + pin(fill) + '/>'; }
+    function Li(x1, y1, x2, y2, w2) { return '<line x1="' + n(x1) + '" y1="' + n(y1) + '" x2="' + n(x2) + '" y2="' + n(y2) + '" stroke="#000" stroke-width="' + (w2 || lw) + '"/>'; }
+    var X0 = xs[0], X1 = xs[nC], Y0 = ys[0], Y1 = ys[nR], i, j;
+    if (m === 'pizza') { var k = Math.min(X1 - X0, Y1 - Y0) * 0.2929; return P([[X0 + k, Y0], [X1 - k, Y0], [X1, Y0 + k], [X1, Y1 - k], [X1 - k, Y1], [X0 + k, Y1], [X0, Y1 - k], [X0, Y0 + k]]); }
+    if (m === 'envoltoria' && nC === 5 && nR === 5) {
+      for (i = 0; i < 5; i++) for (j = 0; j < 5; j++) { if (j === 2 && i !== 2) continue; out += C(i, j, (i === 0 || i === 4) ? '#c8c8c8' : ''); }
+      var kf = Math.min((xs[2] - xs[0]) * 0.35, (ys[3] - ys[2]) * 0.3);
+      out += P([[xs[2], ys[2]], [xs[0] + kf, ys[2]], [xs[0], ys[2] + kf], [xs[0], ys[3] - kf], [xs[0] + kf, ys[3]], [xs[2], ys[3]]]);
+      out += P([[xs[3], ys[2]], [xs[5] - kf, ys[2]], [xs[5], ys[2] + kf], [xs[5], ys[3] - kf], [xs[5] - kf, ys[3]], [xs[3], ys[3]]]);
+      return out;
+    }
+    if (m === '5_paineis' && nR >= 3) {
+      for (i = 0; i < nC; i++) for (j = 0; j < nR; j++) {
+        if (j === 0 || j === nR - 1) { var g = (xs[i + 1] - xs[i]) * 0.05; out += R(xs[i] + g / 2, ys[j], xs[i + 1] - xs[i] - g, ys[j + 1] - ys[j]); }
+        else out += C(i, j);
+      }
+      return out;
+    }
+    if (m === 'cantoneira') {
+      out += R(X0, Y0, X1 - X0, Y1 - Y0);
+      for (j = 1; j < nR; j++) out += Li(X0, ys[j], X1, ys[j]);
+      var e = Math.min(ys[1] - ys[0], (X1 - X0) * 0.06); out += Li(X0 + e, Y0, X0 + e, Y1) + Li(X1 - e, Y0, X1 - e, Y1);
+      return out;
+    }
+    if (m === 'salgado' && nC === 3 && nR === 3) {
+      for (i = 0; i < 3; i++) for (j = 0; j < 3; j++) { if (i !== 1 && j !== 1) continue; out += C(i, j); }
+      out += P([[xs[0], ys[1]], [xs[1], ys[0]], [xs[1], ys[1]]]) + P([[xs[2], ys[0]], [xs[3], ys[1]], [xs[2], ys[1]]]);
+      out += P([[xs[0], ys[2]], [xs[1], ys[2]], [xs[1], ys[3]]]) + P([[xs[2], ys[2]], [xs[3], ys[2]], [xs[2], ys[3]]]);
+      var mh = ys[2] - ys[1], dl = mh * 0.16, dd = Math.max((xs[2] - xs[1]) * 0.03, lw * 3);
+      [0.22, 0.62].forEach(function (f) { var yy = ys[1] + mh * f; out += Li(xs[1] + dd, yy, xs[1] + dd, yy + dl, lw * 3) + Li(xs[2] - dd, yy, xs[2] - dd, yy + dl, lw * 3); });
+      return out;
+    }
+    // grade (8 tampas, 4 tampas, chapa, livre): a aba de cola fica só na faixa do meio
+    var ci = cola === 'dir' ? nC - 1 : 0;
+    for (i = 0; i < nC; i++) for (j = 0; j < nR; j++) {
+      if (cola && nC >= 2 && i === ci && ((nR >= 3 && (j === 0 || j === nR - 1)) || (nR === 2 && j === 1))) continue;
+      out += C(i, j);
+    }
+    return out;
+  }
+  // um desenho com as cotas, dentro de (x,y,w,h) da ficha
+  function peca(m, cols, rows, cola, x, y, w, h) {
+    var W = somar(cols), H = somar(rows), piz = m === 'pizza';
+    var top = piz ? 2 : 6, bot = 10, dir = piz ? 2 : 16, aw = w - dir - 4, ah = h - top - bot;
+    var lim = m === 'cantoneira' ? 12 : piz ? 1e9 : 4, A = Math.max(1 / lim, Math.min(lim, W / H)), dw, dh;
+    if (A > aw / ah) { dw = aw; dh = aw / A; } else { dh = ah; dw = ah * A; }
+    var x0 = x + 2 + (aw - dw) / 2, y0 = y + top + (ah - dh) / 2;
+    var xs = bordas(x0, escala(cols, dw)), ys = bordas(y0, escala(rows, dh));
+    var out = formas(m, cola, xs, ys, 0.3);
+    if (!piz) {
+      cols.forEach(function (v, i) { var cw = xs[i + 1] - xs[i]; out += T((xs[i] + xs[i + 1]) / 2, y0 - 1.4, fmt(v), Math.min(3.4, Math.max(2.2, cw * 0.42)), true, 'middle'); });
+      rows.forEach(function (v, j) { out += T(xs[cols.length] + 1.8, (ys[j] + ys[j + 1]) / 2 + 1.2, fmt(v), 3.4, true, 'start'); });
+    }
+    out += T(x0 + dw / 2, y0 + dh + 7.2, rotulo(W, H), 5.2, true, 'middle');
+    return out;
+  }
+  function pecasDe(d) {
+    var m = d.modelo, cols = nums(d.cols), rows = nums(d.rows);
+    var mm = ESTRUT[m] && cols.length === 1 && rows.length === 1 ? 'chapa' : m; // ainda só a chapa: falta C·L·A
+    var l = [[cols, rows]];
+    if (m === 'salgado') l.push([nums(d.cols2).length ? nums(d.cols2) : cols, nums(d.rows2).length ? nums(d.rows2) : rows]);
+    return { m: mm, falta: mm !== m, l: l };
+  }
   // desenho da planificação dentro de uma área (x,y,w,h); devolve o svg
-  function planificacao(D, x, y, w, h) {
+  function planificacao(D, x, y, w, h, edit) {
     var d = D.desenho || {};
     if (d.modelo === 'texto') {
       var ls = String(d.texto || '').split('\n').filter(function (l) { return l.trim(); });
@@ -87032,26 +87136,13 @@ window.__perTxt = function (p) {
       var tam = Math.min(9, (h - 10) / ls.length / 1.35);
       return ls.map(function (l, i) { return T(x + w / 2, y + (h - ls.length * tam * 1.35) / 2 + (i + 0.85) * tam * 1.35, l, tam, true, 'middle'); }).join('');
     }
-    var cols = nums(d.cols), rows = nums(d.rows);
-    if (!cols.length || !rows.length) return T(x + w / 2, y + h / 2, 'Sem desenho — preencha as medidas', 4, false, 'middle', '#999');
-    var W = cols.reduce(function (s, v) { return s + v; }, 0), H = rows.reduce(function (s, v) { return s + v; }, 0);
-    var sc = Math.min((w - 24) / W, (h - 22) / H), dw = W * sc, dh = H * sc;
-    var x0 = x + (w - 22 - dw) / 2 + 4, y0 = y + (h - 20 - dh) / 2 + 2, out = '';
-    var cola = !!d.cola && rows.length >= 3 && cols.length >= 2, ci = d.cola === 'dir' ? cols.length - 1 : 0, cx = x0;
-    cols.forEach(function (cw, i) {
-      var cy = y0;
-      rows.forEach(function (rh, j) {
-        if (!(cola && i === ci && (j === 0 || j === rows.length - 1))) out += '<rect x="' + cx.toFixed(2) + '" y="' + cy.toFixed(2) + '" width="' + (cw * sc).toFixed(2) + '" height="' + (rh * sc).toFixed(2) + '" fill="none" stroke="#000" stroke-width="0.3"/>';
-        cy += rh * sc;
-      });
-      out += T(cx + cw * sc / 2, y0 + dh + 4.6, fmt(cw), 3.4, true, 'middle');
-      cx += cw * sc;
-    });
-    var ry = y0; rows.forEach(function (rh) { out += T(x0 + dw + 2, ry + rh * sc / 2 + 1.2, fmt(rh), 3.4, true, 'start'); ry += rh * sc; });
-    out += T(x0 + dw / 2, y0 + dh + 11.5, fmt(W) + ' x ' + fmt(H), 5.2, true, 'middle');
+    if (!nums(d.cols).length || !nums(d.rows).length) return T(x + w / 2, y + h / 2, 'Sem desenho — preencha as medidas', 4, false, 'middle', '#999');
+    var p = pecasDe(d), gap = 3, ph = (h - (p.l.length - 1) * gap) / p.l.length, out = '';
+    p.l.forEach(function (pc, k) { out += peca(p.m, pc[0], pc[1], d.cola, x, y + k * (ph + gap), w, ph); });
+    if (p.falta && edit) out += T(x + w / 2, y + h - 0.5, 'Digite C, L e A da caixa e clique em "Montar" para sair o desenho completo', 2.8, true, 'middle', '#b45309');
     return out;
   }
-  function fichaSvg(D) {
+  function fichaSvg(D, edit) {
     var E = String(D.empresa || 'E1'), o = '';
     var s = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="297mm" height="210mm" viewBox="0 0 297 210">';
     s += '<rect x="0" y="0" width="297" height="210" fill="#fff"/>';
@@ -87103,7 +87194,16 @@ window.__perTxt = function (p) {
     // aviso do cliente (ex.: entregar quando tiver carga)
     if (D.alerta) s += '<rect x="7" y="63.6" width="' + Math.min(166, 8 + String(D.alerta).length * 1.75) + '" height="5.4" rx="1" fill="#fde047"/>' + T(9, 67.6, corte(D.alerta, 90), 3.3, true);
     // desenho
-    s += planificacao(D, 6, D.alerta ? 69 : 63, 169, D.alerta ? 118 : 124);
+    s += planificacao(D, 6, D.alerta ? 69 : 63, 169, D.alerta ? 118 : 124, edit);
+    // 03/12: logos/imagens por cima (o usuário arrasta para a melhor posição)
+    (D.imagens || []).forEach(function (im, n) {
+      if (!im || !im.src) return;
+      var g = '<image x="' + im.x.toFixed(2) + '" y="' + im.y.toFixed(2) + '" width="' + im.w.toFixed(2) + '" height="' + im.h.toFixed(2) + '" preserveAspectRatio="xMidYMid meet" href="' + im.src + '" xlink:href="' + im.src + '"/>';
+      if (!edit) { s += g; return; }
+      s += '<g data-ov="' + n + '" style="cursor:move">' + g + '<rect x="' + im.x.toFixed(2) + '" y="' + im.y.toFixed(2) + '" width="' + im.w.toFixed(2) + '" height="' + im.h.toFixed(2) + '" fill="#fff" fill-opacity="0.001" stroke="#2563eb" stroke-width="0.35" stroke-dasharray="1.5 1"/>'
+        + '<rect data-ovr="' + n + '" x="' + (im.x + im.w - 2.4).toFixed(2) + '" y="' + (im.y + im.h - 2.4).toFixed(2) + '" width="4.8" height="4.8" rx="0.8" fill="#2563eb" style="cursor:nwse-resize"/>'
+        + '<g data-ovx="' + n + '" style="cursor:pointer"><circle cx="' + (im.x + im.w).toFixed(2) + '" cy="' + im.y.toFixed(2) + '" r="2.8" fill="#dc2626"/>' + T(im.x + im.w, im.y + 1.2, '×', 4, true, 'middle', '#fff') + '</g></g>';
+    });
     // rodapé
     if (D.obs_rodape) s += T(148.5, 199, corte(D.obs_rodape, 95), 5, true, 'middle');
     s += '</svg>';
@@ -87111,19 +87211,26 @@ window.__perTxt = function (p) {
   }
   // desenho sozinho, em tamanho real (mm) — para abrir no CorelDRAW
   function desenhoSvg(D) {
-    var d = D.desenho || {}, cols = nums(d.cols), rows = nums(d.rows);
-    if (!cols.length || !rows.length) return '';
-    var W = cols.reduce(function (s, v) { return s + v; }, 0), H = rows.reduce(function (s, v) { return s + v; }, 0);
-    var m = 20, fs = Math.max(8, Math.min(30, Math.max(W, H) / 45)), lw = 0.5;
-    var PW = W + 2 * m + fs * 4, PH = H + 2 * m + fs * 4;
-    var s = '<svg xmlns="http://www.w3.org/2000/svg" width="' + PW + 'mm" height="' + PH + 'mm" viewBox="0 0 ' + PW + ' ' + PH + '"><g id="corte">';
-    var cola = !!d.cola && rows.length >= 3 && cols.length >= 2, ci = d.cola === 'dir' ? cols.length - 1 : 0, cx = m;
-    cols.forEach(function (cw, i) { var cy = m; rows.forEach(function (rh, j) { if (!(cola && i === ci && (j === 0 || j === rows.length - 1))) s += '<rect x="' + cx + '" y="' + cy + '" width="' + cw + '" height="' + rh + '" fill="none" stroke="#000" stroke-width="' + lw + '"/>'; cy += rh; }); cx += cw; });
-    s += '</g><g id="cotas">';
-    cx = m; cols.forEach(function (cw) { s += T(cx + cw / 2, m + H + fs * 1.3, fmt(cw), fs, true, 'middle'); cx += cw; });
-    var cy = m; rows.forEach(function (rh) { s += T(m + W + fs * 0.6, cy + rh / 2 + fs / 3, fmt(rh), fs, true, 'start'); cy += rh; });
-    s += T(m + W / 2, m + H + fs * 3, fmt(W) + ' x ' + fmt(H) + ' mm', fs * 1.2, true, 'middle');
-    s += '</g></svg>';
+    var d = D.desenho || {};
+    if (d.modelo === 'texto' || !nums(d.cols).length || !nums(d.rows).length) return '';
+    var p = pecasDe(d), f = 1;
+    if (p.m === 'pizza' && Math.max(somar(nums(d.cols)), somar(nums(d.rows))) <= 150) f = 10; // pizza em cm → mm
+    var l = p.l.map(function (pc) { return [pc[0].map(function (v) { return v * f; }), pc[1].map(function (v) { return v * f; })]; });
+    var Wm = Math.max.apply(null, l.map(function (pc) { return somar(pc[0]); })), Hm = Math.max.apply(null, l.map(function (pc) { return somar(pc[1]); }));
+    var fs = Math.max(8, Math.min(30, Math.max(Wm, Hm) / 45)), lw = 0.5, m = 20, gap = fs * 6;
+    var PW = Wm + 2 * m + fs * 5, PH = m + l.reduce(function (s, pc) { return s + somar(pc[1]) + fs * 2 + gap; }, 0) + m;
+    var corteS = '', cotas = '', y = m + fs * 2;
+    l.forEach(function (pc) {
+      var xs = bordas(m, pc[0]), ys = bordas(y, pc[1]), W = somar(pc[0]), H = somar(pc[1]);
+      corteS += formas(p.m, d.cola, xs, ys, lw);
+      if (p.m !== 'pizza') {
+        pc[0].forEach(function (v, i) { cotas += T((xs[i] + xs[i + 1]) / 2, y - fs * 0.5, fmt(v), fs, true, 'middle'); });
+        pc[1].forEach(function (v, j) { cotas += T(m + W + fs * 0.6, (ys[j] + ys[j + 1]) / 2 + fs / 3, fmt(v), fs, true, 'start'); });
+      }
+      cotas += T(m + W / 2, y + H + fs * 1.8, rotulo(W, H) + ' mm', fs * 1.2, true, 'middle');
+      y += H + fs * 2 + gap;
+    });
+    var s = '<svg xmlns="http://www.w3.org/2000/svg" width="' + PW + 'mm" height="' + PH + 'mm" viewBox="0 0 ' + PW + ' ' + PH + '"><g id="corte">' + corteS + '</g><g id="cotas">' + cotas + '</g></svg>';
     return { svg: s, w: PW, h: PH };
   }
 
@@ -87174,7 +87281,7 @@ window.__perTxt = function (p) {
       ref_caixa: o.descricao || o.produto || '', modelo_caixa: o.tipo_caixa || '', quantidade: String(o.qtd_pedida || o.qtd || o.quantidade || ''),
       data_pedido: String(o.data_pedido || o.dia || o.created_at || '').slice(0, 10), data_entrega: String(o.data_entrega || o.ent || '').slice(0, 10),
       impressao: !!cores, cores: cores, img: img, obs_rodape: c.obs_ficha || '',
-      desenho: comp && larg ? { modelo: 'chapa', cols: String(comp), rows: String(larg), cola: false } : { modelo: '8_tampas', cols: '', rows: '', cola: true }
+      desenho: detectar(o, c), imagens: []
     };
   }
   function abrir(ref) {
@@ -87195,6 +87302,9 @@ window.__perTxt = function (p) {
       // dados que sempre vêm da OF atual
       var b = base(o, c); ['of_numero', 'quantidade', 'data_pedido', 'data_entrega', 'empresa'].forEach(function (k) { if (!f.propria) D[k] = b[k]; });
       if (!D.img) D.img = b.img;
+      // 03/12: modelo pelo tipo da OF (pizza, salgado, envoltória…) quando a ficha guardada era só a chapa
+      if (!D.desenho || !D.desenho.modelo || (D.desenho.modelo === 'chapa' && b.desenho.modelo !== 'chapa')) D.desenho = b.desenho;
+      if (!Array.isArray(D.imagens)) D.imagens = [];
       return paraDataUrl(D.img).then(function (u) { if (u) D.img = u; else if (D.img && !/^data:/.test(D.img)) D.img = ''; editor(o, D, aviso, c); });
     }).catch(function (e) { toast('Não abriu a ficha: ' + e.message, 'var(--red)'); });
   }
@@ -87220,9 +87330,12 @@ window.__perTxt = function (p) {
       + '<div class="w2 dfo-mont" data-mont><span>Montar pelas medidas da caixa (mm):</span><input class="dfo-in sm" data-m="C" placeholder="C" value="' + esc(dz.C || '') + '"><input class="dfo-in sm" data-m="L" placeholder="L" value="' + esc(dz.L || '') + '"><input class="dfo-in sm" data-m="A" placeholder="A" value="' + esc(dz.A || '') + '"><input class="dfo-in sm" data-m="aba" placeholder="aba" value="' + esc(dz.aba || '40') + '"><button type="button" class="dfo-b" data-a="montar">Montar</button></div>'
       + '<label class="w2" data-gr>Colunas (da esquerda para a direita, mm)<input class="dfo-in" data-dz="cols" value="' + esc(dz.cols || '') + '" placeholder="ex.: 40 303 183 303 183"></label>'
       + '<label class="w2" data-gr>Linhas (de cima para baixo, mm)<input class="dfo-in" data-dz="rows" value="' + esc(dz.rows || '') + '" placeholder="ex.: 93 55 93"></label>'
-      + '<label class="w2" data-gr>Aba de cola (aparece só na faixa do meio)<select class="dfo-in" data-dz="cola"><option value=""' + (!dz.cola ? ' selected' : '') + '>Sem aba de cola</option><option value="esq"' + (dz.cola && dz.cola !== 'dir' ? ' selected' : '') + '>1ª coluna (esquerda)</option><option value="dir"' + (dz.cola === 'dir' ? ' selected' : '') + '>Última coluna (direita)</option></select></label>'
+      + '<label class="w2" data-sg>2º desenho do salgado — colunas (só se for diferente do 1º)<input class="dfo-in" data-dz="cols2" value="' + esc(dz.cols2 || '') + '" placeholder="igual ao 1º"></label>'
+      + '<label class="w2" data-sg>2º desenho do salgado — linhas<input class="dfo-in" data-dz="rows2" value="' + esc(dz.rows2 || '') + '" placeholder="igual ao 1º"></label>'
+      + '<label class="w2" data-gr data-cl>Aba de cola (aparece só na faixa do meio)<select class="dfo-in" data-dz="cola"><option value=""' + (!dz.cola ? ' selected' : '') + '>Sem aba de cola</option><option value="esq"' + (dz.cola && dz.cola !== 'dir' ? ' selected' : '') + '>1ª coluna (esquerda)</option><option value="dir"' + (dz.cola === 'dir' ? ' selected' : '') + '>Última coluna (direita)</option></select></label>'
       + '<label class="w2" data-tx>Texto do desenho (uma linha por medida)<textarea class="dfo-in" data-dz="texto" rows="3" placeholder="FACA 550 x 750&#10;PAPEL 790 x 590">' + esc(dz.texto || '') + '</textarea></label>'
-      + '<div class="w2 dfo-tot" data-tot></div></div></fieldset>'
+      + '<div class="w2 dfo-tot" data-tot></div>'
+      + '<div class="w2 dfo-ovbox"><span>Logos e imagens sobre o desenho</span><div class="dfo-ovs" data-ovs></div><div class="dfo-ovbts"><label class="dfo-b">➕ Adicionar logo/imagem<input type="file" accept="image/*" multiple data-ovadd hidden></label>' + (D.img ? '<button type="button" class="dfo-b" data-a="ovarte">Pôr a arte da OF no desenho</button>' : '') + '</div><small>Arraste a imagem na ficha para posicionar · o quadradinho azul aumenta/diminui · o ✕ vermelho tira.</small></div></div></fieldset>'
       + '<fieldset><legend>Cliente</legend><div class="dfo-g">' + sel('empresa', 'Empresa (logo)', [['E1', 'Italy Embalagens'], ['E2', 'Cartoeste'], ['E3', 'Oestepack']]) + inp('of_numero', 'Nº da OF')
       + inp('razao', 'Razão social', 'w2') + inp('fantasia', 'Nome fantasia') + inp('cnpj', 'CNPJ') + inp('ie', 'Insc. estadual') + inp('cep', 'CEP') + inp('endereco', 'Endereço', 'w2')
       + inp('entrega_end', 'Entrega (endereço)') + inp('ponto_ref', 'Ponto de referência') + inp('cidade', 'Cidade/UF') + inp('telefone', 'Telefone') + inp('contato', 'Contato comprador') + inp('email', 'E-mail')
@@ -87240,23 +87353,70 @@ window.__perTxt = function (p) {
     function vis() {
       var m = D.desenho.modelo; ed.querySelectorAll('[data-tx]').forEach(function (e) { e.hidden = m !== 'texto'; }); ed.querySelectorAll('[data-gr]').forEach(function (e) { e.hidden = m === 'texto'; });
       var mt = ed.querySelector('[data-mont]'); mt.hidden = m === 'texto' || m === 'livre';
+      ed.querySelectorAll('[data-sg]').forEach(function (e) { e.hidden = m !== 'salgado'; });
+      ed.querySelectorAll('[data-cl]').forEach(function (e) { e.hidden = !(m === '8_tampas' || m === '4_tampas' || m === 'livre' || m === 'chapa'); });
       var cols = nums(D.desenho.cols), rows = nums(D.desenho.rows), W = cols.reduce(function (s, v) { return s + v; }, 0), H = rows.reduce(function (s, v) { return s + v; }, 0);
       var chapa = (Number(o.dim_comprimento) || 0) && (Number(o.dim_largura) || 0) ? Number(o.dim_comprimento) + ' x ' + Number(o.dim_largura) : '';
       ed.querySelector('[data-tot]').innerHTML = m === 'texto' ? '' : (W && H ? 'Tamanho total do desenho: <b>' + fmt(W) + ' x ' + fmt(H) + ' mm</b>' + (chapa ? ' · medida na OF: ' + chapa : '') : 'Preencha as colunas e as linhas (ou use "Montar").');
     }
-    function atualizar() { clearTimeout(tm); tm = setTimeout(function () { folha.innerHTML = fichaSvg(D); }, 80); vis(); }
+    function atualizar() { clearTimeout(tm); tm = setTimeout(function () { folha.innerHTML = fichaSvg(D, true); folha.classList.toggle('com-ov', !!(D.imagens && D.imagens.length)); }, 80); vis(); }
+    // 03/12: logos/imagens por cima do desenho — várias, arrastáveis, só gravam no "Salvar"
+    function listaOv() {
+      var box = ed.querySelector('[data-ovs]'); if (!box) return;
+      box.innerHTML = (D.imagens || []).length ? D.imagens.map(function (im, i) { return '<span class="dfo-ov"><img src="' + esc(im.src) + '" alt=""><button type="button" class="dfo-b" data-ovdel="' + i + '" title="Tirar">✕</button></span>'; }).join('') : '<i>nenhuma</i>';
+    }
+    function addOv(src, r) {
+      D.imagens = D.imagens || []; var n = D.imagens.length, w = 45, h = w * (r || 1);
+      if (h > 60) { h = 60; w = h / (r || 1); }
+      D.imagens.push({ src: src, x: Math.max(6, 6 + 169 / 2 - w / 2 + n * 6), y: Math.max(64, 63 + 124 / 2 - h / 2 + n * 6), w: w, h: h });
+      sujo = true; listaOv(); atualizar();
+    }
+    function razao(src) { return new Promise(function (ok) { var im = new Image(); im.onload = function () { ok(im.naturalWidth ? im.naturalHeight / im.naturalWidth : 1); }; im.onerror = function () { ok(1); }; im.src = src; }); }
+    function comprimir(file) {
+      return new Promise(function (ok) {
+        var fr = new FileReader();
+        fr.onload = function () { var im = new Image(); im.onload = function () { var k = Math.min(1, 1400 / Math.max(im.width, im.height)), cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(im.width * k)); cv.height = Math.max(1, Math.round(im.height * k)); cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); var u = cv.toDataURL('image/png'); if (u.length > 900000) u = cv.toDataURL('image/jpeg', 0.86); ok({ src: u, r: cv.height / cv.width }); }; im.onerror = function () { ok(null); }; im.src = String(fr.result || ''); };
+        fr.onerror = function () { ok(null); }; fr.readAsDataURL(file);
+      });
+    }
+    var arr = null;
+    folha.addEventListener('pointerdown', function (e) {
+      var x = e.target.closest('[data-ovx]');
+      if (x) { e.preventDefault(); D.imagens.splice(+x.getAttribute('data-ovx'), 1); sujo = true; listaOv(); atualizar(); return; }
+      var g = e.target.closest('[data-ov]'); if (!g) return;
+      e.preventDefault(); var i = +g.getAttribute('data-ov'), im = D.imagens[i], sv = folha.querySelector('svg'); if (!im || !sv) return;
+      arr = { i: i, tam: !!e.target.closest('[data-ovr]'), sx: e.clientX, sy: e.clientY, k: 297 / sv.getBoundingClientRect().width, x: im.x, y: im.y, w: im.w, h: im.h, g: g };
+      try { folha.setPointerCapture(e.pointerId); } catch (_) {}
+    });
+    folha.addEventListener('pointermove', function (e) {
+      if (!arr) return; e.preventDefault();
+      var dx = (e.clientX - arr.sx) * arr.k, dy = (e.clientY - arr.sy) * arr.k, im = D.imagens[arr.i]; if (!im) return;
+      if (!arr.tam) { im.x = Math.max(0, Math.min(297 - im.w, arr.x + dx)); im.y = Math.max(0, Math.min(210 - im.h, arr.y + dy)); arr.g.setAttribute('transform', 'translate(' + (im.x - arr.x) + ' ' + (im.y - arr.y) + ')'); return; }
+      var r = arr.h / arr.w, nw = Math.max(6, Math.min(280, arr.w + Math.max(dx, dy / r))); im.w = nw; im.h = nw * r;
+      var el = arr.g.querySelector('image'), bx = arr.g.querySelector('rect:not([data-ovr])'), hd = arr.g.querySelector('[data-ovr]'), xx = arr.g.querySelector('[data-ovx]');
+      [el, bx].forEach(function (t) { t.setAttribute('width', nw); t.setAttribute('height', im.h); });
+      hd.setAttribute('x', im.x + nw - 2.4); hd.setAttribute('y', im.y + im.h - 2.4); xx.setAttribute('transform', 'translate(' + (nw - arr.w) + ' 0)');
+    });
+    function fimArraste() { if (!arr) return; arr = null; sujo = true; atualizar(); }
+    folha.addEventListener('pointerup', fimArraste); folha.addEventListener('pointercancel', fimArraste);
+    listaOv();
     atualizar();
     var form = ed.querySelector('.dfo-form');
     form.addEventListener('input', function (e) {
       var t = e.target; sujo = true;
       if (t.hasAttribute('data-k')) D[t.getAttribute('data-k')] = t.type === 'checkbox' ? t.checked : t.value;
-      else if (t.hasAttribute('data-dz')) D.desenho[t.getAttribute('data-dz')] = t.type === 'checkbox' ? t.checked : t.value;
+      else if (t.hasAttribute('data-dz')) { D.desenho[t.getAttribute('data-dz')] = t.type === 'checkbox' ? t.checked : t.value; if (t.getAttribute('data-dz') === 'modelo') autoMontar(); }
       else if (t.hasAttribute('data-m')) D.desenho[t.getAttribute('data-m')] = t.value;
       atualizar();
     });
     form.addEventListener('change', function (e) {
       var t = e.target;
       if (t.type === 'checkbox' || t.tagName === 'SELECT') t.dispatchEvent(new Event('input', { bubbles: true }));
+      if (t.hasAttribute('data-ovadd') && t.files && t.files.length) {
+        var fs = [].slice.call(t.files); t.value = '';
+        fs.reduce(function (pr, f) { return pr.then(function () { if (f.size > 8 * 1024 * 1024) { toast('Imagem grande demais (máx. 8 MB): ' + f.name, 'var(--red)'); return; } return comprimir(f).then(function (r) { if (r) addOv(r.src, r.r); }); }); }, Promise.resolve());
+        return;
+      }
       if (t.hasAttribute('data-img') && t.files && t.files[0]) {
         var f = t.files[0]; if (f.size > 3 * 1024 * 1024) return toast('Imagem grande demais (máx. 3 MB).', 'var(--red)');
         var fr = new FileReader(); fr.onload = function () { D.img = String(fr.result || ''); sujo = true; var box = ed.querySelector('.dfo-img'); var im = box.querySelector('img'); if (im) im.src = D.img; else { var i0 = box.querySelector('i'); if (i0) i0.outerHTML = '<img src="' + D.img + '" alt="">'; } atualizar(); }; fr.readAsDataURL(f);
@@ -87283,23 +87443,37 @@ window.__perTxt = function (p) {
       });
       setTimeout(function () { document.addEventListener('click', function f(ev) { if (!ev.target.closest('.dfo-menu')) { m.remove(); document.removeEventListener('click', f, true); } }, true); }, 0);
     }
+    function aplicar(r) {
+      D.desenho.cols = r.cols.join(' '); D.desenho.rows = r.rows.join(' '); D.desenho.cola = r.cola;
+      ed.querySelector('[data-dz="cols"]').value = D.desenho.cols; ed.querySelector('[data-dz="rows"]').value = D.desenho.rows; ed.querySelector('[data-dz="cola"]').value = r.cola === 'dir' ? 'dir' : (r.cola ? 'esq' : '');
+      sujo = true; atualizar();
+    }
+    // trocou o modelo: monta sozinho com o que já tem (C·L·A digitados ou a medida da OF)
+    function autoMontar() {
+      var g = function (k) { return +ed.querySelector('[data-m="' + k + '"]').value || 0; }, md = D.desenho.modelo, r = null;
+      var C = g('C'), L = g('L'), A = g('A'), aba = g('aba') || 40, comp = Number(o.dim_comprimento || o.caixa_comprimento) || 0, larg = Number(o.dim_largura || o.caixa_largura) || 0;
+      if (C && (L || ['chapa', 'cantoneira', 'pizza'].indexOf(md) >= 0) && (A || !ESTRUT[md])) r = montarMedidas(md, C, L, A, aba);
+      else if (!ESTRUT[md] && comp) r = montarMedidas(md, comp, larg || comp, 0, aba);
+      if (r) aplicar(r);
+    }
     ed.addEventListener('click', function (e) {
+      var od = e.target.closest('[data-ovdel]'); if (od) { D.imagens.splice(+od.getAttribute('data-ovdel'), 1); sujo = true; listaOv(); atualizar(); return; }
       var v = e.target.closest('[data-vista]'); if (v) { ed.querySelectorAll('[data-vista]').forEach(function (x) { x.classList.toggle('on', x === v); }); ed.querySelector('.dfo-c').setAttribute('data-vis', v.getAttribute('data-vista')); return; }
       var b = e.target.closest('[data-a]'); if (!b) return; var a = b.getAttribute('data-a');
       if (a === 'fechar') { if (!sujo || confirm('Fechar sem salvar a ficha?')) fechar(); return; }
       if (a === 'montar') {
-        var g = function (k) { return ed.querySelector('[data-m="' + k + '"]').value; };
-        var r = montarMedidas(D.desenho.modelo, g('C'), g('L'), g('A'), g('aba'));
-        if (!r || !(+g('C')) || ((D.desenho.modelo !== 'chapa' && D.desenho.modelo !== 'cantoneira') && !(+g('L')))) return toast('Digite C, L e A da caixa (em mm).', 'var(--red)');
-        D.desenho.cols = r.cols.join(' '); D.desenho.rows = r.rows.join(' '); D.desenho.cola = r.cola;
-        ed.querySelector('[data-dz="cols"]').value = D.desenho.cols; ed.querySelector('[data-dz="rows"]').value = D.desenho.rows; ed.querySelector('[data-dz="cola"]').value = r.cola ? 'esq' : '';
-        sujo = true; atualizar(); toast('Medidas montadas — ajuste as compensações se precisar.', 'var(--green)'); return;
+        var g = function (k) { return +ed.querySelector('[data-m="' + k + '"]').value || 0; }, md = D.desenho.modelo;
+        var r = montarMedidas(md, g('C'), g('L'), g('A'), g('aba'));
+        if (!r || !g('C') || (['chapa', 'cantoneira', 'pizza'].indexOf(md) < 0 && !g('L')) || (ESTRUT[md] && !g('A'))) return toast(ESTRUT[md] ? 'Digite C, L e A da caixa (em mm).' : 'Digite as medidas (C e L).', 'var(--red)');
+        aplicar(r); toast('Medidas montadas — ajuste as compensações se precisar.', 'var(--green)'); return;
       }
+      if (a === 'ovarte') { razao(D.img).then(function (r) { addOv(D.img, r); }); return; }
       if (a === 'semimg') { D.img = ''; sujo = true; var box = ed.querySelector('.dfo-img'); var im = box.querySelector('img'); if (im) im.outerHTML = '<i>sem imagem</i>'; b.remove(); atualizar(); return; }
       if (a === 'corel') return menuCorel(b);
       var solta = travar(b, a === 'salvar' ? 'Salvando…' : '…');
-      salvar().catch(function (er) { toast('Não salvou a ficha: ' + er.message, 'var(--red)'); }).then(function () {
-        if (a === 'salvar') { toast('✓ Ficha salva.', 'var(--green)'); return; }
+      // 03/12: só grava quando o usuário clica em Salvar (imprimir/PDF não salvam)
+      if (a === 'salvar') return salvar().then(function () { toast('✓ Ficha salva.', 'var(--green)'); }, function (er) { toast('Não salvou a ficha: ' + er.message, 'var(--red)'); }).then(solta, solta);
+      Promise.resolve().then(function () {
         if (a === 'imprimir') return imprimir(fichaSvg(D));
         if (a === 'pdf') { toast('Gerando o PDF da ficha…'); return svgParaPdf(fichaSvg(D), 297, 210, nomeBase() + ' - ficha.pdf').catch(function (er) { toast('Não gerou o PDF: ' + er.message, 'var(--red)'); }); }
       }).then(solta, solta);
@@ -87314,7 +87488,7 @@ window.__perTxt = function (p) {
     + '.dfo-c{flex:1;min-height:0;display:grid;grid-template-columns:minmax(380px,520px) 1fr}.dfo-form{overflow:auto;padding:14px 16px 40px;display:grid;gap:12px;align-content:start}.dfo-form fieldset{border:1px solid var(--border,#334155);border-radius:14px;padding:12px 14px;margin:0;background:var(--s1,#0f172a)}.dfo-form legend{padding:0 6px;font-weight:900;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:#60a5fa}'
     + '.dfo-g{display:grid;grid-template-columns:1fr 1fr;gap:10px}.dfo-g label{display:grid;gap:4px;font-size:12px;font-weight:800;color:var(--text2,#94a3b8)}.dfo-g .w2{grid-column:1/-1}.dfo-g [hidden]{display:none!important}.dfo-in{width:100%;min-height:40px;padding:0 10px;border-radius:10px;border:1px solid var(--border,#334155);background:var(--s2,#0b1220);color:var(--text,#e2e8f0);font:inherit;box-sizing:border-box}textarea.dfo-in{padding:8px 10px;min-height:70px}.dfo-in.sm{width:72px;min-height:38px}'
     + '.dfo-g label.dfo-ck{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--text,#e2e8f0);min-height:40px}.dfo-ck input{width:20px;height:20px}.dfo-mont{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;font-weight:800;color:var(--text2,#94a3b8)}.dfo-tot{font-size:13px;color:var(--text2,#94a3b8)}.dfo-tot b{color:var(--text,#e2e8f0)}'
-    + '.dfo-img{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;font-weight:800;color:var(--text2,#94a3b8)}.dfo-img img{max-height:70px;max-width:160px;border-radius:8px;background:#fff}.dfo-aviso{padding:10px 12px;border-radius:11px;border:1px solid rgba(59,130,246,.5);background:rgba(59,130,246,.1);font-size:13px;font-weight:700}'
+    + '.dfo-img{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;font-weight:800;color:var(--text2,#94a3b8)}.dfo-ovbox{display:grid;gap:8px;font-size:12px;font-weight:800;color:var(--text2,#94a3b8)}.dfo-ovbox small{font-weight:600}.dfo-ovs{display:flex;flex-wrap:wrap;gap:8px}.dfo-ov{display:inline-flex;align-items:center;gap:4px;padding:4px;border:1px solid var(--border,#334155);border-radius:10px}.dfo-ov img{height:44px;max-width:110px;background:#fff;border-radius:6px}.dfo-ov .dfo-b{min-height:32px;padding:0 9px}.dfo-ovbts{display:flex;gap:8px;flex-wrap:wrap}.dfo-folha.com-ov svg{touch-action:none}.dfo-img img{max-height:70px;max-width:160px;border-radius:8px;background:#fff}.dfo-aviso{padding:10px 12px;border-radius:11px;border:1px solid rgba(59,130,246,.5);background:rgba(59,130,246,.1);font-size:13px;font-weight:700}'
     + '.dfo-prev{background:#475569;overflow:auto;padding:16px;display:flex;justify-content:center;align-items:flex-start}.dfo-folha{width:100%;max-width:1120px;background:#fff;box-shadow:0 10px 30px rgba(0,0,0,.4)}.dfo-folha svg{display:block;width:100%;height:auto}'
     + '.dfo-menu{position:fixed;z-index:100500;width:300px;background:var(--s1,#0f172a);border:1px solid var(--border,#334155);border-radius:12px;padding:6px;box-shadow:0 18px 40px rgba(0,0,0,.45);display:grid;gap:4px}.dfo-menu button{display:grid;gap:2px;text-align:left;padding:9px 11px;border-radius:9px;border:0;background:transparent;color:var(--text,#e2e8f0);font:inherit;cursor:pointer;width:100%}.dfo-menu button:hover{background:var(--s2,#1e293b)}.dfo-menu b{font-size:13.5px}.dfo-menu span{font-size:12px;color:var(--text2,#94a3b8)}'
     + '@media (max-width:1000px){.dfo-c{grid-template-columns:1fr}.dfo-tabsm{display:flex}.dfo-c[data-vis="form"] .dfo-prev,.dfo-c[data-vis="prev"] .dfo-form{display:none}.dfo-bts{width:100%;margin-left:0}.dfo-bts .dfo-b{flex:1 1 auto;justify-content:center}}@media (max-width:640px){.dfo-g{grid-template-columns:1fr}.dfo-sub{display:none}}'
