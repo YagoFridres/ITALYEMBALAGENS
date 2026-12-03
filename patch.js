@@ -87317,7 +87317,12 @@ window.__perTxt = function (p) {
   /* ---------- dados: OF + cliente + ficha guardada ---------- */
   var CAMPOS_CLIENTE = ['alerta', 'entrega_por', 'transp_nome', 'entrega_end', 'ponto_ref', 'contato', 'cp', 'horario', 'pedido_por', 'obs_rodape', 'enviar_laudo', 'fantasia', 'ie', 'cep', 'razao', 'telefone', 'email', 'endereco'];
   var FORA_DO_MODELO = ['data_pedido', 'data_entrega', 'quantidade', 'of_numero', 'qtd_chapas', 'retalho', 'empresa', 'vendedor', 'itens', 'precos'];
-  CAMPOS_CLIENTE.push('sg_tampa', 'tab');
+  CAMPOS_CLIENTE.push('sg_tampa', 'tab', 'papel', 'cor_papel', 'chapa_utilizada');
+  // 03/12: tampa de cada fundo de salgado — vale para todos os clientes (preenche uma vez, o sistema aprende ao salvar)
+  var SG_CHAVE = 'ficha_salgado_tampas';
+  function chaveMed(l) { var n = String(l || '').match(/\d+(?:[.,]\d+)?/g) || []; return n.length >= 2 ? n.slice(0, 2).map(function (x) { return String(Number(x.replace(',', '.'))); }).join('x') : ''; }
+  function linhas(t) { return String(t || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean); }
+  function tampasDe(fundo, mapa) { var ls = linhas(fundo); if (!ls.length || !mapa) return ''; var r = ls.map(function (l) { return mapa[chaveMed(l)] || ''; }); return r.some(Boolean) ? r.map(function (x) { return x || '—'; }).join('\n') : ''; }
   /* 03/12: modelos do cliente (pizza 25x25, salgado P…) com o último preço e as quantidades deste pedido */
   function ehPizza(x) { var t = norm(x.tipo_caixa) + ' ' + norm(x.gramatura_nome), c = +x.dim_comprimento || 0; return /PIZZ/.test(t) || (!norm(x.tipo_caixa) && c > 0 && c <= 150 && /PIZZ/.test(norm(x.cliNome || x.cliente_nome))); }
   function familia(x) { return ehPizza(x) ? 'pz' : /SALGAD/.test(norm(x.tipo_caixa)) ? 'sg' : 'o:' + norm(x.tipo_caixa); }
@@ -87394,9 +87399,10 @@ window.__perTxt = function (p) {
       var cid = o.cliente_id || o.cli_id || o.cliId || '';
       return Promise.all([o, cid ? api('GET', '/api/clientes/' + encodeURIComponent(cid)).catch(function () { return null; }) : null,
         api('GET', '/api/of-fichas/' + encodeURIComponent(o.id) + '?cliente_id=' + encodeURIComponent(cid) + '&produto=' + encodeURIComponent(o.descricao || o.produto || '')).catch(function () { return {}; }), logo(),
-        api('GET', '/api/ofs?limit=5000').then(lista).catch(function () { return [].concat(window.OFs || []); })]);
+        api('GET', '/api/ofs?limit=5000').then(lista).catch(function () { return [].concat(window.OFs || []); }),
+        api('GET', '/api/configuracoes/' + SG_CHAVE).catch(function () { return null; })]);
     }).then(function (r) {
-      var o = r[0], c = r[1] && (r[1].data || r[1]), f = r[2] || {}, hist = r[4] || [], D = base(o, c, hist), aviso = '';
+      var o = r[0], c = r[1] && (r[1].data || r[1]), f = r[2] || {}, hist = r[4] || [], sgMapa = r[5] && typeof r[5] === 'object' ? r[5] : {}, D = base(o, c, hist), aviso = '';
       if (f.propria && f.propria.dados) { D = Object.assign(D, f.propria.dados); aviso = 'Ficha desta OF (salva antes).'; }
       else {
         // o cadastro do cliente manda; a última ficha do cliente só completa o que estiver vazio
@@ -87410,6 +87416,8 @@ window.__perTxt = function (p) {
       // 03/12: modelo pelo tipo da OF (pizza, salgado, envoltória…) quando a ficha guardada era só a chapa
       if (!D.desenho || !D.desenho.modelo || (D.desenho.modelo === 'chapa' && b.desenho.modelo !== 'chapa')) D.desenho = b.desenho;
       if (!Array.isArray(D.imagens)) D.imagens = [];
+      if (D.desenho && D.desenho.modelo === 'salgado' && (!linhas(D.sg_tampa).length || /—/.test(D.sg_tampa))) { var tp = tampasDe(D.sg_fundo, sgMapa); if (tp) D.sg_tampa = tp; }
+      D.__sgMapa = sgMapa;
       return paraDataUrl(D.img).then(function (u) { if (u) D.img = u; else if (D.img && !/^data:/.test(D.img)) D.img = ''; editor(o, D, aviso, c); });
     }).catch(function (e) { toast('Não abriu a ficha: ' + e.message, 'var(--red)'); });
   }
@@ -87531,7 +87539,15 @@ window.__perTxt = function (p) {
       }
     });
     function salvar() {
-      return api('PUT', '/api/of-fichas/' + encodeURIComponent(o.id), { of_numero: D.of_numero, cliente_id: o.cliente_id || o.cli_id || o.cliId || null, produto: o.descricao || o.produto || '', dados: D }).then(function () { sujo = false; });
+      var mapa = D.__sgMapa || {}; delete D.__sgMapa;
+      var dados = JSON.parse(JSON.stringify(D)); D.__sgMapa = mapa;
+      // salgado: guarda fundo → tampa para todos os clientes
+      if (D.desenho && D.desenho.modelo === 'salgado') {
+        var fu = linhas(D.sg_fundo), ta = linhas(D.sg_tampa), mudou = false;
+        fu.forEach(function (l, i) { var k = chaveMed(l), t = ta[i]; if (k && t && t !== '—' && chaveMed(t) && mapa[k] !== t) { mapa[k] = t; mudou = true; } });
+        if (mudou) api('PUT', '/api/configuracoes/' + SG_CHAVE, { valor: mapa }).catch(function () {});
+      }
+      return api('PUT', '/api/of-fichas/' + encodeURIComponent(o.id), { of_numero: D.of_numero, cliente_id: o.cliente_id || o.cli_id || o.cliId || null, produto: o.descricao || o.produto || '', dados: dados }).then(function () { sujo = false; });
     }
     function fechar() { ed.remove(); document.removeEventListener('keydown', kd, true); }
     function kd(ev) { if (ev.key === 'Escape' && !document.querySelector('.dfo-menu')) { ev.stopPropagation(); if (!sujo || confirm('Fechar sem salvar a ficha?')) fechar(); } }
