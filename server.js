@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204104502';
-const SW_RUNTIME_VERSION = '20261204104502';
+const PATCH_RUNTIME_VERSION = '20261204104643';
+const SW_RUNTIME_VERSION = '20261204104643';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -17189,11 +17189,12 @@ app.get('/api/relatorios/clientes-mais-compraram', authMiddleware, async (req, r
         if (!error && Array.isArray(data)) data.forEach((g) => gMap.set(String(g.id), Number(g.valor_unitario || 0) || 0));
       }
       extras.forEach((x) => {
-        const comp = Number(x?.dim_comprimento ?? x?.caixa_comprimento ?? 0) || 0;
-        const larg = Number(x?.dim_largura ?? x?.caixa_largura ?? 0) || 0;
+        let comp = Number(x?.dim_comprimento ?? x?.caixa_comprimento ?? 0) || 0;
+        let larg = Number(x?.dim_largura ?? x?.caixa_largura ?? 0) || 0;
+        if (comp > 0 && larg > 0 && comp <= 150 && larg <= 150) { comp *= 10; larg *= 10; } // pizza vem em cm (35 x 35)
         const vm2 = gMap.get(String(x?.gramatura_id || '')) || 0;
-        const qtd = Math.max(0, Math.trunc(Number(x?.qtd_produzida ?? x?.qtd ?? x?.quantidade ?? x?.qtd_pedida ?? 0) || 0));
-        const temCusto = comp > 0 && larg > 0 && vm2 > 0;
+        const qtd = Math.max(0, Math.trunc(Number(x?.qtd_produzida || x?.qtd || x?.quantidade || x?.qtd_pedida || 0) || 0));
+        const temCusto = comp > 0 && larg > 0 && vm2 > 0 && qtd > 0;
         custoPorOf.set(String(x.id), { custo: temCusto ? (comp / 1000) * (larg / 1000) * vm2 * qtd : 0, tem: temCusto });
       });
     } catch (e) { console.error('[RELATORIOS][CLIENTES-MAIS][CUSTO]', e?.message || e); }
