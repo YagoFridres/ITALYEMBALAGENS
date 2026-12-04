@@ -68901,6 +68901,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
         + '<div class="ccustos-table-wrap">'
         + '  <table class="ccustos-table"><thead><tr>'
         + thSort('of','OF',false) + thSort('cliente','Cliente',false)
+        + '<th>Tamanho da chapa (mm)</th>'
         + thSort('venda','Venda (R$)',true)
         + thSort('papelao','Papelão (R$)',true)
         + thSort('outros','Outros (R$)',true)
@@ -68910,7 +68911,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
         + '    <th style="min-width:80px">Ação</th>'
         + '  </tr></thead><tbody>';
       if (!rows.length) {
-        html += '<tr><td colspan="9" class="ccustos-empty">Nenhuma OF concluída encontrada para a competência <b>' + esc(nomeComp(state.competencia)) + '</b>.</td></tr>';
+        html += '<tr><td colspan="10" class="ccustos-empty">Nenhuma OF concluída encontrada para a competência <b>' + esc(nomeComp(state.competencia)) + '</b>.</td></tr>';
       } else {
         rows.forEach(function(r, idx){
           var ofN = String(r.of||r.numero||'—');
@@ -68925,6 +68926,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
             + '<tr data-of-row style="cursor:pointer">'
             + '  <td style="font-weight:1000;font-size:13px">#' + esc(ofN) + '</td>'
             + '  <td style="min-width:220px">' + esc(cli) + '</td>'
+            + '  <td style="white-space:nowrap">' + (r.comp && r.larg ? esc(String(r.comp) + ' x ' + String(r.larg)) : '<span style="color:#f87171">sem tamanho</span>') + (r.id ? ' <button class="ccustos-btn" data-cc-tam="' + escA(String(idx)) + '" title="Alterar o tamanho da chapa desta OF" style="padding:4px 9px;min-height:30px">✏️</button>' : '') + '</td>'
             + '  <td class="ccustos-num" style="color:#34d399">' + fmt1(venda) + '</td>'
             + '  <td class="ccustos-num" style="color:#fbbf24">' + fmt1(papelao) + '</td>'
             + '  <td class="ccustos-num" style="color:#94a3b8">' + fmt1(outros) + '</td>'
@@ -68942,6 +68944,37 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       } catch(_){}
       return html;
     }
+
+    // 04/12: corrigir o tamanho da chapa da OF (tamanho errado deixava o custo maior que a venda)
+    if (!window.__ccTamBound) { window.__ccTamBound = true; document.addEventListener('click', function (ev) {
+      var b = ev.target && ev.target.closest && ev.target.closest('[data-cc-tam]'); if (!b) return;
+      ev.preventDefault(); ev.stopPropagation();
+      var r = (state.__ofsSortedRows || [])[Number(b.getAttribute('data-cc-tam'))]; if (!r || !r.id) return;
+      var old = document.getElementById('cc-tam-ov'); if (old) old.remove();
+      var ov = document.createElement('div'); ov.id = 'cc-tam-ov';
+      ov.style.cssText = 'position:fixed;inset:0;z-index:100600;background:rgba(2,6,23,.6);display:flex;align-items:center;justify-content:center;padding:16px';
+      var venda = ccustosPickValorVenda(r), vm2 = Number(r.valor_unitario_m2 || 0) || 0, q = Number(r.qtd_produzida || 0) || 0, custo0 = Number(r.custo_total || 0) || 0;
+      ov.innerHTML = '<div style="width:min(460px,100%);background:var(--s1,#0f172a);color:var(--text,#e2e8f0);border:1px solid var(--border,#334155);border-radius:16px;padding:18px;box-shadow:0 20px 50px rgba(0,0,0,.5)">'
+        + '<h3 style="margin:0 0 4px;font-size:17px">Tamanho da chapa · OF #' + esc(String(r.of || '')) + '</h3><div style="font-size:12.5px;color:var(--text2,#94a3b8);margin-bottom:12px">' + esc(String(r.cliente || '')) + ' · ' + esc(String(r.descricao || '')) + '<br>Gramatura: ' + esc(String(r.gramatura || '—')) + ' · ' + fmt1(vm2) + '/m² · ' + esc(String(q)) + ' caixas</div>'
+        + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label style="display:grid;gap:4px;font-size:12px;font-weight:800;color:var(--text2,#94a3b8)">Comprimento (mm)<input id="cc-tam-c" class="ccustos-input" inputmode="decimal" value="' + escA(String(r.comp || '')) + '"></label><label style="display:grid;gap:4px;font-size:12px;font-weight:800;color:var(--text2,#94a3b8)">Largura (mm)<input id="cc-tam-l" class="ccustos-input" inputmode="decimal" value="' + escA(String(r.larg || '')) + '"></label></div>'
+        + '<div id="cc-tam-prev" style="margin:12px 0;padding:10px 12px;border-radius:10px;background:rgba(148,163,184,.08);font-size:13px"></div>'
+        + '<div style="display:flex;gap:8px;justify-content:flex-end"><button class="ccustos-btn" id="cc-tam-x">Cancelar</button><button class="ccustos-btn is-primary" id="cc-tam-ok">💾 Salvar tamanho</button></div></div>';
+      document.body.appendChild(ov);
+      var ic = ov.querySelector('#cc-tam-c'), il = ov.querySelector('#cc-tam-l'), pv = ov.querySelector('#cc-tam-prev');
+      function num(v) { v = String(v || '').trim(); if (/,/.test(v)) v = v.replace(/\./g, '').replace(',', '.'); return Number(v) || 0; }
+      function prev() { var c = num(ic.value), l = num(il.value), custo = c > 0 && l > 0 ? (c / 1000) * (l / 1000) * vm2 * q : 0, res = venda - custo;
+        pv.innerHTML = 'Antes: custo ' + fmt1(custo0) + ' · resultado <b style="color:' + (venda - custo0 >= 0 ? '#34d399' : '#f87171') + '">' + fmt1(venda - custo0) + '</b><br>Com este tamanho: custo ' + fmt1(custo) + ' · resultado <b style="color:' + (res >= 0 ? '#34d399' : '#f87171') + '">' + fmt1(res) + '</b>' + (c > 0 && l > 0 && c < 100 && l < 100 ? '<br><span style="color:#f59e0b">Atenção: as medidas são em milímetros (ex.: 350 x 350, não 35 x 35).</span>' : ''); }
+      ic.oninput = il.oninput = prev; prev(); setTimeout(function () { ic.focus(); ic.select(); }, 30);
+      ov.addEventListener('click', function (e) { if (e.target === ov || e.target.id === 'cc-tam-x') ov.remove(); });
+      ov.querySelector('#cc-tam-ok').onclick = function () {
+        var c = num(ic.value), l = num(il.value); if (!(c > 0 && l > 0)) return toastFn('Digite o comprimento e a largura da chapa (mm).', 'err');
+        var bt = this; bt.disabled = true; bt.textContent = 'Salvando…';
+        ccustosFetch('/api/ofs/' + encodeURIComponent(r.id), { method: 'PATCH', body: JSON.stringify({ dim_comprimento: c, dim_largura: l }) })
+          .then(function (x) { return x.json().catch(function () { return {}; }).then(function (j) { if (!x.ok || (j && j.ok === false)) throw new Error((j && j.error) || ('Falha ' + x.status)); }); })
+          .then(function () { ov.remove(); toastFn('Tamanho da OF #' + r.of + ' atualizado.', 'ok'); loadCustoOFs(); },
+            function (er) { bt.disabled = false; bt.textContent = '💾 Salvar tamanho'; toastFn('Não salvou: ' + er.message, 'err'); });
+      };
+    }, true); }
 
     function renderHistorico() {
       var html = '';
@@ -76331,7 +76364,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
  * Grava por XMLHttpRequest para que os ajustes antigos de fetch não troquem os itens. */
 (function () {
   if (window.__dsOrcEd) return; window.__dsOrcEd = true;
-  try { var _cssPar = document.createElement('style'); _cssPar.textContent = '.doe-par-item{margin:12px 0 4px;padding:12px;border:1px solid rgba(59,130,246,.35);border-radius:12px;background:rgba(59,130,246,.05)}.doe-par-item h3{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:14px;margin:0 0 8px}.doe-par-item .doe-g+.doe-g{margin-top:8px}.doe-dica-par{margin:4px 0 12px;padding:10px 12px;border-radius:10px;background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.3);font-size:13px}'; document.head.appendChild(_cssPar); } catch (_) {}
+  try { var _cssPar = document.createElement('style'); _cssPar.textContent = '.doe-io{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:8px 0 4px}.doe-io>span{font-size:12px;font-weight:800;color:var(--text2,#94a3b8);margin-right:4px}.doe-io .doe-chip{min-height:34px;padding:0 14px}.doe-io-pop{position:fixed;inset:0;z-index:10;background:rgba(2,6,23,.6);display:flex;align-items:center;justify-content:center;padding:16px}.doe-io-box{width:min(440px,100%);background:var(--s1,#0f172a);color:var(--text,#e2e8f0);border:1px solid var(--border,#334155);border-radius:16px;padding:18px;box-shadow:0 20px 50px rgba(0,0,0,.5)}.doe-io-box h3{margin:0 0 6px;font-size:17px}.doe-io-box p{margin:0 0 12px;font-size:13px;color:var(--text2,#94a3b8)}.doe-par-item{margin:12px 0 4px;padding:12px;border:1px solid rgba(59,130,246,.35);border-radius:12px;background:rgba(59,130,246,.05)}.doe-par-item h3{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:14px;margin:0 0 8px}.doe-par-item .doe-g+.doe-g{margin-top:8px}.doe-dica-par{margin:4px 0 12px;padding:10px 12px;border-radius:10px;background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.3);font-size:13px}'; document.head.appendChild(_cssPar); } catch (_) {}
   var ONDAS = ['B', 'C', 'BC', 'TT'], IDX = { B: 0, C: 1, BC: 2, TT: 2 };  // 03/11: TT é a mesma conta da BC, só muda o nome
   var TIPOS = [['Normal', [['200', 'Meia Caixa'], ['201', 'Normal 8 Tampas'], ['202', 'Semi-Sobreposta'], ['203', 'Sobreposta Total'], ['205', 'Internas Iguais'], ['209', 'Abas Curtas']]],
     ['Telescópica', [['300', 'Telesc. Tampo'], ['301', 'Telesc. Fundo'], ['320', 'Tampo e Fundo (2 meias caixas)'], ['325', 'Total Tampo'], ['326', 'Total Fundo'], ['340', 'Testeiras Tampo'], ['341', 'Testeiras Fundo'], ['360', 'Laterais Tampo'], ['361', 'Laterais Fundo']]],
@@ -76439,8 +76472,23 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
   // 05/11: cada item tem os seus próprios valores e parâmetros (valor das ondas, custo fixo, margem, comissão, impostos, frete)
   function prDe(it) { if (!it.pr) it.pr = Object.assign({}, E.vals, E.par); return it.pr; }
   function w3De(pr) { return 100 - n(pr.cf) - n(pr.mg) - n(pr.cvend) - n(pr.imp); }
+  // 04/12: cada item tem a(s) sua(s) onda(s) — perguntadas quando o item é criado
+  function ondasItem(it) { var l = Array.isArray(it && it.ondas) ? it.ondas.filter(function (o) { return E.ondas.indexOf(o) >= 0; }) : []; return l.length ? l : E.ondas; }
+  function chipsItem(it, i) { var l = ondasItem(it); return '<div class="doe-io"><span>Onda deste item:</span>' + ONDAS.map(function (o) { return '<button type="button" class="doe-chip' + (Array.isArray(it.ondas) && it.ondas.length ? (l.indexOf(o) >= 0 ? ' on' : '') : (E.ondas.indexOf(o) >= 0 ? ' on' : '')) + '" data-io="' + i + '|' + o + '">' + o + '</button>'; }).join('') + '</div>'; }
+  function perguntarOndaItem(ov, nome, cb) {
+    var old = ov.querySelector('.doe-io-pop'); if (old) old.remove();
+    var sel = [], d = document.createElement('div'); d.className = 'doe-io-pop';
+    d.innerHTML = '<div class="doe-io-box" role="dialog" aria-modal="true"><h3>Qual onda vai usar no ' + esc(nome) + '?</h3><p>Escolha uma ou mais. Dá para trocar depois nos botões de onda do item.</p><div class="doe-chips doe-chips-g">' + ONDAS.map(function (o) { return '<button type="button" class="doe-chip" data-pio="' + o + '">' + o + '</button>'; }).join('') + '</div><div class="doe-acoes"><button type="button" class="doe-btn" data-pio-x>Cancelar</button><button type="button" class="doe-btn doe-pri" data-pio-ok disabled>Adicionar item</button></div></div>';
+    ov.appendChild(d);
+    d.addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (e.target === d || e.target.closest('[data-pio-x]')) return d.remove();
+      var c = e.target.closest('[data-pio]'); if (c) { var o = c.getAttribute('data-pio'), k = sel.indexOf(o); if (k >= 0) sel.splice(k, 1); else sel.push(o); c.classList.toggle('on', k < 0); d.querySelector('[data-pio-ok]').disabled = !sel.length; return; }
+      if (e.target.closest('[data-pio-ok]') && sel.length) { d.remove(); cb(ONDAS.filter(function (x) { return sel.indexOf(x) >= 0; })); }
+    });
+  }
   function calcTudo() {
-    var porItem = E.itens.map(function (it) { var pr = prDe(it); return calcItem(it, pr, pr, E.ondas); });
+    var porItem = E.itens.map(function (it) { var pr = prDe(it); return calcItem(it, pr, pr, ondasItem(it)); });
     var w3s = E.itens.map(function (it) { return w3De(prDe(it)); });
     var fretes = E.itens.map(function (it) { var pr = prDe(it); return n(pr.vkm) * n(pr.km); });
     var tot = {}; E.ondas.forEach(function (o) {
@@ -76461,6 +76509,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     var imp = Array.isArray(p.ondas_impressao) ? p.ondas_impressao.filter(function (x) { return ondas.indexOf(x) >= 0; }) : ondas.slice();
     var itens = blocos.map(function (b, i) { var bp = b.parametros || {}; var pi = function (k, d) { return has(bp[k]) ? n(bp[k]) : d; }; return { nome: b.nome_item || b.nome || ('Item ' + (i + 1)), tipo: String(b.tipo || bp.tipo || p.tipo || '201'), comp: b.comp != null ? b.comp : bp.comp, larg: b.larg != null ? b.larg : bp.larg, alt: b.alt != null ? b.alt : bp.alt, qtd: b.quantidade != null ? b.quantidade : bp.qtd, sob: has(b.sob) ? b.sob : (bp.sob || 0), enc: has(b.enc) ? b.enc : (bp.enc || 0), vm: has(b.vm) ? b.vm : (has(bp.vm) ? bp.vm : ''),
       pr: { vb: pi('vb', pv('vb', PAD.vb)), vc: pi('vc', pv('vc', PAD.vc)), vbc: pi('vbc', pv('vbc', PAD.vbc)), cf: pi('cf', pv('cf', PAD.cf)), mg: pi('mg', pv('mg', PAD.mg)), cvend: has(bp.cvend) ? n(bp.cvend) : (has(p.cvend) ? n(p.cvend) : pv('cv', PAD.cvend)), imp: pi('imp', pv('imp', PAD.imp)), vkm: pi('vkm', pv('vkm', PAD.vkm)), km: pi('km', pv('km', PAD.km)) } }; });
+    itens.forEach(function (it, i) { var b = blocos[i] || {}, oi = b.ondas_item || (b.parametros && b.parametros.ondas_item); if (Array.isArray(oi) && oi.length) it.ondas = oi.filter(function (x) { return IDX[x] != null; }); });
     if (!itens.length) itens = [{ nome: 'Item 1', tipo: String(p.tipo || '201'), comp: has(p.comp) ? p.comp : (o.medidas || '').split('x')[0] || 300, larg: has(p.larg) ? p.larg : (o.medidas || '').split('x')[1] || 200, alt: has(p.alt) ? p.alt : (o.medidas || '').split('x')[2] || 100, qtd: has(p.qtd) ? p.qtd : (o.quantidade || 1000), sob: p.sob || 0, enc: p.enc || 0 }];
     var cn = String(o.cliente_nome || '').trim(); if (/selecione/i.test(cn)) cn = '';
     return { id: o.id || null, numero: o.numero_orcamento || '', cliente_id: o.cliente_id || '', cliente_nome: cn, nome: o.nome || o.nome_orcamento || '', pasta_id: o.pasta_id || '', status: o.status || 'Rascunho',
@@ -76503,7 +76552,8 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
   }
   function campo(lbl, attr, val, extra) { return '<label class="doe-f"><span>' + lbl + '</span><input class="doe-in" ' + attr + ' value="' + esc(val) + '" ' + (extra || 'inputmode="decimal"') + '></label>'; }
   function tipoSelect(v, i) { return '<select class="doe-in" data-it="' + i + '|tipo">' + TIPOS.map(function (g) { return '<optgroup label="' + g[0] + '">' + g[1].map(function (x) { return '<option value="' + x[0] + '"' + (String(v) === x[0] ? ' selected' : '') + '>' + (ehCH(x[0]) ? x[1] : x[0] + ' — ' + x[1]) + '</option>'; }).join('') + '</optgroup>'; }).join('') + '</select>'; }
-  function htmlItem(it, i) {
+  function htmlItem(it, i) { var h = htmlItem0(it, i), k = h.indexOf('</div>', h.indexOf('doe-item-h')); return k > 0 ? h.slice(0, k + 6) + chipsItem(it, i) + h.slice(k + 6) : h; }
+  function htmlItem0(it, i) {
     var t = String(it.tipo);
     if (ehCH(t)) return '<section class="doe-item" data-i="' + i + '"><div class="doe-item-h"><input class="doe-in doe-item-nome" data-it="' + i + '|nome" value="' + esc(it.nome) + '" aria-label="Nome do item">'
       + (E.itens.length > 1 ? '<button type="button" class="doe-btn doe-mini doe-no" data-rm="' + i + '">Remover</button>' : '') + '</div>'
@@ -76599,7 +76649,12 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       if (oo) { var o = oo.getAttribute('data-oo'), i = E.ondas.indexOf(o); if (i >= 0 && E.ondas.length === 1) return aviso('Deixe ao menos uma onda'); if (i >= 0) { E.ondas.splice(i, 1); E.imp = E.imp.filter(function (x) { return x !== o; }); } else { E.ondas.push(o); E.imp.push(o); } E.ondas = ONDAS.filter(function (x) { return E.ondas.indexOf(x) >= 0; }); E.imp = ONDAS.filter(function (x) { return E.imp.indexOf(x) >= 0; }); oo.classList.toggle('on', i < 0); return redesenharOndas(ov); }
       var oi = e.target.closest('[data-oi]');
       if (oi) { var w = oi.getAttribute('data-oi'), j = E.imp.indexOf(w); if (j >= 0) E.imp.splice(j, 1); else E.imp.push(w); E.imp = ONDAS.filter(function (x) { return E.imp.indexOf(x) >= 0; }); oi.classList.toggle('on', j < 0); return recalcular(); }
-      if (e.target.closest('[data-add]')) { var u = E.itens[E.itens.length - 1] || {}; E.itens.push({ nome: 'Item ' + (E.itens.length + 1), tipo: u.tipo || '201', comp: '', larg: '', alt: '', qtd: u.qtd || 1000, sob: 0, enc: 0, pr: Object.assign({}, prDe(u)) }); ov.querySelector('[data-itens]').innerHTML = E.itens.map(htmlItem).join(''); recalcular(); var ul = ov.querySelectorAll('.doe-item'); ul[ul.length - 1].scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+      var io = e.target.closest('[data-io]');
+      if (io) { var pi = io.getAttribute('data-io').split('|'), itx = E.itens[+pi[0]]; if (!itx) return; var lo = Array.isArray(itx.ondas) && itx.ondas.length ? itx.ondas.slice() : E.ondas.slice(), ko = lo.indexOf(pi[1]); if (ko >= 0) { if (lo.length === 1) return aviso('O item precisa de ao menos uma onda'); lo.splice(ko, 1); } else lo.push(pi[1]); itx.ondas = ONDAS.filter(function (x) { return lo.indexOf(x) >= 0; }); itx.ondas.forEach(function (o) { if (E.ondas.indexOf(o) < 0) { E.ondas.push(o); E.imp.push(o); } }); E.ondas = ONDAS.filter(function (x) { return E.ondas.indexOf(x) >= 0; }); E.imp = ONDAS.filter(function (x) { return E.imp.indexOf(x) >= 0; }); try { var oc2 = ov.querySelector('.doe-ondas .doe-chips'); if (oc2) oc2.innerHTML = chips(E.ondas, 'data-oo'); } catch (_) {} ov.querySelector('[data-itens]').innerHTML = E.itens.map(htmlItem).join(''); return recalcular(); }
+      if (e.target.closest('[data-add]')) return perguntarOndaItem(ov, 'Item ' + (E.itens.length + 1), function (ondasNovo) {
+        ondasNovo.forEach(function (o) { if (E.ondas.indexOf(o) < 0) { E.ondas.push(o); E.imp.push(o); } }); E.ondas = ONDAS.filter(function (x) { return E.ondas.indexOf(x) >= 0; }); E.imp = ONDAS.filter(function (x) { return E.imp.indexOf(x) >= 0; });
+        var u = E.itens[E.itens.length - 1] || {}; E.itens.push({ nome: 'Item ' + (E.itens.length + 1), tipo: u.tipo || '201', comp: '', larg: '', alt: '', qtd: u.qtd || 1000, sob: 0, enc: 0, ondas: ondasNovo, pr: Object.assign({}, prDe(u)) });
+        try { var oc = ov.querySelector('.doe-ondas .doe-chips'); if (oc) oc.innerHTML = chips(E.ondas, 'data-oo'); var ic = ov.querySelector('[data-imp-chips]'); if (ic) ic.innerHTML = chips(E.imp, 'data-oi', E.ondas); } catch (_) {} ov.querySelector('[data-itens]').innerHTML = E.itens.map(htmlItem).join(''); recalcular(); var ul = ov.querySelectorAll('.doe-item'); ul[ul.length - 1].scrollIntoView({ behavior: 'smooth', block: 'center' }); });
       var cp = e.target.closest('[data-copiar-par]');
       if (cp) { var base = prDe(E.itens[+cp.getAttribute('data-copiar-par')]); E.itens.forEach(function (it) { it.pr = Object.assign({}, base); }); ov.querySelector('[data-itens]').innerHTML = E.itens.map(htmlItem).join(''); recalcular(); try { window.toast('Valores e parâmetros aplicados em todos os itens', 'var(--green)'); } catch (_) {} return; }
       var rm = e.target.closest('[data-rm]'); if (rm) { E.itens.splice(+rm.getAttribute('data-rm'), 1); ov.querySelector('[data-itens]').innerHTML = E.itens.map(htmlItem).join(''); return recalcular(); }
@@ -76632,11 +76687,11 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
   function paraSalvar() {
     var c = calcTudo(), princ = E.ondas[0];
     var blocos = E.itens.map(function (it, i) {
-      var r = c.porItem[i], rp = r[princ] || {};
+      var r = c.porItem[i], oi = ondasItem(it), rp = r[oi.indexOf(princ) >= 0 ? princ : oi[0]] || {};
       var pr = prDe(it);
       var par = { tipo: String(it.tipo), comp: n(it.comp), larg: n(it.larg), alt: n(it.alt), qtd: n(it.qtd), vb: n(pr.vb), vc: n(pr.vc), vbc: n(pr.vbc), cm: c.w3s[i], cf: n(pr.cf), mg: n(pr.mg), cvend: n(pr.cvend), imp: n(pr.imp), vkm: n(pr.vkm), km: n(pr.km), frete_1000: c.fretes[i], sob: n(it.sob), enc: n(it.enc), vm: n(it.vm) };
       return { indice: i + 1, nome: it.nome || ('Item ' + (i + 1)), nome_item: it.nome || ('Item ' + (i + 1)), descricao: it.nome, tipo: String(it.tipo), tipo_nome: nomeTipo(it.tipo), comp: par.comp, larg: par.larg, alt: par.alt, sob: par.sob, enc: par.enc, vm: par.vm, medidas: medidas(it), quantidade: par.qtd,
-        parametros: par, resultados: E.ondas.map(function (o) { return r[o]; }).filter(Boolean), onda_selecionada: princ, onda: E.ondas.join(' / '), chapa_utilizada: E.chapa || null,
+        parametros: Object.assign(par, { ondas_item: oi.slice() }), ondas_item: oi.slice(), resultados: E.ondas.map(function (o) { return r[o]; }).filter(Boolean), onda_selecionada: oi.indexOf(princ) >= 0 ? princ : oi[0], onda: oi.join(' / '), chapa_utilizada: E.chapa || null,
         area: rp.area || 0, bruto: rp.bruto || 0, liquida: rp.liquida || 0, comFrete: rp.comFrete || 0, frete: rp.frete || 0, valor_unitario: rp.vunit || 0, valor_total: rp.comFrete || 0, valor_sem_frete: rp.liquida || 0, cliente_id: E.cliente_id || null, cliente_nome: E.cliente_nome || '' };
     });
     var p0 = blocos[0].parametros, tp = c.tot[princ] || { subtotal: 0, frete: c.frete, total: c.frete };

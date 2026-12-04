@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204094253';
-const SW_RUNTIME_VERSION = '20261204094253';
+const PATCH_RUNTIME_VERSION = '20261204100128';
+const SW_RUNTIME_VERSION = '20261204100128';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -19794,6 +19794,7 @@ app.get('/api/relatorios/custos', authMiddleware, async (req, res) => {
         0
       ) || 0;
       return {
+        id: of?.id || null,
         of: of?.numero ?? of?.of ?? null,
         cliente: clientesMap.get(cliId) || (cliId || 'Sem cliente'),
         descricao: String(of?.descricao || '').trim() || '—',
