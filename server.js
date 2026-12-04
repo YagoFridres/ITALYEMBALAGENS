@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204172830';
-const SW_RUNTIME_VERSION = '20261204172830';
+const PATCH_RUNTIME_VERSION = '20261204175948';
+const SW_RUNTIME_VERSION = '20261204175948';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -3952,7 +3952,8 @@ app.get('/api/configuracoes/:chave', authMiddleware, async (req, res) => {
       throw error;
     }
     // 04/12: a chave secreta da IA local do Jarvis e a auditoria nunca saem por aqui
-    if ((chave === 'jarvis_auditoria' || chave === 'jarvis_diag') && !/admin/i.test(String(req.usuario?.perfil || ''))) return ok(res, null);
+    if (chave === 'jarvis_ia_segredos') return ok(res, null);
+    if ((chave === 'jarvis_auditoria' || chave === 'jarvis_diag' || chave === 'jarvis_ia_uso') && !/admin/i.test(String(req.usuario?.perfil || ''))) return ok(res, null);
     if (chave === 'jarvis_ia' && data && data.valor && typeof data.valor === 'object') { const v = Object.assign({}, data.valor); if (v.chave) v.chave = '••••••'; return ok(res, v); }
     return ok(res, data ? (data.valor ?? null) : null);
   } catch (e) { return err(res, e); }
@@ -35948,8 +35949,10 @@ Regras: responda em português do Brasil, curto, claro e humano. NUNCA invente n
     const ctrl = new AbortController(); const to = setTimeout(() => ctrl.abort(), 60000);
     let j;
     try {
-      const r = await fetch(cfg.url + '/v1/chat/completions', { method: 'POST', signal: ctrl.signal, headers: Object.assign({ 'Content-Type': 'application/json' }, cfg.chave ? { Authorization: 'Bearer ' + cfg.chave } : {}), body: JSON.stringify({ model: cfg.modelo, messages: msgs, tools, temperature: 0.2 }) });
-      if (!r.ok) throw new Error('IA respondeu ' + r.status); j = await r.json();
+      const t0 = Date.now();
+      const r = await fetch(cfg.endpoint || (cfg.url + '/v1/chat/completions'), { method: 'POST', signal: ctrl.signal, headers: Object.assign({ 'Content-Type': 'application/json' }, cfg.chave ? { Authorization: 'Bearer ' + cfg.chave } : {}), body: JSON.stringify(Object.assign({ model: cfg.modelo, messages: msgs, tools, temperature: 0.2 }, cfg.extraBody || {})) });
+      if (!r.ok) { const er = new Error('IA respondeu ' + r.status); er.status = r.status; er.retry = Number(r.headers.get('retry-after')) || 0; try { er.corpo = (await r.text()).slice(0, 300); } catch (_) {} throw er; }
+      j = await r.json(); if (cfg.onUso) { try { cfg.onUso(j.usage || {}, Date.now() - t0); } catch (_) {} }
     } finally { clearTimeout(to); }
     const m = j && j.choices && j.choices[0] && j.choices[0].message; if (!m) throw new Error('resposta vazia da IA');
     if (m.tool_calls && m.tool_calls.length) {
@@ -36006,6 +36009,7 @@ async function _jarvisCerebro({ pergunta, historico, user, fin, contexto }) {
   if (contexto && contexto.of && /\b(essa|esta|dessa|desta|nessa|nesta)\s+(of|ordem|ordens)\b/.test(n) && !/\bof\s*\d/.test(n)) perg = pergunta + ' OF ' + contexto.of;
 
   // 1) modelo de IA local (se configurado): entende QUALQUER pergunta e usa as ferramentas
+  try { const nv = await _jvLLMNuvem(perg, historico, c); if (nv && nv.texto) return fim(nv.texto, { origem: 'nuvem:' + nv.origem }); } catch (e) { console.warn('[JARVIS-NUVEM] falhou:', e && e.message); }
   if (cfg.url && cfg.ligado) {
     try { const t = await _jvLLM(perg, historico, c, cfg); if (t) return fim(t, { origem: 'ia_local:' + cfg.modelo }); }
     catch (e) { console.warn('[JARVIS-IA] indisponível, usando o motor local:', e && e.message); }
@@ -36108,11 +36112,120 @@ async function _jarvisCerebro({ pergunta, historico, user, fin, contexto }) {
 function saudacaoJv() { const h = Number(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hour12: false })); return h < 12 ? 'Bom dia' : (h < 18 ? 'Boa tarde' : 'Boa noite'); }
 
 // status + matriz de cobertura (o que o Jarvis acessa)
+// =====================================================================================================
+// 04/12: IA NA NUVEM 100% GRATUITA — provedores com plano grátis permanente, com controle de limites
+// (nunca passa de 90% do limite grátis), fallback automático e modo básico sem IA externa.
+// As chaves ficam só no servidor (configuracoes.jarvis_ia_segredos — nunca sai pela API).
+// =====================================================================================================
+const _JV_PROV = {
+  groq: { nome: 'Groq', base: 'https://api.groq.com/openai/v1', modelos: ['openai/gpt-oss-120b', 'llama-3.3-70b-versatile'], lim: { rpm: 30, rpd: 1000, tpm: 8000, tpd: 200000 }, dadosERP: true, stt: { modelo: 'whisper-large-v3-turbo', rpm: 20, rpd: 2000, ash: 7200, asd: 28800 }, privacidade: 'Não guarda os dados por padrão (só até 30 dias para abuso/erros). Sem cartão de crédito.' },
+  cerebras: { nome: 'Cerebras', base: 'https://api.cerebras.ai/v1', modelos: ['gpt-oss-120b', 'llama-3.3-70b'], lim: { rpm: 30, rpd: 900, tpm: 60000, tpd: 900000 }, dadosERP: true, privacidade: 'Plano grátis sem cartão.' },
+  cloudflare: { nome: 'Cloudflare Workers AI', base: '', modelos: ['@cf/meta/llama-3.3-70b-instruct-fp8-fast'], lim: { rpm: 30, rpd: 120, tpm: 20000, tpd: 60000 }, dadosERP: true, privacidade: '10 mil "neurons"/dia grátis; passou disso, falha (não cobra) no plano Free.' },
+  gemini: { nome: 'Google Gemini (grátis)', base: 'https://generativelanguage.googleapis.com/v1beta/openai', modelos: ['gemini-2.5-flash'], lim: { rpm: 8, rpd: 200, tpm: 200000, tpd: 2000000 }, dadosERP: false, privacidade: 'No plano grátis o Google pode usar o conteúdo para melhorar produtos: NÃO recebe dados da empresa, só perguntas gerais.' },
+  openrouter: { nome: 'OpenRouter (modelos :free)', base: 'https://openrouter.ai/api/v1', modelos: ['openai/gpt-oss-120b:free'], lim: { rpm: 18, rpd: 45, tpm: 100000, tpd: 1000000 }, dadosERP: false, privacidade: '50 pedidos/dia grátis; a política de dados depende de cada provedor: NÃO recebe dados da empresa.' }
+};
+const _JV_PUSO = new Map(); // prov -> { dia, req, tok, aud, erros, latSoma, latN, min: {m,req,tok}, hora:{h,aud}, bloqAte, ultErro }
+async function _jvSegredos() { return _jvCache('ia_seg', 30000, async () => { try { const { data } = await supabase.from('configuracoes').select('valor').eq('chave', 'jarvis_ia_segredos').maybeSingle(); return (data && data.valor) || {}; } catch (_) { return {}; } }); }
+function _jvDiaBR() { return new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10); }
+function _jvUso(id) {
+  let u = _JV_PUSO.get(id); const dia = _jvDiaBR(), m = Math.floor(Date.now() / 60000), h = Math.floor(Date.now() / 3600000);
+  if (!u || u.dia !== dia) { u = { dia, req: 0, tok: 0, aud: 0, erros: 0, latSoma: 0, latN: 0, min: { m, req: 0, tok: 0 }, hora: { h, aud: 0 }, bloqAte: u ? u.bloqAte : 0, ultErro: u ? u.ultErro : null }; _JV_PUSO.set(id, u); }
+  if (u.min.m !== m) u.min = { m, req: 0, tok: 0 }; if (u.hora.h !== h) u.hora = { h, aud: 0 };
+  return u;
+}
+// pode usar SEM chegar perto do limite grátis? (margem de 10%)
+function _jvPodeUsar(id, tipo) {
+  const P = _JV_PROV[id], u = _jvUso(id); if (u.bloqAte > Date.now()) return false;
+  if (tipo === 'stt') { const L = P.stt; return u.min.req < L.rpm * 0.9 && u.req < L.rpd * 0.9 && u.hora.aud < L.ash * 0.9 && u.aud < L.asd * 0.9; }
+  const L = P.lim; return u.min.req < L.rpm * 0.9 && u.req < L.rpd * 0.9 && u.min.tok < L.tpm * 0.85 && u.tok < L.tpd * 0.9;
+}
+let _jvUsoSalvoEm = 0;
+function _jvSalvarUso() { if (Date.now() - _jvUsoSalvoEm < 60000) return; _jvUsoSalvoEm = Date.now(); const o = {}; _JV_PUSO.forEach((v, k) => { o[k] = { dia: v.dia, req: v.req, tok: v.tok, aud: v.aud, erros: v.erros, lat: v.latN ? Math.round(v.latSoma / v.latN) : null, ultErro: v.ultErro }; }); supabase.from('configuracoes').upsert({ chave: 'jarvis_ia_uso', valor: o }, { onConflict: 'chave' }).then(() => {}, () => {}); }
+(async () => { try { const { data } = await supabase.from('configuracoes').select('valor').eq('chave', 'jarvis_ia_uso').maybeSingle(); const o = (data && data.valor) || {}; Object.keys(o).forEach((k) => { if (o[k] && o[k].dia === _jvDiaBR()) { const u = _jvUso(k); u.req = o[k].req || 0; u.tok = o[k].tok || 0; u.aud = o[k].aud || 0; u.erros = o[k].erros || 0; } }); } catch (_) {} })();
+function _jvRegErro(id, e) { const u = _jvUso(id); u.erros++; u.ultErro = { em: new Date().toISOString(), msg: String(e && e.message || e).slice(0, 160) }; if (e && e.status === 429) u.bloqAte = Date.now() + Math.max(20, e.retry || 60) * 1000; else if (e && (e.status === 401 || e.status === 403)) u.bloqAte = Date.now() + 30 * 60000; else u.bloqAte = Date.now() + 15000; _jvSalvarUso(); }
+async function _jvProvedoresAtivos(sigiloso) {
+  const cfg = await _jvConfigIARaw(), seg = await _jvSegredos();
+  if (cfg.nuvem_ligada !== true) return [];
+  const ordem = Array.isArray(cfg.ordem) && cfg.ordem.length ? cfg.ordem : ['groq', 'cerebras', 'cloudflare', 'gemini', 'openrouter'];
+  return ordem.filter((id) => _JV_PROV[id] && seg[id] && (id !== 'cloudflare' || (seg[id].conta && seg[id].token)) && (!sigiloso || _JV_PROV[id].dadosERP) && (cfg.desligados || []).indexOf(id) < 0);
+}
+async function _jvConfigIARaw() { return _jvCache('cfg_ia_raw', 30000, async () => { try { const { data } = await supabase.from('configuracoes').select('valor').eq('chave', 'jarvis_ia').maybeSingle(); return (data && data.valor) || {}; } catch (_) { return {}; } }); }
+// pergunta com ferramentas do ERP → só provedores que podem receber dados da empresa
+async function _jvLLMNuvem(pergunta, historico, c) {
+  const provs = await _jvProvedoresAtivos(true), seg = await _jvSegredos();
+  for (const id of provs) {
+    if (!_jvPodeUsar(id)) continue;
+    const P = _JV_PROV[id], u = _jvUso(id);
+    const chave = id === 'cloudflare' ? seg[id].token : seg[id];
+    const endpoint = id === 'cloudflare' ? `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(seg[id].conta)}/ai/v1/chat/completions` : P.base + '/chat/completions';
+    for (const modelo of P.modelos) {
+      try {
+        u.req++; u.min.req++;
+        const t = await _jvLLM(pergunta, historico, c, { endpoint, chave, modelo, onUso: (us, ms) => { const tk = Number(us.total_tokens || 0) || 0; u.tok += tk; u.min.tok += tk; u.latSoma += ms; u.latN++; u.req++; u.min.req++; } });
+        u.req--; u.min.req--; // a última volta já foi contada pelo onUso
+        _jvSalvarUso();
+        if (t) return { texto: t, origem: id + ':' + modelo };
+      } catch (e) { _jvRegErro(id, e); console.warn('[JARVIS-NUVEM]', id, modelo, e.status || '', e.message); if (e.status === 429 || e.status === 401 || e.status === 403) break; }
+    }
+  }
+  return null;
+}
+// voz → texto pelo Groq (Whisper large v3 turbo), só se o administrador autorizou mandar áudio para fora
+async function _jvSttGroq(arqWav, segundos, prompt) {
+  const cfg = await _jvConfigIARaw(), seg = await _jvSegredos();
+  if (cfg.audio_externo !== true || !seg.groq || !_jvPodeUsar('groq', 'stt')) return null;
+  const u = _jvUso('groq');
+  try {
+    const fd = new FormData(); fd.append('file', new Blob([fs.readFileSync(arqWav)], { type: 'audio/wav' }), 'fala.wav'); fd.append('model', _JV_PROV.groq.stt.modelo); fd.append('language', 'pt'); fd.append('temperature', '0'); fd.append('response_format', 'json'); if (prompt) fd.append('prompt', String(prompt).slice(0, 800));
+    const ctrl = new AbortController(); const to = setTimeout(() => ctrl.abort(), 20000); const t0 = Date.now();
+    const r = await fetch(_JV_PROV.groq.base + '/audio/transcriptions', { method: 'POST', headers: { Authorization: 'Bearer ' + seg.groq }, body: fd, signal: ctrl.signal }); clearTimeout(to);
+    if (!r.ok) { const er = new Error('stt ' + r.status); er.status = r.status; er.retry = Number(r.headers.get('retry-after')) || 0; throw er; }
+    const j = await r.json(); u.req++; u.min.req++; const s2 = Math.max(10, Math.ceil(segundos)); u.aud += s2; u.hora.aud += s2; u.latSoma += Date.now() - t0; u.latN++; _jvSalvarUso();
+    return String(j.text || '').trim();
+  } catch (e) { _jvRegErro('groq', e); return null; }
+}
+// painel discreto: provedores, limites, consumo, erros (custo sempre R$ 0,00)
+app.get('/api/jarvis/ia-painel', authMiddleware, async (req, res) => {
+  try {
+    const cfg = await _jvConfigIARaw(), seg = await _jvSegredos();
+    const provs = Object.keys(_JV_PROV).map((id) => { const P = _JV_PROV[id], u = _jvUso(id); return { id, nome: P.nome, configurado: !!(id === 'cloudflare' ? (seg[id] && seg[id].conta && seg[id].token) : seg[id]), recebe_dados_erp: P.dadosERP, modelos: P.modelos, limites: P.lim, stt: P.stt || null, privacidade: P.privacidade, uso_hoje: { pedidos: u.req, tokens: u.tok, audio_seg: u.aud, erros: u.erros, latencia_ms: u.latN ? Math.round(u.latSoma / u.latN) : null }, bloqueado_ate: u.bloqAte > Date.now() ? new Date(u.bloqAte).toISOString() : null, ultimo_erro: u.ultErro, desligado: (cfg.desligados || []).indexOf(id) >= 0 }; });
+    res.json({ ok: true, nuvem_ligada: cfg.nuvem_ligada === true, audio_externo: cfg.audio_externo === true, ordem: cfg.ordem || ['groq', 'cerebras', 'cloudflare', 'gemini', 'openrouter'], provedores: provs, voz_local: _jvPiperOk(), ouvir_local: _jvWhisperOk(), custo_estimado: 'R$ 0,00', regra: 'Nunca passa de 90% do limite grátis; ao chegar perto, troca de provedor ou usa o motor do sistema.' });
+  } catch (e) { res.status(500).json({ ok: false, error: String(e && e.message || e) }); }
+});
+// salvar chaves (só administrador; vazio = mantém a atual; a chave nunca volta para o navegador)
+app.post('/api/jarvis/ia-chaves', authMiddleware, async (req, res) => {
+  try {
+    if (!/admin/i.test(String(req.usuario?.perfil || ''))) return res.status(403).json({ ok: false, error: 'só administrador' });
+    const atual = Object.assign({}, await _jvSegredos()), b = req.body || {};
+    ['groq', 'cerebras', 'gemini', 'openrouter'].forEach((k) => { if (typeof b[k] === 'string') { const v = b[k].trim(); if (v === '-') delete atual[k]; else if (v) atual[k] = v.slice(0, 300); } });
+    if (b.cloudflare && typeof b.cloudflare === 'object') { const cf = Object.assign({}, atual.cloudflare || {}); if (b.cloudflare.conta) cf.conta = String(b.cloudflare.conta).trim().slice(0, 80); if (b.cloudflare.token) cf.token = String(b.cloudflare.token).trim().slice(0, 300); if (b.cloudflare.conta === '-') { delete atual.cloudflare; } else atual.cloudflare = cf; }
+    await supabase.from('configuracoes').upsert({ chave: 'jarvis_ia_segredos', valor: atual }, { onConflict: 'chave' });
+    const cfg = Object.assign({}, await _jvConfigIARaw()); ['nuvem_ligada', 'audio_externo'].forEach((k) => { if (typeof b[k] === 'boolean') cfg[k] = b[k]; }); if (Array.isArray(b.desligados)) cfg.desligados = b.desligados.filter((x) => _JV_PROV[x]);
+    await supabase.from('configuracoes').upsert({ chave: 'jarvis_ia', valor: cfg }, { onConflict: 'chave' });
+    _JV_CACHE.delete('ia_seg'); _JV_CACHE.delete('cfg_ia_raw'); _JV_CACHE.delete('cfg_ia');
+    _jvAuditar({ uid: req.usuario?.id, nome: req.usuario?.nome }, 'ia_chaves', { provedores: Object.keys(atual), nuvem: cfg.nuvem_ligada, audio: cfg.audio_externo });
+    res.json({ ok: true, configurados: Object.keys(atual) });
+  } catch (e) { res.status(500).json({ ok: false, error: String(e && e.message || e) }); }
+});
+// teste rápido de um provedor (1 pergunta simples, sem dados da empresa)
+app.post('/api/jarvis/ia-testar', authMiddleware, async (req, res) => {
+  try {
+    const id = String(req.body?.id || ''), P = _JV_PROV[id], seg = await _jvSegredos(); if (!P || !seg[id]) return res.json({ ok: false, error: 'provedor sem chave' });
+    if (!_jvPodeUsar(id)) return res.json({ ok: false, error: 'limite grátis perto do fim — teste depois' });
+    const chave = id === 'cloudflare' ? seg[id].token : seg[id]; const endpoint = id === 'cloudflare' ? `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(seg[id].conta)}/ai/v1/chat/completions` : P.base + '/chat/completions';
+    const u = _jvUso(id); const t0 = Date.now(); u.req++; u.min.req++;
+    const r = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + chave }, body: JSON.stringify({ model: P.modelos[0], messages: [{ role: 'user', content: 'Responda só: OK' }], max_tokens: 20 }) });
+    const ms = Date.now() - t0; const txt = await r.text(); if (!r.ok) { _jvRegErro(id, Object.assign(new Error('HTTP ' + r.status), { status: r.status })); return res.json({ ok: false, error: 'HTTP ' + r.status + ': ' + txt.slice(0, 160) }); }
+    let j = {}; try { j = JSON.parse(txt); } catch (_) {} const tk = Number(j.usage && j.usage.total_tokens) || 0; u.tok += tk; u.min.tok += tk; u.latSoma += ms; u.latN++; _jvSalvarUso();
+    res.json({ ok: true, ms, resposta: String((j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '').slice(0, 60), modelo: P.modelos[0] });
+  } catch (e) { res.json({ ok: false, error: String(e && e.message || e) }); }
+});
 app.get('/api/jarvis/status', authMiddleware, async (req, res) => {
   try {
     const cfg = await _jvConfigIA(); let ia = false, modelos = [];
     if (cfg.url) { try { const ctrl = new AbortController(); const to = setTimeout(() => ctrl.abort(), 4000); const r = await fetch(cfg.url + '/v1/models', { signal: ctrl.signal, headers: cfg.chave ? { Authorization: 'Bearer ' + cfg.chave } : {} }); clearTimeout(to); if (r.ok) { ia = true; const j = await r.json(); modelos = (j.data || []).map((m) => m.id); } } catch (_) {} }
-    res.json({ ok: true, voz_servidor: _jvPiperOk(), ouvir_servidor: _jvWhisperOk(), ia_configurada: !!cfg.url, ia_conectada: ia, modelo: cfg.modelo, modelos, limite_por_minuto: cfg.limiteMin, ferramentas: JARVIS_FERRAMENTAS.map((f) => ({ nome: f.nome, modulo: f.modulo, financeiro: f.financeiro, descricao: f.descricao })) });
+    const nuvem = await _jvProvedoresAtivos(true).catch(() => []);
+    res.json({ ok: true, nuvem: nuvem, voz_servidor: _jvPiperOk(), ouvir_servidor: _jvWhisperOk(), ia_configurada: !!cfg.url || nuvem.length > 0, ia_conectada: ia || nuvem.length > 0, modelo: cfg.modelo, modelos, limite_por_minuto: cfg.limiteMin, ferramentas: JARVIS_FERRAMENTAS.map((f) => ({ nome: f.nome, modulo: f.modulo, financeiro: f.financeiro, descricao: f.descricao })) });
   } catch (e) { res.status(500).json({ ok: false, error: String(e && e.message || e) }); }
 });
 // 04/12: VOZ DO JARVIS gerada no servidor (Piper TTS, grátis, código aberto) — funciona em qualquer celular
@@ -36200,11 +36313,13 @@ function _jvTranscrever(arq, promptExtra) {
       const wav = arq + '.16k.wav';
       const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-i', arq, '-ar', '16000', '-ac', '1', '-af', 'highpass=f=80,afftdn=nf=-25,adelay=300|300,apad=whole_dur=2.2', '-c:a', 'pcm_s16le', wav]);
       ff.on('error', fim);
-      ff.on('close', (c) => {
+      ff.on('close', async (c) => {
         if (c !== 0) return fim(new Error('ffmpeg ' + c));
         const mdl = process.env.JARVIS_WHISPER_MODELO || (fs.existsSync(_JV_WHISPER.dir + '/ggml-small-q5_1.bin') ? 'small' : 'base'); // small com janela curta: ~1,7 s por frase
         let seg = 5; try { seg = Math.max(1, (fs.statSync(wav).size - 44) / 32000); } catch (_) {} const actx = Math.min(1500, Math.max(512, Math.ceil(seg * 50) + 128));
         const prompt = (promptExtra ? promptExtra + ' ' : '') + 'Jarvis, quero lançar uma OF. Faz um orçamento. Nova compra de papelão. Cartoeste, Oestepack, Italy. Onda B, onda C. Mil caixas, 300 por 200 por 150.';
+        // 1º Groq (Whisper large v3 turbo, grátis) se o administrador autorizou áudio externo; se falhar ou passar do limite, whisper local
+        try { const tg = await _jvSttGroq(wav, seg, prompt); if (tg) { try { fs.unlinkSync(wav); } catch (_) {} return fim(null, _jvCorrigirFala(tg)); } } catch (_) {}
         const w = spawn(_JV_WHISPER.dir + '/whisper.cpp/build/bin/whisper-cli', ['-m', `${_JV_WHISPER.dir}/ggml-${mdl}-q5_1.bin`, '-l', 'pt', '-t', String(Math.max(1, require('os').cpus().length)), '-nt', '-np', '-bs', '1', '-bo', '1', '-fa', '-ac', String(actx), '--prompt', prompt.slice(0, 900), '-f', wav]);
         let out = ''; w.stdout.on('data', (b) => { out += b; });
         const to = setTimeout(() => { try { w.kill('SIGKILL'); } catch (_) {} }, 45000);
