@@ -2134,64 +2134,122 @@ try {
     });
   }
 
-  /* 04/12: quanto cada empresa vendeu em cada mês e no ano (ou nos meses do período personalizado) */
+  /* 04/12: quanto cada empresa vendeu em cada mês e no ano (ou nos meses do período personalizado).
+   * Usa o histórico importado da planilha de vendas (desde 2011, com custos de produção e anotações de reajuste);
+   * meses sem histórico vêm das OFs concluídas do sistema. */
+  var RR_HIST = null;
+  function rrHistorico() {
+    if (RR_HIST) return Promise.resolve(RR_HIST);
+    return rrFetchJson('/api/configuracoes/vendas_historico').then(function (j) {
+      var d = j && j.data !== undefined ? j.data : j; d = d && typeof d === 'object' ? d : {};
+      var H = { v: {}, c: {}, roni: {}, notas: Array.isArray(d.notas) ? d.notas : [], tem: {} };
+      (d.vendas || []).forEach(function (x) { H.v[x.ano + '-' + x.mes + '-' + x.emp] = Number(x.valor) || 0; H.tem[x.ano + '-' + x.mes] = 1; });
+      (d.custos || []).forEach(function (x) { H.c[x.ano + '-' + x.mes + '-' + x.emp] = Number(x.valor) || 0; });
+      (d.roni || []).forEach(function (x) { H.roni[x.ano + '-' + x.mes] = Number(x.valor) || 0; });
+      RR_HIST = H; return H;
+    }).catch(function () { return { v: {}, c: {}, roni: {}, notas: [], tem: {} }; });
+  }
+  var RR_EMP3 = [['E1', 'Italy Embalagens', /ITALY/i], ['E2', 'Cartoeste', /CARTOESTE/i], ['E3', 'Oestepack', /OESTEPACK/i]];
+  var RR_MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+  function rrFimMes(a, m) { return a + '-' + String(m).padStart(2, '0') + '-' + String(new Date(a, m, 0).getDate()).padStart(2, '0'); }
+  // valores de um mês por empresa: histórico se tiver, senão o sistema
+  async function rrVendasMeses(meses, H) {
+    var hoje = rrTodayIso(), out = [];
+    for (var i = 0; i < meses.length; i += 4) {
+      out = out.concat(await Promise.all(meses.slice(i, i + 4).map(function (mm) {
+        var k = mm.a + '-' + mm.m, inteiro = mm.ini.slice(8) === '01' && mm.fim === rrFimMes(mm.a, mm.m);
+        if (H.tem[k] && inteiro) return Promise.resolve({ fonte: 'hist', v: RR_EMP3.map(function (e) { return H.v[k + '-' + e[0]] || 0; }) });
+        if (mm.ini > hoje) return Promise.resolve({ futuro: true });
+        if (mm.fim < '2026-01-01') return Promise.resolve({ fonte: 'hist', v: RR_EMP3.map(function (e) { return H.v[k + '-' + e[0]] || 0; }) }); // antes do sistema: só a planilha
+        return rrFetchJson('/api/relatorios/vendas-por-empresa?data_inicio=' + encodeURIComponent(mm.ini) + '&data_fim=' + encodeURIComponent(mm.fim)).then(function (j) {
+          return { fonte: 'sis', ofs: Number(j && j.resumo && j.resumo.total_ofs || 0) || 0, v: RR_EMP3.map(function (e) { var r = rrList(j, ['rows', 'data']).filter(function (x) { return e[2].test(String(x && (x.empresa_nome || x.empresa) || '')); })[0]; return Number(r && r.valor_vendido || 0) || 0; }) };
+        }).catch(function () { return { erro: true }; });
+      })));
+    }
+    return out;
+  }
   async function rrReportVendasEmpresaMesAno() {
-    var ref = rrCurrentRange(), st = rrState(), hoje = rrTodayIso();
-    var nomes = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
-    function fimMes(a, m) { return a + '-' + String(m).padStart(2, '0') + '-' + String(new Date(a, m, 0).getDate()).padStart(2, '0'); }
+    var ref = rrCurrentRange(), st = rrState(), H = await rrHistorico();
     var meses = [];
     if (ref.periodo === 'personalizado') {
       var a = Number(ref.data_inicio.slice(0, 4)), m = Number(ref.data_inicio.slice(5, 7));
-      while (meses.length < 36) {
-        var ini = a + '-' + String(m).padStart(2, '0') + '-01', fim = fimMes(a, m);
+      while (meses.length < 240) {
+        var ini = a + '-' + String(m).padStart(2, '0') + '-01', fim = rrFimMes(a, m);
         if (ini > ref.data_fim) break;
         meses.push({ a: a, m: m, ini: ini < ref.data_inicio ? ref.data_inicio : ini, fim: fim > ref.data_fim ? ref.data_fim : fim });
         if (++m > 12) { m = 1; a++; }
       }
     } else {
-      for (var k = 1; k <= 12; k++) meses.push({ a: ref.ano, m: k, ini: ref.ano + '-' + String(k).padStart(2, '0') + '-01', fim: fimMes(ref.ano, k) });
+      for (var k = 1; k <= 12; k++) meses.push({ a: ref.ano, m: k, ini: ref.ano + '-' + String(k).padStart(2, '0') + '-01', fim: rrFimMes(ref.ano, k) });
     }
-    var res = [];
-    for (var i = 0; i < meses.length; i += 4) {
-      res = res.concat(await Promise.all(meses.slice(i, i + 4).map(function (mm) {
-        if (mm.ini > hoje) return Promise.resolve({ futuro: true });
-        return rrFetchJson('/api/relatorios/vendas-por-empresa?data_inicio=' + encodeURIComponent(mm.ini) + '&data_fim=' + encodeURIComponent(mm.fim)).catch(function () { return { erro: true }; });
-      })));
-    }
-    var EMP = [['E1', 'Italy Embalagens', /ITALY/i], ['E2', 'Cartoeste', /CARTOESTE/i], ['E3', 'Oestepack', /OESTEPACK/i]];
-    var emps = EMP.filter(function (e) { return !st.empresa || st.empresa === 'todas' || st.empresa === e[0]; });
-    function valor(json, e) { var r = rrList(json, ['rows', 'data']).filter(function (x) { return e[2].test(String(x && (x.empresa_nome || x.empresa) || '')) || String(x && (x.emp_id || x.empresa_codigo) || '') === e[0]; })[0]; return Number(r && r.valor_vendido || 0) || 0; }
-    var tot = emps.map(function () { return 0; }), totOfs = 0, sel = ref.periodo === 'mes' ? ref.mes : null, linhaSel = null;
-    var rows = meses.map(function (mm, i) {
-      var j = res[i] || {};
-      var nm = nomes[mm.m - 1] + (ref.periodo === 'personalizado' && meses.length && meses[0].a !== meses[meses.length - 1].a ? '/' + mm.a : '') + ((mm.ini.slice(8) !== '01' || mm.fim !== fimMes(mm.a, mm.m)) ? ' (' + rrFmtDate(new Date(mm.ini + 'T12:00:00')).slice(0, 5) + ' a ' + rrFmtDate(new Date(mm.fim + 'T12:00:00')).slice(0, 5) + ')' : '');
-      if (j.futuro) return [rrEsc(nm)].concat(emps.map(function () { return '—'; })).concat(['—']);
-      var vs = emps.map(function (e) { return valor(j, e); }), t = vs.reduce(function (s, v) { return s + v; }, 0);
-      vs.forEach(function (v, k) { tot[k] += v; }); totOfs += Number(j.resumo && j.resumo.total_ofs || 0) || 0;
-      var lin = [nm].concat(vs.map(rrFmtMoney)).concat([rrFmtMoney(t)]);
-      if (sel === mm.m) linhaSel = { vs: vs, t: t };
-      return lin.map(function (c, k) { var h = rrEsc(c); return (sel === mm.m || k === lin.length - 1) ? '<b>' + h + '</b>' : h; });
+    var res = await rrVendasMeses(meses, H);
+    var idx = RR_EMP3.map(function (e, i) { return i; }).filter(function (i) { return !st.empresa || st.empresa === 'todas' || st.empresa === RR_EMP3[i][0]; });
+    var emps = idx.map(function (i) { return RR_EMP3[i]; });
+    var varios = meses.length && meses[0].a !== meses[meses.length - 1].a;
+    function nomeMes(mm) { return RR_MESES[mm.m - 1] + (varios ? '/' + mm.a : '') + ((mm.ini.slice(8) !== '01' || mm.fim !== rrFimMes(mm.a, mm.m)) ? ' (' + mm.ini.slice(8) + '/' + mm.ini.slice(5, 7) + ' a ' + mm.fim.slice(8) + '/' + mm.fim.slice(5, 7) + ')' : ''); }
+    var tot = emps.map(function () { return 0; }), totC = emps.map(function () { return 0; }), totOfs = 0, sel = ref.periodo === 'mes' ? ref.mes : null, linhaSel = null, temCusto = false, temSis = false, temHist = false;
+    var rows = [], rowsC = [];
+    meses.forEach(function (mm, i) {
+      var j = res[i] || {}, nm = nomeMes(mm), negr = sel === mm.m;
+      function B(h, f) { return (negr || f) ? '<b>' + h + '</b>' : h; }
+      if (j.futuro || j.erro) { rows.push([rrEsc(nm)].concat(emps.map(function () { return '—'; })).concat(['—', j.erro ? 'erro' : ''])); return; }
+      var vs = idx.map(function (q) { return j.v[q]; }), t = vs.reduce(function (s, v) { return s + v; }, 0);
+      vs.forEach(function (v, q) { tot[q] += v; }); totOfs += j.ofs || 0;
+      if (j.fonte === 'sis') temSis = true; else temHist = true;
+      if (negr) linhaSel = { vs: vs, t: t };
+      rows.push([B(rrEsc(nm))].concat(vs.map(function (v) { return B(rrEsc(rrFmtMoney(v))); })).concat([B(rrEsc(rrFmtMoney(t)), true), j.fonte === 'hist' ? 'planilha' : 'sistema']));
+      var key = mm.a + '-' + mm.m, cs = idx.map(function (q) { return H.c[key + '-' + RR_EMP3[q][0]]; });
+      if (cs.some(function (v) { return v != null; })) {
+        temCusto = true; cs.forEach(function (v, q) { totC[q] += v || 0; });
+        var tc = cs.reduce(function (s, v) { return s + (v || 0); }, 0);
+        rowsC.push([B(rrEsc(nm))].concat(cs.map(function (v) { return B(v == null ? '—' : rrEsc(rrFmtMoney(v))); })).concat([B(rrEsc(rrFmtMoney(tc)), true), t > 0 ? rrEsc(rrFmtNum(tc / t * 100, 1) + '%') : '—']));
+      }
     });
-    var totalGeral = tot.reduce(function (s, v) { return s + v; }, 0);
-    rows.push(['<b>TOTAL ' + rrEsc(ref.periodo === 'personalizado' ? 'DO PERÍODO' : 'DO ANO ' + ref.ano) + '</b>'].concat(tot.map(function (v) { return '<b>' + rrEsc(rrFmtMoney(v)) + '</b>'; })).concat(['<b>' + rrEsc(rrFmtMoney(totalGeral)) + '</b>']));
+    var totalGeral = tot.reduce(function (s, v) { return s + v; }, 0), totalC = totC.reduce(function (s, v) { return s + v; }, 0);
+    var rot = ref.periodo === 'personalizado' ? 'DO PERÍODO' : 'DO ANO ' + ref.ano;
+    rows.push(['<b>TOTAL ' + rrEsc(rot) + '</b>'].concat(tot.map(function (v) { return '<b>' + rrEsc(rrFmtMoney(v)) + '</b>'; })).concat(['<b>' + rrEsc(rrFmtMoney(totalGeral)) + '</b>', '']));
+    if (temCusto) rowsC.push(['<b>TOTAL ' + rrEsc(rot) + '</b>'].concat(totC.map(function (v) { return '<b>' + rrEsc(rrFmtMoney(v)) + '</b>'; })).concat(['<b>' + rrEsc(rrFmtMoney(totalC)) + '</b>', totalGeral > 0 ? '<b>' + rrEsc(rrFmtNum(totalC / totalGeral * 100, 1) + '%') + '</b>' : '—']));
     var cards = [];
-    if (linhaSel) cards.push({ label: 'Vendido em ' + nomes[sel - 1] + '/' + ref.ano, value: rrFmtMoney(linhaSel.t), sub: emps.map(function (e, k) { return e[1] + ': ' + rrFmtMoney(linhaSel.vs[k]); }).join(' · ') });
-    cards.push({ label: ref.periodo === 'personalizado' ? 'Vendido no período' : 'Vendido no ano ' + ref.ano, value: rrFmtMoney(totalGeral), sub: rrFmtNum(totOfs, 0) + ' OFs concluídas' });
-    emps.forEach(function (e, k) { cards.push({ label: e[1] + (ref.periodo === 'personalizado' ? ' no período' : ' no ano'), value: rrFmtMoney(tot[k]), sub: totalGeral > 0 ? rrFmtNum(tot[k] / totalGeral * 100, 1) + '% do total' : '' }); });
-    var cab = ['Mês'].concat(emps.map(function (e) { return e[1]; })).concat(['Total']);
+    if (linhaSel) cards.push({ label: 'Vendido em ' + RR_MESES[sel - 1] + '/' + ref.ano, value: rrFmtMoney(linhaSel.t), sub: emps.map(function (e, q) { return e[1] + ': ' + rrFmtMoney(linhaSel.vs[q]); }).join(' · ') });
+    cards.push({ label: ref.periodo === 'personalizado' ? 'Vendido no período' : 'Vendido no ano ' + ref.ano, value: rrFmtMoney(totalGeral), sub: (temHist ? 'planilha de vendas' : '') + (temHist && temSis ? ' + ' : '') + (temSis ? rrFmtNum(totOfs, 0) + ' OFs do sistema' : '') });
+    emps.forEach(function (e, q) { cards.push({ label: e[1] + (ref.periodo === 'personalizado' ? ' no período' : ' no ano'), value: rrFmtMoney(tot[q]), sub: totalGeral > 0 ? rrFmtNum(tot[q] / totalGeral * 100, 1) + '% do total' : '' }); });
+    if (temCusto) cards.push({ label: 'Custo de produção', value: rrFmtMoney(totalC), sub: totalGeral > 0 ? rrFmtNum(totalC / totalGeral * 100, 1) + '% do vendido' : '' });
+    var cab = ['Mês'].concat(emps.map(function (e) { return e[1]; })).concat(['Total', 'Fonte']);
+    var secoes = [{ title: 'Total de cada empresa ' + (ref.periodo === 'personalizado' ? 'no período' : 'no ano ' + ref.ano), headers: ['Empresa', 'Vendido', '% do total'],
+      rows: emps.map(function (e, q) { return [rrEsc(e[1]), rrEsc(rrFmtMoney(tot[q])), totalGeral > 0 ? rrEsc(rrFmtNum(tot[q] / totalGeral * 100, 1) + '%') : '—']; }).concat([['<b>Total</b>', '<b>' + rrEsc(rrFmtMoney(totalGeral)) + '</b>', totalGeral > 0 ? '<b>100%</b>' : '—']]), emptyCols: 3 }];
+    if (temCusto) secoes.push({ title: 'Custo de produção (CP I = Italy · CP C = Cartoeste · CP OesteP = Oestepack)', headers: ['Mês'].concat(emps.map(function (e) { return 'CP ' + e[1]; })).concat(['Total', '% da venda']), rows: rowsC, emptyCols: emps.length + 3 });
+    var anos = {}; meses.forEach(function (mm) { anos[mm.a] = 1; });
+    var notas = H.notas.filter(function (n) { return anos[n.ano] && (n.mes === 0 || meses.some(function (mm) { return mm.a === n.ano && mm.m === n.mes; })); });
+    var roni = meses.filter(function (mm) { return H.roni[mm.a + '-' + mm.m] != null; });
+    if (notas.length || roni.length) secoes.push({ title: 'Anotações da planilha (reajustes, toneladas, dias, funcionários, vendas do Roni)', headers: ['Quando', 'Anotação'],
+      rows: notas.map(function (n) { return [rrEsc(n.mes ? RR_MESES[n.mes - 1] + '/' + n.ano : 'Ano ' + n.ano), rrEsc(n.texto)]; }).concat(roni.map(function (mm) { return [rrEsc(RR_MESES[mm.m - 1] + '/' + mm.a), rrEsc('Vendas Roni: ' + rrFmtMoney(H.roni[mm.a + '-' + mm.m]))]; })), emptyCols: 2 });
     return rrOpenPrint({
       title: 'Vendas por Empresa — Mês e Ano',
-      periodo: ref.periodo === 'personalizado' ? ref.titulo : (sel ? nomes[sel - 1] + '/' + ref.ano + ' e ano de ' + ref.ano : 'Ano de ' + ref.ano),
+      periodo: ref.periodo === 'personalizado' ? ref.titulo : (sel ? RR_MESES[sel - 1] + '/' + ref.ano + ' e ano de ' + ref.ano : 'Ano de ' + ref.ano),
       cards: cards,
       summaryTitle: 'Vendas de cada empresa mês a mês',
-      summaryHeaders: cab,
-      summaryRows: rows,
-      emptySummaryCols: cab.length,
-      detailTitle: ref.periodo === 'personalizado' ? 'Total de cada empresa no período' : 'Total de cada empresa no ano ' + ref.ano,
-      detailHeaders: ['Empresa', 'Vendido', '% do total'],
-      detailRows: emps.map(function (e, k) { return [rrEsc(e[1]), rrEsc(rrFmtMoney(tot[k])), totalGeral > 0 ? rrEsc(rrFmtNum(tot[k] / totalGeral * 100, 1) + '%') : '—']; }).concat([['<b>Total</b>', '<b>' + rrEsc(rrFmtMoney(totalGeral)) + '</b>', totalGeral > 0 ? '<b>100%</b>' : '—']]),
-      emptyDetailCols: 3
+      summaryHeaders: cab, summaryRows: rows, emptySummaryCols: cab.length,
+      detailSections: secoes
     });
+  }
+  // 04/12: um ano por linha, desde 2011 (planilha + sistema)
+  async function rrReportVendasHistoricoAnos() {
+    var H = await rrHistorico(), st = rrState(), anoAtual = new Date().getFullYear(), anos = [];
+    var a0 = 2011; Object.keys(H.tem).forEach(function (k) { a0 = Math.min(a0, Number(k.split('-')[0])); });
+    for (var a = a0; a <= anoAtual; a++) anos.push(a);
+    var idx = RR_EMP3.map(function (e, i) { return i; }).filter(function (i) { return !st.empresa || st.empresa === 'todas' || st.empresa === RR_EMP3[i][0]; });
+    var emps = idx.map(function (i) { return RR_EMP3[i]; }), rows = [], ant = null;
+    for (var y = 0; y < anos.length; y++) {
+      var ano = anos[y], meses = [];
+      for (var m = 1; m <= 12; m++) meses.push({ a: ano, m: m, ini: ano + '-' + String(m).padStart(2, '0') + '-01', fim: rrFimMes(ano, m) });
+      var res = await rrVendasMeses(meses, H), vs = idx.map(function () { return 0; }), cs = 0, nM = 0;
+      res.forEach(function (j, i) { if (!j || !j.v) return; nM++; idx.forEach(function (q, p) { vs[p] += j.v[q]; }); RR_EMP3.forEach(function (e) { cs += H.c[ano + '-' + (i + 1) + '-' + e[0]] || 0; }); });
+      var t = vs.reduce(function (s, v) { return s + v; }, 0);
+      rows.push([rrEsc(String(ano)) + (ano === anoAtual ? ' (até agora)' : '')].concat(vs.map(function (v) { return v ? rrEsc(rrFmtMoney(v)) : '—'; })).concat(['<b>' + rrEsc(rrFmtMoney(t)) + '</b>', ant > 0 && ano !== anoAtual ? rrEsc((t >= ant ? '+' : '') + rrFmtNum((t - ant) / ant * 100, 1) + '%') : '—', cs ? rrEsc(rrFmtMoney(cs)) : '—']));
+      ant = t;
+    }
+    var cab = ['Ano'].concat(emps.map(function (e) { return e[1]; })).concat(['Total', 'vs ano anterior', 'Custo de produção']);
+    return rrOpenPrint({ title: 'Histórico de Vendas por Ano', periodo: anos[0] + ' a ' + anoAtual, cards: [], summaryTitle: 'Vendas por empresa em cada ano', summaryHeaders: cab, summaryRows: rows, emptySummaryCols: cab.length, detailSections: [] });
   }
 
   async function rrReportVendasPorEmpresa() {
@@ -4019,7 +4077,8 @@ try {
     { id: 'clientes-mais-compraram', label: 'Clientes que mais compraram', icon: '🏆', desc: 'Ranking por valor comprado com ticket médio e caixas vendidas.', run: rrReportClientesMaisCompraram },
     { id: 'lucratividade-por-maquina', label: 'Lucratividade por Máquina', icon: '🏭', desc: 'Consolida venda, produção, perdas, custos, clientes, tipos e cores por máquina com a mesma base oficial de vendas (inclui Riscador e Acabamento).', run: rrOpenLucratividadeMaquinaModal },
     { id: 'pizzas-salgados', label: 'Pizzas e Salgados', icon: '🍕', desc: 'Vendas das caixas de pizza e de salgado: valor, caixas e clientes por mês, clientes novos, quem parou de comprar, produtos, vendedores e cidades.', run: rrReportPizzasSalgados },
-    { id: 'vendas-empresa-mes-ano', label: 'Vendas por Empresa — Mês e Ano', icon: '📅', novo: true, desc: 'Quanto a Italy, a Cartoeste e a Oestepack venderam em cada mês e no ano. Escolha o mês (ou o período personalizado) lá em cima.', run: rrReportVendasEmpresaMesAno },
+    { id: 'vendas-empresa-mes-ano', label: 'Vendas por Empresa — Mês e Ano', icon: '📅', novo: true, desc: 'Quanto a Italy, a Cartoeste e a Oestepack venderam em cada mês e no ano, com custo de produção e reajustes. Escolha o mês (ou o período) lá em cima. Tem desde 2011.', run: rrReportVendasEmpresaMesAno },
+    { id: 'vendas-historico-anos', label: 'Histórico de Vendas por Ano', icon: '📈', novo: true, desc: 'Um ano por linha desde 2011: venda de cada empresa, total, crescimento sobre o ano anterior e custo de produção.', run: rrReportVendasHistoricoAnos },
     { id: 'vendas-por-empresa', label: 'Vendas por Empresa', icon: '🏢', desc: 'Consolidado de Italy, Cartoeste e Oestepack no período selecionado.', run: rrReportVendasPorEmpresa },
     { id: 'comparativo-mensal', label: 'Comparativo Mensal', icon: '📊', desc: 'Compara o período atual com o período imediatamente anterior equivalente.', run: rrReportComparativoMensal },
     { id: 'evolucao-vendas', label: 'Evolução das Vendas', icon: '📈', desc: 'Mostra a evolução mensal das vendas e o consolidado por vendedor.', run: rrReportEvolucaoVendas },
@@ -4746,7 +4805,7 @@ try {
       + (function () {
           // 04/12: no "Mês" escolhe o mês e o ano; no "Ano" só o ano; dia/semana continuam com a data
           var rt = String(st.data_referencia || ref.data_referencia || ref.data_inicio || rrTodayIso()), ra = Number(rt.slice(0, 4)) || new Date().getFullYear(), rm = Number(rt.slice(5, 7)) || 1, hoje = new Date().getFullYear();
-          var anos = ''; for (var a = hoje + 1; a >= Math.min(2020, ra); a--) anos += '<option value="' + a + '"' + (a === ra ? ' selected' : '') + '>' + a + '</option>';
+          var anos = ''; for (var a = hoje + 1; a >= Math.min(2011, ra); a--) anos += '<option value="' + a + '"' + (a === ra ? ' selected' : '') + '>' + a + '</option>';
           var nomes = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
           if (st.periodo === 'mes') return '    <div class="rr-field" id="rr-ref-wrap"><label>Mês</label><div style="display:flex;gap:8px"><select id="rr-ref-mes" style="flex:1.4">' + nomes.map(function (n, i) { return '<option value="' + (i + 1) + '"' + (i + 1 === rm ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select><select id="rr-ref-ano" style="flex:1">' + anos + '</select></div></div>';
           if (st.periodo === 'ano') return '    <div class="rr-field" id="rr-ref-wrap"><label>Ano</label><select id="rr-ref-ano">' + anos + '</select></div>';
@@ -4823,7 +4882,7 @@ try {
     ['estoque', '📦 Estoque'], ['compras', '🛒 Compras de Papelão e Recebimento'], ['cadastros', '🗂 Cadastros'], ['outros', '📄 Outros']
   ];
   var RR_CAT = {
-    'clientes-mais-compraram': 'vendas', 'clientes-menos-compraram': 'vendas', 'vendas-por-empresa': 'vendas', 'vendas-empresa-mes-ano': 'vendas', 'comparativo-mensal': 'vendas', 'evolucao-vendas': 'vendas',
+    'clientes-mais-compraram': 'vendas', 'clientes-menos-compraram': 'vendas', 'vendas-por-empresa': 'vendas', 'vendas-empresa-mes-ano': 'vendas', 'vendas-historico-anos': 'vendas', 'comparativo-mensal': 'vendas', 'evolucao-vendas': 'vendas',
     'vendas-por-ramo': 'vendas', 'vendas-por-cidade-estado': 'vendas', 'projecao-vendas': 'vendas', 'resumo-anual': 'vendas', 'ofs-entradas-mes': 'vendas', 'pizzas-salgados': 'vendas',
     'comissoes': 'vendas', 'controle-vendas-vendedor': 'vendas', 'toneladas-vendidas': 'vendas', 'custo-por-of': 'vendas', 'lucratividade-por-maquina': 'vendas',
     'clientes-sem-comprar-vendedor': 'clientes', 'ficha-tecnica-cliente': 'clientes', 'clientes-inativos': 'clientes',
