@@ -88728,6 +88728,7 @@ window.__perTxt = function (p) {
     + '#ccpx-compra-fullscreen .dce-bt{flex:1 1 auto!important;min-height:46px!important;font-size:15px!important;margin:0!important;justify-content:center}'
     + '#ccpx-compra-fullscreen .ccpx-fs-close{flex:0 0 44px!important;width:44px!important;height:44px!important}'
     + '#ccpx-compra-fullscreen .ccpx-item-sheet-grid{grid-template-columns:1fr!important}'
+    + '.ccpx-fs-overlay>.ccpx-fs-shell{height:100%!important;max-height:100%!important}'
     + '#ccpx-compra-fullscreen .ccpx-item-sheet-grid>.ccpx-item-field{grid-column:1/-1!important}'
     + '#ccpx-compra-fullscreen .ccpx-item-sheet-grid>.ccpx-item-field.sep{display:none!important}'
     + '#ccpx-compra-fullscreen .ccpx-item-field input,#ccpx-compra-fullscreen .ccpx-item-field select,#ccpx-compra-fullscreen .ccpx-fs-body input,#ccpx-compra-fullscreen .ccpx-fs-body select,#ccpx-compra-fullscreen .ccpx-fs-body textarea{font-size:16px!important;min-height:46px!important;width:100%!important;box-sizing:border-box!important}'
