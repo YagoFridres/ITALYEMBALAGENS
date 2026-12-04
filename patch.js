@@ -88396,5 +88396,31 @@ window.__perTxt = function (p) {
   document.head.appendChild(css);
 })();
 
+
+/* ===== 04/12: CELULAR — compra de papelão: um campo por linha e "Consultar estoque" grande no topo ===== */
+(function () {
+  if (window.__dsMobCompra) return; window.__dsMobCompra = true;
+  var css = document.createElement('style'); css.id = 'ds-mob-compra';
+  css.textContent = '@media (max-width:760px){'
+    + '#ccpx-compra-fullscreen .ccpx-fs-header{flex-wrap:wrap!important;gap:8px!important;padding:10px 12px!important}'
+    + '#ccpx-compra-fullscreen .ccpx-fs-header-main{flex:1 1 100%!important;min-width:0!important}'
+    + '#ccpx-compra-fullscreen .ccpx-fs-subtitle{display:none!important}'
+    + '#ccpx-compra-fullscreen .ccpx-fs-title{font-size:17px!important}'
+    + '#ccpx-compra-fullscreen .ccpx-fs-header-side{width:100%!important;display:flex!important;align-items:center!important;gap:8px!important;flex-wrap:nowrap!important}'
+    + '#ccpx-compra-fullscreen .ccpx-fs-badge{flex:0 0 auto!important;padding:4px 8px!important}#ccpx-compra-fullscreen .ccpx-fs-badge .lbl{font-size:9px!important}#ccpx-compra-fullscreen .ccpx-fs-badge .val{font-size:13px!important}'
+    + '#ccpx-compra-fullscreen .dce-bt{flex:1 1 auto!important;min-height:46px!important;font-size:15px!important;margin:0!important;justify-content:center}'
+    + '#ccpx-compra-fullscreen .ccpx-fs-close{flex:0 0 44px!important;width:44px!important;height:44px!important}'
+    + '#ccpx-compra-fullscreen .ccpx-item-sheet-grid{grid-template-columns:1fr!important}'
+    + '#ccpx-compra-fullscreen .ccpx-item-sheet-grid>.ccpx-item-field{grid-column:1/-1!important}'
+    + '#ccpx-compra-fullscreen .ccpx-item-sheet-grid>.ccpx-item-field.sep{display:none!important}'
+    + '#ccpx-compra-fullscreen .ccpx-item-field input,#ccpx-compra-fullscreen .ccpx-item-field select,#ccpx-compra-fullscreen .ccpx-fs-body input,#ccpx-compra-fullscreen .ccpx-fs-body select,#ccpx-compra-fullscreen .ccpx-fs-body textarea{font-size:16px!important;min-height:46px!important;width:100%!important;box-sizing:border-box!important}'
+    + '#ccpx-compra-fullscreen .ccpx-item-field label{font-size:12.5px!important;margin-bottom:4px!important}'
+    + '#ccpx-compra-fullscreen .dscd-bar{display:flex!important;flex-wrap:wrap!important;gap:6px!important}#ccpx-compra-fullscreen .dscd-bar .dscd-b{flex:1 1 30%!important;min-width:0!important;justify-content:center!important;min-height:42px!important;font-size:13px!important;padding:0 6px!important}'
+    + '#ccpx-compra-fullscreen .ccpx-fs-footer{padding:8px 10px!important;gap:6px!important}#ccpx-compra-fullscreen .ccpx-summary{gap:4px!important}#ccpx-compra-fullscreen .ccpx-chip{padding:4px 6px!important}'
+    + '#ds-cmpest .dce{width:100%!important}#dce-q{font-size:16px!important}'
+    + '}';
+  (document.head || document.documentElement).appendChild(css);
+})();
+
 /* 16/11: marca que o arquivo do sistema carregou até o fim (o carregamento seguro do index.html espera isto) */
 window.__DS_PATCH_FIM = true;
