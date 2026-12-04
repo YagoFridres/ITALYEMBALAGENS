@@ -87977,7 +87977,8 @@ window.__perTxt = function (p) {
     g.mr.onstop = function () {
       var blob = new Blob(g.partes, { type: g.tipo || 'audio/mp4' }); pararGravador(); estadoVoz('processando');
       var txt = document.querySelector('#djv [data-txt]'); if (txt) txt.value = 'ouvindo o que você disse…';
-      fetch('/api/jarvis/ouvir', { method: 'POST', headers: { 'Content-Type': blob.type || 'application/octet-stream', Authorization: 'Bearer ' + tokenApi() }, body: blob })
+      var dica = ''; try { var pw2 = S.wiz && wizPasso(); dica = pw2 ? pw2.id : ''; } catch (_) {}
+      fetch('/api/jarvis/ouvir?dica=' + encodeURIComponent(dica), { method: 'POST', headers: { 'Content-Type': blob.type || 'application/octet-stream', Authorization: 'Bearer ' + tokenApi() }, body: blob })
         .then(function (r) { return r.json(); })
         .then(function (j) { if (txt) txt.value = ''; var t = String(j && j.texto || '').trim(); diag('grav_texto', { ok: !!t, ms: j && j.ms, erro: j && j.error }); if (t) enviar(t, { porVoz: true }); else if (S.conversa && !S.mudo) setTimeout(ouvir, 200); })
         .catch(function () { if (txt) txt.value = ''; estadoVoz('desconectado'); if (S.conversa) setTimeout(ouvir, 1500); });
@@ -88079,7 +88080,7 @@ window.__perTxt = function (p) {
   function modoVoz(on, op) {
     op = op || {}; var d = document.getElementById('djv'); if (!d) return;
     S.conversa = !!on; d.classList.toggle('voz-on', !!on && !op.semTela);
-    if (on) { S.voz = true; S.mudo = false; try { localStorage.setItem(VK, '1'); } catch (_) {} abrirMic(); estadoVoz('aguardando'); falar(op.fala || (S.hist.length ? 'Estou ouvindo.' : frasesAbertura()), function () { if (S.conversa && !S.mudo) ouvir(); }); }
+    if (on) { S.voz = true; S.mudo = false; try { localStorage.setItem(VK, '1'); } catch (_) {} abrirMic(); estadoVoz('aguardando'); if (op.fala === '') { if (!S.mudo) ouvir(); } else falar(op.fala || (S.hist.length ? 'Pode falar.' : frasesAbertura()), function () { if (S.conversa && !S.mudo) ouvir(); }); }
     else { pararOuvir(); try { speechSynthesis.cancel(); } catch (_) {} fecharMic(); }
     atualizarVoz(); render();
   }
@@ -88295,6 +88296,7 @@ window.__perTxt = function (p) {
       .then(function () {
         S.enviando = false; salvarHist(); render(); var t2 = document.querySelector('#djv [data-txt]'); if (t2 && window.innerWidth >= 900 && !S.conversa) t2.focus();
         if (S.fila) { var fq = S.fila; S.fila = null; setTimeout(function () { enviar(fq.q, fq.op); }, 30); return; }
+        if (S.wiz && S.wiz.pausado) { S.wiz.pausado = false; var pw = wizPasso(); if (pw) setTimeout(function () { narrar('Voltando: ' + (typeof pw.pergunta === 'function' ? pw.pergunta(S.wiz) : pw.pergunta) + ' Ou diga cancelar para sair.', { wizq: true }); }, falarDepois ? 2500 : 300); }
         var vtx = document.querySelector('#djv [data-vz-txt]'); if (vtx && ultima) { vtx.textContent = ultima.split('\n').slice(0, 8).join('\n'); vtx.classList.remove('eu'); }
         if (falarDepois && ultima) falar(ultima.split('\n').slice(0, 6).join('. '), function () { if (S.conversa && window.__djvAberto && !document.getElementById('ds-fin-senha')) ouvir(); });
       });
@@ -88343,7 +88345,7 @@ window.__perTxt = function (p) {
     if (!a) return;
     if (!ok) return narrar('Certo, cancelei. Não fiz nada. 👍');
     if (a.tipo === 'orcamento_novo') return wizIniciar(WIZ_ORC, { onda: (a.dados || {}).onda });
-    if (a.tipo === 'compra_nova') return wizIniciar(WIZ_CMP, {});
+    if (a.tipo === 'compra_nova') { var it0 = ((a.dados || {}).itens || [])[0] || {}; return wizIniciar(WIZ_CMP, it0.largura && it0.comprimento ? { __medPre: [Number(it0.largura), Number(it0.comprimento)] } : {}); }
     narrar('Ainda não sei fazer essa ação sozinho.');
   }
   function falha(e, onde) { narrar('⚠️ Travei em "' + onde + '" (' + (e && e.message || e) + '). Deixei a tela aberta do jeito que ficou — pode continuar por aí, ou me peça de novo.'); }
@@ -88471,6 +88473,13 @@ window.__perTxt = function (p) {
     return lista.map(function (x) { var n = nrm(campo ? x[campo] : x), sc = 0; if (n === q) sc = 100; else if (n.indexOf(q) === 0) sc = 80; else if (n.indexOf(q) >= 0) sc = 60; else { var hit = tk.filter(function (w) { return n.indexOf(w) >= 0; }).length; sc = tk.length ? Math.round(hit / tk.length * 50) : 0; } return { x: x, sc: sc, n: n }; })
       .filter(function (r) { return r.sc >= 40; }).sort(function (a, b) { return b.sc - a.sc || a.n.length - b.n.length; }).map(function (r) { return r.x; });
   }
+  function lev(a, b) { var m = a.length, n = b.length, d = []; for (var i = 0; i <= m; i++) { d[i] = [i]; } for (var j = 1; j <= n; j++) d[0][j] = j; for (i = 1; i <= m; i++) for (j = 1; j <= n; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[m][n]; }
+  function parecidosSom(txt, lista, campo) {
+    var q = nrm(txt).replace(/[^a-z0-9 ]/g, '').replace(/\b(o|a|do|da|de|e|cliente|fornecedor|empresa)\b/g, ' ').replace(/\s+/g, ' ').trim(); if (q.length < 3) return [];
+    var qs = q.replace(/\s/g, '');
+    return lista.map(function (x) { var n = nrm(campo ? x[campo] : x).replace(/[^a-z0-9 ]/g, ''), best = 0; [n.replace(/\s/g, '')].concat(n.split(' ').filter(function (w) { return w.length > 2; })).forEach(function (t) { var r = 1 - lev(qs, t) / Math.max(qs.length, t.length); if (r > best) best = r; }); return { x: x, r: best }; })
+      .filter(function (o) { return o.r >= 0.55; }).sort(function (a, b) { return b.r - a.r; }).map(function (o) { return o.x; });
+  }
   var CACHE_CLI = null;
   function clientes() { if (CACHE_CLI) return Promise.resolve(CACHE_CLI); return window.apiFetch('/api/clientes').then(function (r) { return r.json(); }).then(function (j) { CACHE_CLI = (j && (j.data || j)) || []; return CACHE_CLI; }).catch(function () { return []; }); }
   function setVal(el, v) { digitar(el, v); }
@@ -88510,6 +88519,9 @@ window.__perTxt = function (p) {
     if (/^(volta|voltar|corrig|errei|anterior)\b/.test(s)) { var k = w.i - 1; while (k > 0 && (w.def.passos[k].auto || (w.def.passos[k].se && !w.def.passos[k].se(w)))) k--; w.i = Math.max(-1, k - 1); wizProximo('Certo, voltando.'); return true; }
     if (/^(repete|repita|o que|como)\b/.test(s) && s.split(' ').length <= 3) { narrar(typeof p.pergunta === 'function' ? p.pergunta(w) : p.pergunta, { wizq: true }); return true; }
     if (pular(s) && p.opcional) { wizProximo('Pulei.'); return true; }
+    // pergunta outra coisa no meio (ex.: "quero saber quantas chapas 1700 por 1700"): responde e depois volta para o campo
+    var fora = /^(nao[, ]+)?(eu )?(quero saber|queria saber|me (fala|diz|mostra)|quantas?|quantos?|qual|quais|onde|tem (chapa|estoque)|existe|mostra|procura|busca|abre|abrir)\b/.test(s) || /\?$/.test(String(txt).trim()) || (/\b(nao e|nao era|errado)\b/.test(s) && s.split(' ').length > 4) || /\b(lanc\w*|faz\w*|fazer|nova|novo|cri\w*)\b.*\b(of|orcamento|compra)\b/.test(s);
+    if (fora && !(p.id === 'mais' || p.id === 'fim')) { w.pausado = true; return false; }
     var r, sg0 = p.sug ? p.sug(w) : null;
     if (sg0 && sg0.v != null && (sim(txt) || /\b(mesm[oa]s?|igual|repet\w*)\b/.test(s)) && numeros(txt).length === 0) r = { v: sg0.v };
     else { try { r = p.ler(txt, w); } catch (e) { r = { erro: 'Não entendi.' }; } }
@@ -88535,7 +88547,7 @@ window.__perTxt = function (p) {
     { id: 'cliente', pergunta: 'Para qual cliente é o orçamento?', ja: function (w) { return w.d.cliente_nome && !w.d.__cliOk ? null : null; },
       ler: function (t, w) {
         if (w.d.__opcoes) { var s = nrm(t), ord = ['primeiro', 'segundo', 'terceiro'].findIndex(function (x) { return s.indexOf(x) >= 0; }); var esc0 = ord >= 0 ? w.d.__opcoes[ord] : parecidos(t, w.d.__opcoes, 'nome')[0]; if (sim(t) && w.d.__opcoes.length === 1) esc0 = w.d.__opcoes[0]; if (nao(t) && w.d.__opcoes.length === 1 && !w.d.__livre) { w.d.__opcoes = null; return { perguntar: 'Então me fala o nome do cliente de novo.' }; } if (w.d.__livre && sim(t)) { var lv = w.d.__livre; w.d.__opcoes = null; w.d.__livre = null; return { v: { nome: lv } }; } if (w.d.__livre && nao(t)) { w.d.__opcoes = null; w.d.__livre = null; return { perguntar: 'Então fala o nome do cliente de novo, devagar.' }; } if (esc0) { w.d.__opcoes = null; return { v: esc0 }; } }
-        return clientes().then(function (l) { var p = parecidos(t, l, 'nome').slice(0, 3); w.d.__opcoes = p; w.d.__livre = null;
+        return clientes().then(function (l) { var p = parecidos(t, l, 'nome').slice(0, 3); if (!p.length) p = parecidosSom(t, l, 'nome').slice(0, 3); w.d.__opcoes = p; w.d.__livre = null;
           if (!p.length) { w.d.__livre = String(t).trim().toUpperCase(); w.d.__opcoes = []; return { perguntar: 'Não achei "' + w.d.__livre + '" no cadastro. Deixo esse nome escrito assim mesmo?' }; }
           if (p.length === 1 || nrm(p[0].nome) === nrm(t)) { w.d.__opcoes = [p[0]]; return { perguntar: 'Achei ' + p[0].nome + (p[0].cidade ? ', de ' + p[0].cidade : '') + '. É esse?' }; }
           return { perguntar: 'Achei ' + p.map(function (c, i) { return (['o primeiro, ', 'o segundo, ', 'o terceiro, '][i]) + c.nome; }).join('; ') + '. Qual deles?' }; });
@@ -88623,7 +88635,7 @@ window.__perTxt = function (p) {
       },
       aplicar: function (nome) { setVal(document.getElementById('ccpx-fornecedor-prompt-input'), nome); return dormir(300).then(function () { document.getElementById('ccpx-fornecedor-prompt-next').click(); return esperar(function () { return cmpRow(0); }, 10000); }).then(function () { return 'Fornecedor ' + nome + '.'; }); } },
     { id: 'item', auto: function (w) { return 'Item ' + (w.item + 1) + '.'; } },
-    { id: 'medida', pergunta: 'Qual a medida da chapa? Largura por comprimento, em milímetros.', ler: function (t) { var l = medidasDe(t); return l.length >= 2 ? { v: l } : (l.length === 1 ? { v: l } : { erro: 'Fala largura por comprimento, por exemplo 1660 por 2620.' }); },
+    { id: 'medida', ja: function (w) { if (w.item === 0 && w.d.__medPre) { var m = w.d.__medPre; w.d.__medPre = null; return m; } return null; }, pergunta: 'Qual a medida da chapa? Largura por comprimento, em milímetros.', ler: function (t) { var l = medidasDe(t); return l.length >= 2 ? { v: l } : (l.length === 1 ? { v: l } : { erro: 'Fala largura por comprimento, por exemplo 1660 por 2620.' }); },
       aplicar: function (l, w) { var r = cmpRow(w.item); setVal(r.querySelector('[data-field="largura"]'), String(l[0])); if (l[1]) setVal(r.querySelector('[data-field="comprimento"]'), String(l[1])); w.d.__l = l; return dormir(250).then(function () { return l[1] ? perguntaServidor('tem chapa ' + l[0] + 'x' + l[1]).then(function (j) { var t = String(j && j.resposta || '').split('\n')[0].replace(/^[^\wÀ-ú]+/, ''); return 'Chapa ' + l[0] + ' por ' + l[1] + '. ' + (t ? 'No estoque: ' + t + '.' : ''); }).catch(function () { return 'Chapa ' + l[0] + ' por ' + l[1] + '.'; }) : 'Largura ' + l[0] + '.'; }); } },
     perguntaNumero('comp', 'E o comprimento?', function (n, w) { setVal(cmpRow(w.item).querySelector('[data-field="comprimento"]'), String(n)); w.d.__l = [w.d.__l[0], n]; return 'Comprimento ' + n + '.'; }, false, 10),
     perguntaLivre('po', 'Qual o papel, a nomenclatura? Se não tiver, diga pular.', function (v, w) { if (nao(v)) return ''; var el = cmpRow(w.item).querySelector('[data-field="po"]'); if (el) setVal(el, String(v).toUpperCase().replace(/\s+/g, '')); return 'Papel ' + v + '.'; }, true),
@@ -88746,9 +88758,11 @@ window.__perTxt = function (p) {
     setTimeout(function () { var t = d.querySelector('[data-txt]'); if (t && window.innerWidth >= 900) t.focus(); }, 60);
     if (typeof q === 'string' && q.trim()) enviar(q);
     else {
-      var ap = apresentacao();
-      if (S.hist.length) { S.hist = S.hist.filter(function (m) { return !m.efemero; }); S.hist.push({ de: 'ia', t: ap, efemero: true }); render(); }
-      if (S.voz) { if (SR || MODO_OUVIR === 'gravador') modoVoz(true, { semTela: true, fala: ap }); else falar(ap); }
+      var jaViu = false, jaSessao = false; try { jaViu = localStorage.getItem('ds_jarvis_apresentado') === '1'; jaSessao = sessionStorage.getItem('ds_jarvis_oi') === '1'; } catch (_) {}
+      var n1 = nomeUser(), ap = jaSessao ? '' : (jaViu ? saudacao() + (n1 ? ', ' + n1 : '') + '! O que vamos fazer?' : apresentacao());
+      try { localStorage.setItem('ds_jarvis_apresentado', '1'); sessionStorage.setItem('ds_jarvis_oi', '1'); } catch (_) {}
+      if (ap && S.hist.length) { S.hist = S.hist.filter(function (m) { return !m.efemero; }); S.hist.push({ de: 'ia', t: ap, efemero: true }); render(); }
+      if (S.voz) { if (SR || MODO_OUVIR === 'gravador') { if (ap) modoVoz(true, { semTela: true, fala: ap }); else { S.conversa = true; atualizarVoz(); ouvir(); } } else if (ap) falar(ap); }
     }
   }
   function fechar() { var d = document.getElementById('djv'); if (d) d.classList.remove('aberto', 'ver-painel', 'mini'); document.documentElement.classList.remove('djv-on'); window.__djvAberto = false; if (S.conversa) modoVoz(false); S.conversa = false; S.fin = false; pararOuvir(); try { speechSynthesis.cancel(); } catch (_) {} }

@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204133553';
-const SW_RUNTIME_VERSION = '20261204133553';
+const PATCH_RUNTIME_VERSION = '20261204133728';
+const SW_RUNTIME_VERSION = '20261204133728';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -35425,7 +35425,7 @@ const _JL_COMO = [
   [/\b(inconformidade|reclamacao|defeito)\b/, 'Como registrar uma inconformidade', ['Abra Qualidade › Inconformidades e clique em "+ Nova".', 'Escolha a OF/cliente, descreva o problema e anexe foto se tiver.', 'Salve. Ela aparece nos relatórios de qualidade.'], 'inconformidades'],
   [/\b(passou|passagem|apontar|apontamento)\b/, 'Como registrar que a OF passou pela máquina', ['Na Central de OFs, clique em "⚡ Ações" na OF e escolha "Passou pela máquina".', 'Escolha a máquina, o operador e a quantidade e confirme.'], 'pcp'],
 ];
-function _jlNorm(t) { return _jvNorm(t).replace(/[-_/]/g, ' ').replace(/[^a-z0-9\s.,x]/g, ' ').replace(/\s+/g, ' ').trim(); }
+function _jlNorm(t) { return _jvNorm(t).replace(/[-_/]/g, ' ').replace(/[^a-z0-9\s.,x]/g, ' ').replace(/(\d)\.(\d{3})\b/g, '$1$2').replace(/(\d)\s*(?:por|vezes|×)\s*(\d)/g, '$1x$2').replace(/\s+/g, ' ').trim(); }
 function _jlTem(n, frase) { return (' ' + n + ' ').includes(' ' + frase + ' '); }
 function _jlAcharTela(n) {
   let best = null;
@@ -35721,8 +35721,31 @@ async function _jarvisLocal({ pergunta, nome, admin, fin }) {
     if (temQualquer('retalho', 'retalhos')) { const f3 = l.filter((c) => /retalho/i.test(String(c.categoria || c.nome || ''))); if (f3.length) l = f3; }
     const comSaldo = l.filter((c) => Number(c.quantidade_atual ?? c.quantidade) > 0).sort((a, b) => Number(b.quantidade_atual ?? b.quantidade) - Number(a.quantidade_atual ?? a.quantidade));
     const tot = comSaldo.reduce((s, c) => s + Number(c.quantidade_atual ?? c.quantidade), 0);
-    if (!comSaldo.length) return r(`Não tem chapa${mMed ? ' ' + mMed[1] + 'x' + mMed[2] : ''}${resto.length ? ' de "' + resto.join(' ') + '"' : ''} com saldo no estoque agora.`, { acoes: [{ tipo: 'abrir_tela', pagina: 'estoque' }] });
-    return r(`📦 Estoque${mMed ? ' ' + mMed[1] + 'x' + mMed[2] : ''}${resto.length ? ' "' + resto.join(' ') + '"' : ''}: ${_jlN(tot)} chapas em ${comSaldo.length} item(ns)\n` + comSaldo.slice(0, 15).map((c) => `• ${c.tamanho || '—'} · ${c.nomenclatura || '—'} · ${c.fornecedor || '—'} · ${_jlN(c.quantidade_atual ?? c.quantidade)} un${c.categoria ? ' · ' + c.categoria : ''}${c.empresa_vinculada ? ' · ' + c.empresa_vinculada : ''}`).join('\n') + (comSaldo.length > 15 ? `\n…e mais ${comSaldo.length - 15}.` : ''), { acoes: [{ tipo: 'abrir_tela', pagina: 'estoque' }] });
+    // 04/12: resposta completa — saldo por fornecedor/papel, última compra dessa medida e últimas movimentações
+    let extra = '', acaoCompra = null;
+    if (mMed) {
+      const a1 = mMed[1], b1 = mMed[2];
+      try {
+        const { data: its } = await supabase.from('compras_chapas_itens').select('compra_id,largura,comprimento,quantidade,nomenclatura').or(`and(largura.eq.${a1},comprimento.eq.${b1}),and(largura.eq.${b1},comprimento.eq.${a1})`).limit(200);
+        const ids = [...new Set((its || []).map((x) => x.compra_id).filter(Boolean))];
+        if (ids.length) {
+          const { data: cps } = await supabase.from('compras_chapas').select('id,numero_compra,fornecedor,data_compra,created_at,status').in('id', ids.slice(0, 150));
+          const ult = (cps || []).sort((x, y) => String(y.data_compra || y.created_at).localeCompare(String(x.data_compra || x.created_at)))[0];
+          if (ult) { const q = (its || []).filter((x) => x.compra_id === ult.id).reduce((s2, x) => s2 + (Number(x.quantidade) || 0), 0); extra += `\n🛒 Última compra dessa medida: ${/^\d+$/.test(String(ult.numero_compra)) ? 'CMP-' + String(ult.numero_compra).padStart(3, '0') : (ult.numero_compra || '')} da ${ult.fornecedor || '—'} em ${_jlData(ult.data_compra || ult.created_at)} · ${_jlN(q)} chapas · ${ult.status || '—'}`; }
+        } else extra += '\n🛒 Não achei compra dessa medida no sistema.';
+      } catch (_) {}
+      try {
+        const idsCh = l.map((c) => c.id).filter(Boolean).slice(0, 100);
+        if (idsCh.length) {
+          const { data: mv } = await supabase.from('chapas_estoque_movimentos_v2').select('*').in('chapa_id', idsCh).order('created_at', { ascending: false }).limit(4);
+          if (mv && mv.length) extra += '\n🔁 Últimas movimentações:\n' + mv.map((m) => { const d = Number(m.delta ?? m.quantidade ?? 0); const tp = String(m.tipo || (d >= 0 ? 'entrada' : 'saída')); return `• ${_jlData(m.created_at)} · ${/sai/i.test(tp) || d < 0 ? 'saída' : 'entrada'} de ${_jlN(Math.abs(d || Number(m.quantidade) || 0))}${m.obs ? ' · ' + String(m.obs).slice(0, 60) : ''}`; }).join('\n');
+        }
+      } catch (_) {}
+      acaoCompra = { tipo: 'compra_nova', dados: { itens: [{ largura: a1, comprimento: b1 }] } };
+    }
+    if (!comSaldo.length) return r(`📦 Não tem chapa${mMed ? ' ' + mMed[1] + 'x' + mMed[2] : ''}${resto.length ? ' de "' + resto.join(' ') + '"' : ''} com saldo no estoque agora.` + extra + (acaoCompra ? '\n💡 Quer que eu faça uma compra dessa medida?' : ''), { acoes: [{ tipo: 'abrir_tela', pagina: 'estoque' }], acao: acaoCompra || undefined });
+    const porForn = {}; comSaldo.forEach((c) => { const k = c.fornecedor || '—'; porForn[k] = (porForn[k] || 0) + Number(c.quantidade_atual ?? c.quantidade); });
+    return r(`📦 Chapa${mMed ? ' ' + mMed[1] + 'x' + mMed[2] : ''}${resto.length ? ' "' + resto.join(' ') + '"' : ''}: tem ${_jlN(tot)} chapas em estoque` + (Object.keys(porForn).length > 1 ? ' (' + Object.entries(porForn).map(([k, v]) => k + ' ' + _jlN(v)).join(', ') + ')' : (comSaldo[0].fornecedor ? ', da ' + comSaldo[0].fornecedor : '')) + `\n` + comSaldo.slice(0, 12).map((c) => `• ${c.tamanho || '—'} · ${c.nomenclatura || '—'} · ${c.fornecedor || '—'} · ${_jlN(c.quantidade_atual ?? c.quantidade)} un${c.categoria ? ' · ' + c.categoria : ''}${c.empresa_vinculada ? ' · ' + c.empresa_vinculada : ''}`).join('\n') + (comSaldo.length > 12 ? `\n…e mais ${comSaldo.length - 12}.` : '') + extra, { acoes: [{ tipo: 'abrir_tela', pagina: 'estoque' }] });
   }
 
   // ---- tintas / colas ----
@@ -36160,7 +36183,7 @@ function _jvCorrigirFala(t) {
     .replace(/\bum da\s+([bc])\b/gi, 'onda $1').replace(/\bonda\s+(?:bê|be)\b/gi, 'onda B').replace(/\bonda\s+(?:cê|ce|se)\b/gi, 'onda C')
     .replace(/(\d)\s*%\s*por cento/gi, '$1 por cento');
 }
-function _jvTranscrever(arq) {
+function _jvTranscrever(arq, promptExtra) {
   return new Promise((ok, no) => {
     const exec = () => {
       _JV_WHISPER.rodando++;
@@ -36171,9 +36194,10 @@ function _jvTranscrever(arq) {
       ff.on('error', fim);
       ff.on('close', (c) => {
         if (c !== 0) return fim(new Error('ffmpeg ' + c));
-        const mdl = process.env.JARVIS_WHISPER_MODELO || (fs.existsSync(_JV_WHISPER.dir + '/ggml-base-q5_1.bin') ? 'base' : 'small'); // base: ~2 s por frase neste servidor (small leva ~7 s)
-        const prompt = 'Jarvis, quero lançar uma OF. Faz um orçamento. Nova compra de papelão. Cliente Cartoeste, Oestepack, Italy. Onda B, onda C, onda BC. Mil caixas, 300 por 200 por 150. Margem, comissão, frete, IMP 03.';
-        const w = spawn(_JV_WHISPER.dir + '/whisper.cpp/build/bin/whisper-cli', ['-m', `${_JV_WHISPER.dir}/ggml-${mdl}-q5_1.bin`, '-l', 'pt', '-t', String(Math.max(1, require('os').cpus().length)), '-nt', '-np', '-bs', '1', '-bo', '1', '-fa', '--prompt', prompt, '-f', wav]);
+        const mdl = process.env.JARVIS_WHISPER_MODELO || (fs.existsSync(_JV_WHISPER.dir + '/ggml-small-q5_1.bin') ? 'small' : 'base'); // small com janela curta: ~1,7 s por frase
+        let seg = 5; try { seg = Math.max(1, (fs.statSync(wav).size - 44) / 32000); } catch (_) {} const actx = Math.min(1500, Math.ceil(seg * 50) + 64);
+        const prompt = (promptExtra ? promptExtra + ' ' : '') + 'Jarvis, quero lançar uma OF. Faz um orçamento. Nova compra de papelão. Cartoeste, Oestepack, Italy. Onda B, onda C. Mil caixas, 300 por 200 por 150.';
+        const w = spawn(_JV_WHISPER.dir + '/whisper.cpp/build/bin/whisper-cli', ['-m', `${_JV_WHISPER.dir}/ggml-${mdl}-q5_1.bin`, '-l', 'pt', '-t', String(Math.max(1, require('os').cpus().length)), '-nt', '-np', '-bs', '1', '-bo', '1', '-fa', '-ac', String(actx), '--prompt', prompt.slice(0, 900), '-f', wav]);
         let out = ''; w.stdout.on('data', (b) => { out += b; });
         const to = setTimeout(() => { try { w.kill('SIGKILL'); } catch (_) {} }, 45000);
         w.on('error', (e) => { clearTimeout(to); fim(e); });
@@ -36189,7 +36213,17 @@ app.post('/api/jarvis/ouvir', authMiddleware, express.raw({ type: () => true, li
     if (!_jvWhisperOk()) return res.status(503).json({ ok: false, error: 'ouvir_indisponivel' });
     if (!req.body || !req.body.length || req.body.length < 2000) return res.json({ ok: true, texto: '' });
     fs.writeFileSync(arq, req.body);
-    const t0 = Date.now(); let texto = await _jvTranscrever(arq);
+    // dica do que se espera ouvir (cliente, fornecedor, onda, números…) melhora muito o acerto
+    const dica = String(req.query.dica || '');
+    let pe = '';
+    try {
+      if (dica === 'cliente') pe = await _jvCache('pr_cli', 600000, async () => { const l = await _jlTabela('clientes').catch(() => []); return 'Clientes: ' + l.filter((c) => c.nome).sort((a, b) => (Number(b.total_ofs) || 0) - (Number(a.total_ofs) || 0)).slice(0, 90).map((c) => String(c.nome).trim()).join(', ') + '.'; });
+      else if (dica === 'forn') pe = await _jvCache('pr_forn', 600000, async () => { const l = await _jlTabela('fornecedores').catch(() => []); return 'Fornecedores: ' + l.map((f) => f.nome).filter(Boolean).slice(0, 60).join(', ') + '.'; });
+      else if (/^(onda|ondaitem|imp)$/.test(dica)) pe = 'Onda B. Onda C. Onda BC. Onda TT.';
+      else if (dica === 'tipo') pe = 'Tipo 201 normal. 200 meia caixa. Chapa. Pizza. Salgado. 4 tampas. 8 tampas. Envoltória. 5 painel. Corte vinco. Tampa e fundo.';
+      else if (/^(qtd|comp|larg|alt|medida|chapa|vlunit|valor|vm|params|entrega)$/.test(dica)) pe = 'Mil caixas. 2.500 caixas. 300 por 200 por 150. 1660 por 2620. 2,50 reais. Margem 30. Comissão 3. Dia 15. Sexta-feira.';
+    } catch (_) {}
+    const t0 = Date.now(); let texto = await _jvTranscrever(arq, pe);
     if (/^(\(|legendas|obrigad[oa] por assistir|inscreva-se)/i.test(texto) && texto.length < 60) texto = ''; // alucinações típicas em silêncio
     res.json({ ok: true, texto, ms: Date.now() - t0 });
   } catch (e) { res.status(500).json({ ok: false, error: String(e && e.message || e) }); }
