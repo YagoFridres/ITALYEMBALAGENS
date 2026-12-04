@@ -2187,8 +2187,10 @@ try {
       summaryHeaders: cab,
       summaryRows: rows,
       emptySummaryCols: cab.length,
-      detailRows: [],
-      emptyDetailCols: cab.length
+      detailTitle: ref.periodo === 'personalizado' ? 'Total de cada empresa no período' : 'Total de cada empresa no ano ' + ref.ano,
+      detailHeaders: ['Empresa', 'Vendido', '% do total'],
+      detailRows: emps.map(function (e, k) { return [rrEsc(e[1]), rrEsc(rrFmtMoney(tot[k])), totalGeral > 0 ? rrEsc(rrFmtNum(tot[k] / totalGeral * 100, 1) + '%') : '—']; }).concat([['<b>Total</b>', '<b>' + rrEsc(rrFmtMoney(totalGeral)) + '</b>', totalGeral > 0 ? '<b>100%</b>' : '—']]),
+      emptyDetailCols: 3
     });
   }
 
