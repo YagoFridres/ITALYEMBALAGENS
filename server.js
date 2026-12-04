@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204114215';
-const SW_RUNTIME_VERSION = '20261204114215';
+const PATCH_RUNTIME_VERSION = '20261204114545';
+const SW_RUNTIME_VERSION = '20261204114545';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -35464,7 +35464,7 @@ async function _jarvisLocal({ pergunta, nome, admin, fin }) {
   const qtdNum = qtdTxt ? (Number(qtdTxt.replace(/[^\d]/g, '')) * (/\bmil\b/.test(qtdTxt) ? 1000 : 1)) : 0;
   if (!ehComo && /\borcament\w*\b/.test(n) && (medidas3.length || /\b(faz|faca|fazer|cria|criar|monta|montar|gera|gerar|novo|nova|preciso de|quero)\b/.test(n))) {
     if (!fin) return precisaFin('Fazer orçamento');
-    const clis = await _jlTabela('clientes', 'id,nome,rs,razao_social,cnpj').catch(() => []);
+    const clis = await _jlTabela('clientes').catch(() => []);
     const mC = n.match(/\b(?:para|pro|pra|cliente|do cliente|da|do)\s+(?:o\s+|a\s+)?(?:cliente\s+)?([a-z0-9][a-z0-9 .&-]{1,40}?)(?=\s+(?:de|com|caixa|caixas|\d|onda|tipo|$))/);
     let cli = null;
     if (mC) cli = clis.filter((c) => _jvMatchTexto([c.nome, c.rs, c.razao_social], mC[1].trim())).sort((a, b) => String(a.nome).length - String(b.nome).length)[0] || null;
@@ -35475,7 +35475,7 @@ async function _jarvisLocal({ pergunta, nome, admin, fin }) {
     return { texto: `🧾 Certo, ${nome}! Vou montar o orçamento assim:\n` + passos.map((p, i) => `${i + 1}. ${p}`).join('\n') + `\nConfere? Clique em "Fazer agora" que eu vou fazendo e te contando cada passo.`, acao: { tipo: 'orcamento_novo', dados: { cliente_id: cli ? cli.id : '', cliente_nome: cli ? cli.nome : (mC ? mC[1].trim().toUpperCase() : ''), onda: onda ? onda.toUpperCase() : 'B', itens } } };
   }
   if (!ehComo && /\b(compra|comprar|compre|pedir|pede|encomendar|encomenda)\b/.test(n) && /\b(chapa|chapas|papelao|papel|folhas)\b/.test(n) && (medidas2.length || qtdNum)) {
-    const forns = await _jlTabela('fornecedores', 'id,nome,tipo').catch(() => []);
+    const forns = await _jlTabela('fornecedores').catch(() => []);
     const fo = forns.filter((f) => f.nome && _jlTem(n, _jlNorm(f.nome).split(' ')[0])).sort((a, b) => String(b.nome).length - String(a.nome).length)[0];
     const po = (n.match(/\b(?:po|papel|nomenclatura)\s+([a-z]{1,4}\s?\d{1,3}[a-z]?)\b/) || [])[1] || '';
     const itens = (medidas2.length ? medidas2 : [['', '']]).map((m) => ({ largura: m[0], comprimento: m[1], quantidade: qtdNum || '', po: po.toUpperCase().replace(/\s/g, '') }));
@@ -35505,8 +35505,9 @@ async function _jarvisLocal({ pergunta, nome, admin, fin }) {
   }
   // ---- 04/12: OFs em produção agora ----
   if (/\b(em producao|produzindo|rodando agora|na maquina agora|sendo feita|sendo feitas)\b/.test(n)) {
-    const l = (await _jlOfs()).filter((o) => !o.deleted_at && /produ/i.test(o.status || ''));
-    return { texto: _jlListaOfs(l, hoje, '⚙️ OFs em produção agora', 20), acoes: [{ tipo: 'abrir_tela', pagina: 'ofmaq' }] };
+    const temMaq = (o) => { const m = Array.isArray(o.maq) ? o.maq.join('') : (o.maquina_atual || o.maquina || o.maq || ''); return String(m).trim() !== ''; };
+    const l = _jvFiltrarOfs(await _jlOfs(), { situacao: 'aberta' }, hoje).filter(temMaq);
+    return { texto: _jlListaOfs(l, hoje, '⚙️ OFs em aberto já nas máquinas', 20) + '\n💡 Para ver máquina por máquina, abra OFs por Máquina.', acoes: [{ tipo: 'abrir_tela', pagina: 'ofmaq' }] };
   }
   // ---- 04/12: perdas do mês ----
   if (/\b(perdas|perda|caixas perdidas|desperdicio)\b/.test(n) && /\b(mes|hoje|semana|quanto|quantas|total)\b/.test(n) && !/\bcomo\b/.test(n)) {
