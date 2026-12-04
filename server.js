@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204170857';
-const SW_RUNTIME_VERSION = '20261204170857';
+const PATCH_RUNTIME_VERSION = '20261204172550';
+const SW_RUNTIME_VERSION = '20261204172550';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36164,7 +36164,7 @@ app.get('/api/jarvis/of', authMiddleware, async (req, res) => {
   try {
     const n = String(req.query.numero || '').replace(/\D/g, ''); if (!n) return res.json({ ok: true, ofs: [] });
     const { data } = await supabase.from('ofs').select('*').eq('of', n).is('deleted_at', null).limit(5);
-    res.json({ ok: true, ofs: (data || []).map((o) => ({ id: o.id, of: o.of, cliente: o.cliNome || o.cliente_nome || '', status: o.status, qtd: o.qtd || o.quantidade, produto: o.descricao || o.prodDesc || '', entrega: o.data_entrega || o.ent || null, empresa: _jvEmpNome(_jvEmpDeOf(o)) })) });
+    res.json({ ok: true, ofs: (data || []).map((o) => ({ id: o.id, of: o.of, cliente: o.cliNome || o.cliente_nome || '', status: o.status, qtd: o.qtd || o.quantidade, produto: o.descricao || o.prodDesc || '', entrega: o.data_entrega || o.ent || null, empresa: _jvEmpNome(_jvEmpDeOf(o)), maq: Array.isArray(o.maq) ? o.maq : (o.maq ? [o.maq] : []), maquina_agendada: o.maquina_agendada || null, dia: o.dia_programacao || null, vlunit: Number(o.valor_unitario || o.preco || 0) || 0 })) });
   } catch (e) { res.json({ ok: false, ofs: [] }); }
 });
 // última OF do cliente (o Jarvis sugere repetir os dados)
