@@ -87925,7 +87925,7 @@ window.__perTxt = function (p) {
 (function () {
   if (window.__dsJarvis2) return; window.__dsJarvis2 = true;
   var HK = 'ds_jarvis2_hist', VK = 'ds_jarvis2_voz', S = { hist: [], enviando: false, res: [], fin: false, voz: false, conversa: false, ouvindo: false };
-  try { S.voz = localStorage.getItem(VK) === '1'; } catch (_) {}
+  try { S.voz = localStorage.getItem(VK) !== '0'; } catch (_) { S.voz = true; }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function nomeUser() {
     var nm = '';
@@ -87935,6 +87935,7 @@ window.__perTxt = function (p) {
   }
   // 04/12: cumprimento pela hora do dia + nome do usuário
   function saudacao() { var h = new Date().getHours(); return h < 12 ? 'Bom dia' : (h < 18 ? 'Boa tarde' : 'Boa noite'); }
+  function apresentacao() { var n = nomeUser(); return saudacao() + (n ? ', ' + n : '') + '! Eu sou o Jarvis, o assistente do sistema. Respondo qualquer coisa sobre as OFs, o estoque, as compras, os clientes e, com a senha, o financeiro. Também faço ações por você aqui dentro, como orçamentos e compras de papelão, sempre te mostrando o passo a passo antes. Pode falar comigo, estou ouvindo.'; }
   function frasesAbertura() { var n = nomeUser(); return saudacao() + (n ? ', ' + n : '') + '! ' + ['Em que posso te ajudar hoje?', 'O que você precisa agora?', 'Como posso ajudar?'][new Date().getMinutes() % 3]; }
   // ---------- 04/12: voz (grátis, do próprio navegador) ----------
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null;
@@ -87985,10 +87986,10 @@ window.__perTxt = function (p) {
   function fecharMic() { if (!MIC) return; try { cancelAnimationFrame(MIC.raf); MIC.stream.getTracks().forEach(function (t) { t.stop(); }); MIC.ctx.close(); } catch (_) {} MIC = null; }
   function escutarInterrupcao(on) { if (MIC) MIC.interromper = !!on && S.conversa; }
   function interromper() { try { if (S.__utt) S.__utt.__cortada = true; speechSynthesis.cancel(); } catch (_) {} S.falando = false; if (S.conversa && !S.mudo) ouvir(); }
-  function modoVoz(on) {
-    var d = document.getElementById('djv'); if (!d) return;
-    S.conversa = !!on; d.classList.toggle('voz-on', !!on);
-    if (on) { S.voz = true; S.mudo = false; try { localStorage.setItem(VK, '1'); } catch (_) {} abrirMic(); estadoVoz('aguardando'); falar(S.hist.length ? 'Estou ouvindo.' : frasesAbertura(), function () { if (S.conversa && !S.mudo) ouvir(); }); }
+  function modoVoz(on, op) {
+    op = op || {}; var d = document.getElementById('djv'); if (!d) return;
+    S.conversa = !!on; d.classList.toggle('voz-on', !!on && !op.semTela);
+    if (on) { S.voz = true; S.mudo = false; try { localStorage.setItem(VK, '1'); } catch (_) {} abrirMic(); estadoVoz('aguardando'); falar(op.fala || (S.hist.length ? 'Estou ouvindo.' : frasesAbertura()), function () { if (S.conversa && !S.mudo) ouvir(); }); }
     else { pararOuvir(); try { speechSynthesis.cancel(); } catch (_) {} fecharMic(); }
     atualizarVoz(); render();
   }
@@ -88026,7 +88027,7 @@ window.__perTxt = function (p) {
   // mensagem do Jarvis contando o que está fazendo (aparece no chat e na janelinha)
   function narrar(t, extra) { S.hist.push(Object.assign({ de: 'ia', t: t, narr: true }, extra || {})); salvarHist(); render(); if (S.voz && !(extra && extra.mudo)) falar(t); }
   try { S.hist = JSON.parse(localStorage.getItem(HK) || '[]').slice(-40); S.hist.forEach(function (m) { if (m.acaoIdx != null || m.senha || m.fim) m.feito = true; }); } catch (_) { S.hist = []; }
-  function salvarHist() { try { localStorage.setItem(HK, JSON.stringify(S.hist.slice(-40))); } catch (_) {} }
+  function salvarHist() { try { localStorage.setItem(HK, JSON.stringify(S.hist.filter(function (m) { return !m.efemero; }).slice(-40))); } catch (_) {} }
   var AREAS = [
     ['📊', 'Resumo', ['Resumo de hoje', 'OFs em produção', 'Perdas do mês', 'Compras pendentes']],
     ['🏭', 'Produção', ['OFs atrasadas', 'Entregas de amanhã', 'O que tem na IMP 01', 'OF 4706', 'Quantas OFs em aberto']],
@@ -88092,7 +88093,7 @@ window.__perTxt = function (p) {
       var x = b.getAttribute('data-x');
       if (x === 'fechar') return fechar();
       if (x === 'maxi') { d.classList.remove('mini'); document.documentElement.classList.add('djv-on'); render(); return; }
-      if (x === 'voz') { S.voz = !S.voz; try { localStorage.setItem(VK, S.voz ? '1' : '0'); } catch (_) {} if (!S.voz) { try { speechSynthesis.cancel(); } catch (_) {} } else falar('Certo, vou responder falando também.'); atualizarVoz(); return; }
+      if (x === 'voz') { S.voz = !S.voz; try { localStorage.setItem(VK, S.voz ? '1' : '0'); } catch (_) {} if (!S.voz) { try { speechSynthesis.cancel(); } catch (_) {} if (S.conversa) modoVoz(false); } else falar('Certo, vou responder falando também.'); atualizarVoz(); return; }
       if (x === 'conversa') return modoVoz(!S.conversa);
       if (x === 'ia') return telaIA();
       if (x === 'vz-mudo') { S.mudo = !S.mudo; if (S.mudo) { pararOuvir(); estadoVoz('mudo'); } else { estadoVoz('aguardando'); ouvir(); } b.classList.toggle('on', S.mudo); b.textContent = S.mudo ? '🎙 Ligar microfone' : '🔇 Silenciar'; return; }
@@ -88113,7 +88114,7 @@ window.__perTxt = function (p) {
     w.document.close(); setTimeout(function () { try { w.print(); } catch (_) {} }, 300);
   }
   function boasVindas() {
-    return '<div class="djv-bv"><div class="djv-bv-ava">🤖</div><h2>' + esc(frasesAbertura()) + '</h2><p>Eu conheço o sistema inteiro: OFs, estoque, compras, clientes, qualidade e (com a senha) o financeiro. Também faço por você — orçamento, compra de papelão — te mostrando cada passo antes. Pode escrever ou tocar no 🎤 e falar.</p>'
+    var n0 = nomeUser(); return '<div class="djv-bv"><div class="djv-bv-ava">🤖</div><h2>' + esc(saudacao() + (n0 ? ', ' + n0 : '') + '! Eu sou o Jarvis.') + '</h2><p>Respondo qualquer coisa do sistema — OFs, estoque, compras, clientes, qualidade e (com a senha) o financeiro — e também faço ações por você aqui dentro, como orçamentos e compras, sempre te mostrando o passo a passo. Pode falar comigo (estou ouvindo 🎤) ou escrever.</p>'
       + '<div class="djv-bv-g">' + AREAS.slice(0, 6).map(function (a) { return '<button type="button" class="djv-bv-c" data-q="' + esc(a[2][0]) + '"><span>' + a[0] + '</span><b>' + esc(a[1]) + '</b><small>“' + esc(a[2][0]) + '”</small></button>'; }).join('') + '</div></div>';
   }
   function render() {
@@ -88328,7 +88329,11 @@ window.__perTxt = function (p) {
     if (!S.__st) { S.__st = 1; window.apiFetch('/api/jarvis/status').then(function (r) { return r.json(); }).then(function (j) { var sm = d.querySelector('.djv-marca small'); if (sm && j && j.ok) sm.textContent = (j.ia_conectada ? '🧠 IA local conectada (' + j.modelo + ')' : '⚙️ Motor do sistema') + ' · ' + j.ferramentas.length + ' ferramentas · OFs, estoque, compras, clientes, qualidade, financeiro (com senha)'; }).catch(function () {}); }
     setTimeout(function () { var t = d.querySelector('[data-txt]'); if (t && window.innerWidth >= 900) t.focus(); }, 60);
     if (typeof q === 'string' && q.trim()) enviar(q);
-    else if (S.voz) falar(frasesAbertura());
+    else {
+      var ap = apresentacao();
+      if (S.hist.length) { S.hist = S.hist.filter(function (m) { return !m.efemero; }); S.hist.push({ de: 'ia', t: ap, efemero: true }); render(); }
+      if (S.voz) { if (SR) modoVoz(true, { semTela: true, fala: ap }); else falar(ap); }
+    }
   }
   function fechar() { var d = document.getElementById('djv'); if (d) d.classList.remove('aberto', 'ver-painel', 'mini'); document.documentElement.classList.remove('djv-on'); window.__djvAberto = false; if (S.conversa) modoVoz(false); S.conversa = false; S.fin = false; pararOuvir(); try { speechSynthesis.cancel(); } catch (_) {} }
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && window.__djvAberto && !document.querySelector('.dsc-menu,.dlq-ov,.dfo-menu,#ds-fin-senha') && !(document.getElementById('djv') || {}).classList.contains('mini')) { e.stopPropagation(); fechar(); } }, true);
