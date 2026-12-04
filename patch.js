@@ -89175,6 +89175,48 @@ window.__perTxt = function (p) {
     });
   }
   trocar(); setInterval(trocar, 1500);
+  // 04/12: ao entrar ou recarregar o sistema, um balão mostra que a bolha é o Jarvis
+  (function apresentarBolha() {
+    var tent = 0;
+    var t = setInterval(function () {
+      tent++; if (tent > 90) return clearInterval(t);
+      var fab = document.getElementById('fab-principal'); if (!fab || fab.offsetParent === null || !logado() || window.__djvAberto) return;
+      var r = fab.getBoundingClientRect(); if (!r.width) return;
+      clearInterval(t); setTimeout(mostrar, 900);
+    }, 1000);
+    function mostrar() {
+      var fab = document.getElementById('fab-principal'); if (!fab || window.__djvAberto || document.getElementById('djv-dica')) return;
+      var n = nomeUser();
+      var b = document.createElement('div'); b.id = 'djv-dica'; b.setAttribute('role', 'status');
+      b.innerHTML = '<button type="button" class="x" aria-label="Fechar">×</button><b>' + esc((n ? 'Oi, ' + n + '! ' : 'Oi! ') + 'Eu sou o Jarvis') + ' <i>✦</i></b><p>Estou aqui nessa bolha para te ajudar com qualquer coisa do sistema: OFs, estoque, compras, orçamentos, relatórios… É só tocar em mim e pedir — por escrito ou falando.</p><button type="button" class="ir">Falar com o Jarvis</button>';
+      document.body.appendChild(b);
+      function pos() {
+        var f = document.getElementById('fab-principal'); if (!f || !b.isConnected) return;
+        var z = parseFloat(getComputedStyle(document.body).zoom) || 1, rr = f.getBoundingClientRect(), vw = window.innerWidth, vh = window.innerHeight;
+        b.style.right = Math.max(8, (vw - rr.right)) / z + 'px';
+        b.style.bottom = (vh - rr.top + 12) / z + 'px';
+        b.style.setProperty('--seta', Math.max(14, rr.width / 2 - 7) / z + 'px');
+      }
+      pos(); window.addEventListener('resize', pos);
+      requestAnimationFrame(function () { b.classList.add('on'); });
+      var fim = function () { if (!b.isConnected) return; b.classList.remove('on'); window.removeEventListener('resize', pos); setTimeout(function () { b.remove(); }, 250); };
+      var to = setTimeout(fim, 12000);
+      b.addEventListener('mouseenter', function () { clearTimeout(to); });
+      b.addEventListener('mouseleave', function () { to = setTimeout(fim, 5000); });
+      b.querySelector('.x').onclick = function (e) { e.stopPropagation(); fim(); };
+      b.querySelector('.ir').onclick = function (e) { e.stopPropagation(); fim(); abrir(); };
+      fab.addEventListener('click', fim, { once: true });
+    }
+    var cs = document.createElement('style'); cs.id = 'djv-dica-css';
+    cs.textContent = '#djv-dica{position:fixed;z-index:100150;width:min(300px,calc(100vw - 24px));padding:14px 16px 14px;border-radius:16px;background:#111113;color:#ededed;border:1px solid rgba(255,255,255,.1);box-shadow:0 18px 50px -12px rgba(0,0,0,.55);font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif;opacity:0;transform:translateY(8px) scale(.98);transform-origin:bottom right;transition:opacity .25s,transform .25s;pointer-events:none}'
+      + '#djv-dica.on{opacity:1;transform:none;pointer-events:auto}#djv-dica::after{content:"";position:absolute;bottom:-7px;right:var(--seta,20px);width:12px;height:12px;background:inherit;border-right:1px solid rgba(255,255,255,.1);border-bottom:1px solid rgba(255,255,255,.1);transform:rotate(45deg)}'
+      + '#djv-dica b{display:block;font-size:15px;font-weight:650;letter-spacing:-.01em;padding-right:22px}#djv-dica b i{font-style:normal;color:#8b7cf6}#djv-dica p{margin:6px 0 12px;font-size:13.5px;line-height:1.5;color:#a1a1aa}'
+      + '#djv-dica .ir{width:100%;min-height:38px;border:0;border-radius:999px;background:#ededed;color:#111113;font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}#djv-dica .ir:hover{filter:brightness(.92)}'
+      + '#djv-dica .x{position:absolute;top:8px;right:8px;width:28px;height:28px;min-height:0;padding:0;border:0;border-radius:8px;background:transparent;color:#8b8b92;font-size:18px;line-height:1;cursor:pointer}#djv-dica .x:hover{background:rgba(255,255,255,.08);color:#ededed}'
+      + 'html[data-theme="light"] #djv-dica{background:#fff;color:#111113;border-color:rgba(0,0,0,.1);box-shadow:0 18px 50px -12px rgba(15,23,42,.3)}html[data-theme="light"] #djv-dica::after{border-color:rgba(0,0,0,.1)}html[data-theme="light"] #djv-dica p{color:#52525b}html[data-theme="light"] #djv-dica .ir{background:#111113;color:#fff}html[data-theme="light"] #djv-dica .x:hover{background:rgba(0,0,0,.06);color:#111}'
+      + '@media print{#djv-dica{display:none!important}}';
+    document.head.appendChild(cs);
+  })();
   document.addEventListener('click', function (e) {
     var el = e.target.closest && e.target.closest('[onclick*="fabAbrirJarvis"],[onclick*="abrirPainelJarvis"],[onclick*="abrirJarvis"]');
     if (!el) return; e.preventDefault(); e.stopImmediatePropagation();
