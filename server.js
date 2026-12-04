@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204134041';
-const SW_RUNTIME_VERSION = '20261204134041';
+const PATCH_RUNTIME_VERSION = '20261204134142';
+const SW_RUNTIME_VERSION = '20261204134142';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36217,8 +36217,8 @@ app.post('/api/jarvis/ouvir', authMiddleware, express.raw({ type: () => true, li
     const dica = String(req.query.dica || '');
     let pe = '';
     try {
-      if (dica === 'cliente') pe = await _jvCache('pr_cli', 600000, async () => { const l = await _jlTabela('clientes').catch(() => []); return 'Clientes: ' + l.filter((c) => c.nome).sort((a, b) => (Number(b.total_ofs) || 0) - (Number(a.total_ofs) || 0)).slice(0, 90).map((c) => String(c.nome).trim()).join(', ') + '.'; });
-      else if (dica === 'forn') pe = await _jvCache('pr_forn', 600000, async () => { const l = await _jlTabela('fornecedores').catch(() => []); return 'Fornecedores: ' + l.map((f) => f.nome).filter(Boolean).slice(0, 60).join(', ') + '.'; });
+      if (dica === 'cliente') pe = await _jvCache('pr_cli', 600000, async () => { const l = await _jlTabela('clientes').catch(() => []); return 'Clientes: ' + l.filter((c) => c.nome).sort((a, b) => (Number(b.total_ofs) || 0) - (Number(a.total_ofs) || 0)).slice(0, 30).map((c) => String(c.nome).trim().toLowerCase().replace(/(^|\s)\S/g, (x) => x.toUpperCase())).join(', ') + '. Sim. Não. É esse.'; });
+      else if (dica === 'forn') pe = await _jvCache('pr_forn', 600000, async () => { const l = await _jlTabela('fornecedores').catch(() => []); return 'Fornecedores: ' + l.map((f) => f.nome).filter(Boolean).slice(0, 30).map((x) => String(x).trim().toLowerCase().replace(/(^|\s)\S/g, (y) => y.toUpperCase())).join(', ') + '. Sim. Não.'; });
       else if (/^(onda|ondaitem|imp)$/.test(dica)) pe = 'Onda B. Onda C. Onda BC. Onda TT.';
       else if (dica === 'tipo') pe = 'Tipo 201 normal. 200 meia caixa. Chapa. Pizza. Salgado. 4 tampas. 8 tampas. Envoltória. 5 painel. Corte vinco. Tampa e fundo.';
       else if (/^(qtd|comp|larg|alt|medida|chapa|vlunit|valor|vm|params|entrega)$/.test(dica)) pe = 'Mil caixas. 2.500 caixas. 300 por 200 por 150. 1660 por 2620. 2,50 reais. Margem 30. Comissão 3. Dia 15. Sexta-feira.';
