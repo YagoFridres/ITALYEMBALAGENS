@@ -88599,7 +88599,8 @@ window.__perTxt = function (p) {
   // OF: quem repetiu a última pula o que já foi preenchido; cada pergunta lembra o valor da última OF
   WIZ_OF.passos.forEach(function (p) {
     var u = function (w) { return w.d.ult || {}; }, BRL = function (v) { return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); };
-    if (['tipo', 'produto', 'vlunit', 'chapa', 'maquina'].indexOf(p.id) >= 0) p.se = function (w) { return !w.d.rep; };
+    var CAMPO = { tipo: 'of-r-tipo', produto: 'of-r-produto', vlunit: 'of-r-vlunit', chapa: 'of-r-larg', maquina: 'of-r-maquina' };
+    if (CAMPO[p.id]) p.se = function (w) { var el = ofEl(CAMPO[p.id]); return !(w.d.rep && el && String(el.value || '').trim() && String(el.value) !== '0'); };
     if (p.id === 'produto') p.sug = function (w) { return u(w).produto ? { v: u(w).produto, fala: u(w).produto } : null; };
     if (p.id === 'qtd') p.sug = function (w) { return u(w).qtd ? { v: u(w).qtd, fala: u(w).qtd.toLocaleString('pt-BR') + ' caixas' } : null; };
     if (p.id === 'vlunit') p.sug = function (w) { return u(w).vlunit ? { v: u(w).vlunit, fala: BRL(u(w).vlunit) } : null; };
