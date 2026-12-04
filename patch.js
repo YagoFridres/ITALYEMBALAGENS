@@ -88130,13 +88130,14 @@ window.__perTxt = function (p) {
   function reajustesDe(d, ano) { return d.reajustes.map(function (r, i) { return { r: r, i: i }; }).filter(function (x) { return x.r.ano === ano; }).sort(function (a, b) { return a.r.mes - b.r.mes; }); }
   function txtReaj(r) { return (Number(r.pct) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + '%' + (r.desc ? ' ' + r.desc : ''); }
   function telaAno(host, d, meses, ant) {
-    var ano = ST.ano, tot = [0, 0, 0], totC = 0, totTon = 0, temTon = false, melhor = null, pior = null, nM = 0, somaFech = 0;
+    var ano = ST.ano, tot = [0, 0, 0], totC = 0, totTon = 0, tTon = 0, tCus = 0, nCus = 0, temTon = false, melhor = null, pior = null, nM = 0, somaFech = 0;
     var linhas = meses.map(function (x, i) {
       var c = custosMes(d, ano, i + 1);
       if (!x) return { m: i, fut: true, c: c };
       var t = x.v[0] + x.v[1] + x.v[2]; x.v.forEach(function (v, q) { tot[q] += v; });
-      var cc = c.prod[0] + c.prod[1] + c.prod[2] + c.outros; totC += cc;
-      if (x.ton != null && x.ton > 0) { totTon += x.ton; temTon = true; }
+      var cc = c.prod[0] + c.prod[1] + c.prod[2] + c.outros;
+      if (cc > t * 0.02) { totC += cc; tCus += t; nCus++; } else cc = cc || 0; // mês com custo de verdade (o sistema no começo não registrava o papelão)
+      if (x.ton != null && x.ton > 0) { totTon += x.ton; tTon += t; temTon = true; }
       var aberto = ano === new Date().getFullYear() && i === new Date().getMonth(); // mês corrente ainda não fechou
       if (t > 0 && !aberto) { nM++; somaFech += t; if (!melhor || t > melhor.t) melhor = { m: i, t: t }; if (!pior || t < pior.t) pior = { m: i, t: t }; }
       return { m: i, v: x.v, t: t, fonte: x.fonte, c: c, cc: cc, ton: x.ton, tinfo: x.tinfo };
@@ -88145,7 +88146,7 @@ window.__perTxt = function (p) {
     var mComp = ano === new Date().getFullYear() ? new Date().getMonth() : 12; // ano atual: compara só os meses já fechados
     (ant || []).forEach(function (x, i) { if (x && i < mComp) tAnt += x.v[0] + x.v[1] + x.v[2]; });
     linhas.forEach(function (l, i) { if (!l.fut && i < mComp) tComp += l.t; });
-    var reaj = reajustesDe(d, ano), sobra = T - totC;
+    var reaj = reajustesDe(d, ano), sobra = tCus - totC;
     var ins = [];
     if (T > 0) {
       var lider = tot.indexOf(Math.max.apply(null, tot));
@@ -88153,8 +88154,8 @@ window.__perTxt = function (p) {
       if (melhor) ins.push('Melhor mês: <b>' + MESL[melhor.m] + '</b> com ' + curto(melhor.t) + (pior && pior.m !== melhor.m ? '; o mais fraco foi ' + MESL[pior.m] + ' (' + curto(pior.t) + ').' : '.'));
       if (tAnt > 0 && mComp > 0) ins.push((tComp >= tAnt ? '📈 De janeiro a ' + MESL[mComp - 1].toLowerCase() + ' vendeu <b>' + pct(tComp - tAnt, tAnt) + ' a mais</b>' : '📉 De janeiro a ' + MESL[mComp - 1].toLowerCase() + ' vendeu <b>' + pct(tAnt - tComp, tAnt) + ' a menos</b>') + ' que no mesmo período de ' + (ano - 1) + ' (' + curto(tComp) + ' contra ' + curto(tAnt) + ').');
       if (nM) ins.push('Média por mês fechado: ' + curto(somaFech / nM) + '.');
-      if (temTon) ins.push('Toneladas vendidas no ano: <b>' + tonTxt(totTon) + '</b> — cada tonelada rendeu em média ' + curto(T / totTon) + '.');
-      if (totC > 0) ins.push('Os custos somam ' + curto(totC) + ' (<b>' + pct(totC, T) + '</b> do que foi vendido); sobra ' + curto(sobra) + '.');
+      if (temTon) ins.push('Toneladas vendidas: <b>' + tonTxt(totTon) + '</b>' + (tTon < T * 0.98 ? ' (só dos meses que têm a tonelagem anotada)' : '') + ' — cada tonelada rendeu em média ' + curto(tTon / totTon) + '.');
+      if (totC > 0) ins.push('Nos ' + nCus + ' meses com custo registrado, os custos somam ' + curto(totC) + ' (<b>' + pct(totC, tCus) + '</b> do que foi vendido nesses meses); sobra ' + curto(sobra) + '.');
       if (reaj.length) ins.push('Reajustes em ' + ano + ': <b>' + reaj.map(function (x) { return txtReaj(x.r) + (x.r.mes ? ' (' + MES[x.r.mes - 1].toLowerCase() + ')' : ''); }).join(', ') + '</b>.');
     } else ins.push('Sem vendas registradas em ' + ano + '.');
     var notas = d.notas.filter(function (n) { return n.ano === ano; }), roni = d.roni.filter(function (r) { return r.ano === ano; });
@@ -88162,9 +88163,9 @@ window.__perTxt = function (p) {
     host.innerHTML = '<div class="dvh">' + topo(d)
       + '<div class="dvh-cards">' + card('Vendido em ' + ano, money(T), ano === new Date().getFullYear() ? 'até ' + MESL[mAte - 1] + ' (mês aberto)' : '', 'v')
       + EMP.map(function (e, q) { return card(e[1], money(tot[q]), pct(tot[q], T) + ' do total'); }).join('')
-      + card('Toneladas vendidas', temTon ? tonTxt(totTon) : '—', temTon ? curto(T / totTon) + ' por tonelada' : 'sem anotação', 't')
-      + card('Custos', totC ? money(totC) : '—', totC ? pct(totC, T) + ' da venda' : 'sem custos nesse ano', 'c')
-      + card('Sobra (venda − custos)', totC ? money(sobra) : '—', totC ? pct(sobra, T) + ' da venda' : '', 'm') + '</div>'
+      + card('Toneladas vendidas', temTon ? tonTxt(totTon) : '—', temTon ? curto(tTon / totTon) + ' por tonelada' : 'sem anotação', 't')
+      + card('Custos', totC ? money(totC) : '—', totC ? pct(totC, tCus) + ' da venda · ' + nCus + ' meses' : 'sem custos nesse ano', 'c')
+      + card('Sobra (venda − custos)', totC ? money(sobra) : '—', totC ? pct(sobra, tCus) + ' da venda nesses meses' : '', 'm') + '</div>'
       + '<div class="dvh-box"><div class="dvh-graf"><canvas id="dvh-canvas"></canvas></div><ul class="dvh-ins">' + ins.map(function (t) { return '<li>' + t + '</li>'; }).join('') + '</ul>'
       + '<p class="dvh-leg">Barras = venda de cada empresa (empilhadas; a altura é a venda do mês) · linha vermelha = custos do mês · linha tracejada = venda do mesmo mês em ' + (ano - 1) + '. Passe o mouse (ou toque) para ver os valores.</p></div>'
       + '<div class="dvh-box"><h4>Mês a mês — ' + ano + '</h4><div class="dvh-tw"><table class="dvh-t"><thead><tr><th>Mês</th>' + EMP.map(function (e) { return '<th>' + e[1] + '</th>'; }).join('') + '<th>Total vendido</th><th>Toneladas</th><th>Custos</th><th>Custo / venda</th><th>Reajuste</th><th>Origem</th></tr></thead><tbody>'
