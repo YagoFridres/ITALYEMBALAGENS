@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204115542';
-const SW_RUNTIME_VERSION = '20261204115542';
+const PATCH_RUNTIME_VERSION = '20261204115711';
+const SW_RUNTIME_VERSION = '20261204115711';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -35619,7 +35619,7 @@ async function _jarvisLocal({ pergunta, nome, admin, fin }) {
     const MES0 = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
     if (mAno && !MES0.some((m) => _jlTem(n, m))) {
       const a = Number(mAno[1]);
-      const { data: cfg } = await supabase.from('configuracoes').select('valor').eq('chave', 'vendas_historico').maybeSingle().catch(() => ({ data: null }));
+      let cfg = null; try { ({ data: cfg } = await supabase.from('configuracoes').select('valor').eq('chave', 'vendas_historico').maybeSingle()); } catch (_) {}
       const h = (cfg && cfg.valor) || {}; const desde = String(h.sistema_desde || '2026-05');
       const pe = { E1: 0, E2: 0, E3: 0 }; (h.vendas || []).forEach((v) => { if (v.ano === a && (a + '-' + String(v.mes).padStart(2, '0')) < desde) pe[v.emp] = (pe[v.emp] || 0) + (Number(v.valor) || 0); });
       const l2 = (await _jlOfs()).filter((o) => !o.deleted_at && /conclu/i.test(o.status || '') && String(o.data_conclusao || '').slice(0, 4) === String(a) && String(o.data_conclusao || '').slice(0, 7) >= desde);
@@ -35809,7 +35809,7 @@ async function _jvVendasPeriodo(de, ate) {
 }
 // mês a mês: antes do "sistema desde" vem da planilha histórica (vendas_historico), depois do sistema
 async function _jvVendasMes(ym) {
-  const { data } = await supabase.from('configuracoes').select('valor').eq('chave', 'vendas_historico').maybeSingle().catch(() => ({ data: null }));
+  let data = null; try { ({ data } = await supabase.from('configuracoes').select('valor').eq('chave', 'vendas_historico').maybeSingle()); } catch (_) {}
   const h = (data && data.valor) || {}; const desde = String(h.sistema_desde || '2026-05');
   if (ym < desde) {
     const [a, m] = ym.split('-').map(Number); const v = { E1: 0, E2: 0, E3: 0 };
@@ -36012,7 +36012,7 @@ async function _jarvisCerebro({ pergunta, historico, user, fin, contexto }) {
     const r = await _jvRodar('analise_producao', {}, c);
     return fim(`📈 Nos últimos 30 dias concluímos ${_jlN(r.concluidas_30d)} OFs — ${String(r.ritmo_por_dia_util).replace('.', ',')} por dia útil.\n• Em aberto agora · ${_jlN(r.em_aberto)} (${_jlN(r.atrasadas)} atrasadas)\n• Nesse ritmo, sem entrar OF nova, termina tudo por volta de ${_jlData(r.previsao_terminar_tudo)}\n⚠️ É uma estimativa: entram OFs novas todo dia e o tamanho de cada uma muda o tempo.`, { acoes: [{ tipo: 'abrir_tela', pagina: 'ofmaq' }] });
   }
-  if (/\b(esperando|aguardando) (ha|a) mais tempo|\bmais antig|\bpriorizar|\bprioridade|\bantes das ferias\b/.test(nn) && !/\bcompra/.test(nn)) {
+  if (/\b(esperando|aguardando)\b.*\bmais tempo\b|\bmais antig|\bpriorizar|\bprioridade|\bantes das ferias\b/.test(nn) && !/\bcompra/.test(nn)) {
     const r = await _jvRodar('analise_producao', {}, c); ctx.tema = 'ofs'; ctx.f = { situacao: 'aberta' };
     return fim(`⏳ Clientes esperando há mais tempo (OFs em aberto mais antigas):\n` + r.esperando_mais_tempo.map((o) => `• OF ${o.of} · ${o.cliente || '—'} · ${o.dias} dias · entrega ${_jlData(o.entrega)}${o.situacao === 'atrasada' ? ' ⚠️ atrasada' : ''}`).join('\n') + `\n💡 Para priorizar${/ferias/.test(nn) ? ' antes das férias' : ''}: comece pelas atrasadas com entrega mais antiga, depois as de clientes que compram sempre.`, { acoes: [{ tipo: 'abrir_tela', pagina: 'pcp' }] });
   }
@@ -36034,7 +36034,7 @@ async function _jarvisCerebro({ pergunta, historico, user, fin, contexto }) {
       const melhorMes = at.slice(0, -1).sort((a, b) => b.total - a.total)[0];
       return fim(t + (melhorMes ? `\n💡 Melhor mês fechado de ${ano}: ${_jvMesTxt(melhorMes.ym)} (${_jlRs(melhorMes.total)}).` : '') + '\nO gráfico completo está em Central de Custos › Vendas e Custos.', { acoes: [{ tipo: 'abrir_tela', pagina: 'central-custos' }] });
     }
-    const f = _jvLerFiltros(nn, hoje); const mes = f.mes || (/\bano\b/.test(nn) ? null : ym);
+    const f = _jvLerFiltros(nn, hoje); const mes = f.mes || (/\bano\b/.test(nn) || /\b20[1-3]\d\b/.test(nn) ? null : ym);
     let de, ate, rot; const ya = nn.match(/\b(20[1-3]\d)\b/);
     if (mes) { de = mes + '-01'; ate = mes === ym ? hoje : _jvFimMes(mes); rot = _jvMesTxt(mes) + (mes === ym ? ' (até hoje)' : ''); } else { const a = ya ? Number(ya[1]) : ano; de = a + '-01-01'; ate = a === ano ? hoje : a + '-12-31'; rot = String(a); }
     if (de < '2026-05-01') { // antes do sistema → planilha histórica
@@ -36063,11 +36063,11 @@ async function _jarvisCerebro({ pergunta, historico, user, fin, contexto }) {
     if (ehComp && /\bmes passado\b|\bmes anterior\b/.test(nn)) {
       const ym = hoje.slice(0, 7), base = (usaCtx && ctx.f.mes) || ym, ant = _jvMesAnt(base);
       const sitC = f.situacao === 'concluida' ? 'concluida' : 'todas';
-      const conta = async (mm) => { const r = await _jvRodar('consultar_ofs', Object.assign({}, f, { situacao: sitC, mes: undefined, de: undefined, ate: undefined }), c); const l = (r._ofs || []).filter((o) => String(sitC === 'concluida' ? o.data_conclusao : o.created_at || '').slice(0, 7) === mm); return { n: l.length, cx: l.reduce((s, o) => s + (Number(o.qtd || o.quantidade) || 0), 0), at: l.filter((o) => _jvSituacao(o, hoje) === 'atrasada').length }; };
+      const conta = async (mm) => { const r = await _jvRodar('consultar_ofs', Object.assign({}, f, { situacao: sitC, mes: undefined, de: undefined, ate: undefined }), c); const lim = mm === ant && base === ym ? ant + '-' + hoje.slice(8, 10) : '9999'; const l = (r._ofs || []).filter((o) => { const dt = String(sitC === 'concluida' ? o.data_conclusao : o.created_at || '').slice(0, 10); return dt.slice(0, 7) === mm && dt <= lim; }); return { n: l.length, cx: l.reduce((s, o) => s + (Number(o.qtd || o.quantidade) || 0), 0), at: l.filter((o) => _jvSituacao(o, hoje) === 'atrasada').length }; };
       const A = await conta(base), B = await conta(ant);
       ctx.f = f; ctx.tema = 'ofs';
       const qual = sitC === 'concluida' ? 'OFs concluídas' : 'OFs lançadas';
-      return fim(`📊 ${qual}${f.empresa ? ' da ' + f.empresa : ''}${f.cliente ? ' do cliente ' + f.cliente.toUpperCase() : ''}: ${_jvMesTxt(base)} x ${_jvMesTxt(ant)}\n• ${_jvMesTxt(base)} · ${_jlN(A.n)} OFs · ${_jlN(A.cx)} caixas${base === ym ? ' (mês ainda aberto)' : ''}\n• ${_jvMesTxt(ant)} · ${_jlN(B.n)} OFs · ${_jlN(B.cx)} caixas\n• Variação · ${_jvPct(A.n, B.n)} em OFs · ${_jvPct(A.cx, B.cx)} em caixas` + (f.situacao === 'atrasada' ? `\n• Das lançadas, hoje atrasadas · ${_jlN(A.at)} x ${_jlN(B.at)}` : ''));
+      return fim(`📊 ${qual}${f.empresa ? ' da ' + f.empresa : ''}${f.cliente ? ' do cliente ' + f.cliente.toUpperCase() : ''}: ${_jvMesTxt(base)} x ${_jvMesTxt(ant)}\n• ${_jvMesTxt(base)} · ${_jlN(A.n)} OFs · ${_jlN(A.cx)} caixas${base === ym ? ' (mês ainda aberto)' : ''}\n• ${_jvMesTxt(ant)}${base === ym ? ' (mesmo período: até o dia ' + Number(hoje.slice(8, 10)) + ')' : ''} · ${_jlN(B.n)} OFs · ${_jlN(B.cx)} caixas\n• Variação · ${_jvPct(A.n, B.n)} em OFs · ${_jvPct(A.cx, B.cx)} em caixas` + (f.situacao === 'atrasada' ? `\n• Das lançadas, hoje atrasadas · ${_jlN(A.at)} x ${_jlN(B.at)}` : ''));
     }
     const r = await _jvRodar('consultar_ofs', f, c);
     ctx.f = f; ctx.tema = 'ofs';
