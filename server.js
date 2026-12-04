@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204125436';
-const SW_RUNTIME_VERSION = '20261204125436';
+const PATCH_RUNTIME_VERSION = '20261204125651';
+const SW_RUNTIME_VERSION = '20261204125651';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -3952,7 +3952,7 @@ app.get('/api/configuracoes/:chave', authMiddleware, async (req, res) => {
       throw error;
     }
     // 04/12: a chave secreta da IA local do Jarvis e a auditoria nunca saem por aqui
-    if (chave === 'jarvis_auditoria' && !/admin/i.test(String(req.usuario?.perfil || ''))) return ok(res, null);
+    if ((chave === 'jarvis_auditoria' || chave === 'jarvis_diag') && !/admin/i.test(String(req.usuario?.perfil || ''))) return ok(res, null);
     if (chave === 'jarvis_ia' && data && data.valor && typeof data.valor === 'object') { const v = Object.assign({}, data.valor); if (v.chave) v.chave = '••••••'; return ok(res, v); }
     return ok(res, data ? (data.valor ?? null) : null);
   } catch (e) { return err(res, e); }
@@ -36089,8 +36089,74 @@ app.get('/api/jarvis/status', authMiddleware, async (req, res) => {
   try {
     const cfg = await _jvConfigIA(); let ia = false, modelos = [];
     if (cfg.url) { try { const ctrl = new AbortController(); const to = setTimeout(() => ctrl.abort(), 4000); const r = await fetch(cfg.url + '/v1/models', { signal: ctrl.signal, headers: cfg.chave ? { Authorization: 'Bearer ' + cfg.chave } : {} }); clearTimeout(to); if (r.ok) { ia = true; const j = await r.json(); modelos = (j.data || []).map((m) => m.id); } } catch (_) {} }
-    res.json({ ok: true, ia_configurada: !!cfg.url, ia_conectada: ia, modelo: cfg.modelo, modelos, limite_por_minuto: cfg.limiteMin, ferramentas: JARVIS_FERRAMENTAS.map((f) => ({ nome: f.nome, modulo: f.modulo, financeiro: f.financeiro, descricao: f.descricao })) });
+    res.json({ ok: true, voz_servidor: _jvPiperOk(), ia_configurada: !!cfg.url, ia_conectada: ia, modelo: cfg.modelo, modelos, limite_por_minuto: cfg.limiteMin, ferramentas: JARVIS_FERRAMENTAS.map((f) => ({ nome: f.nome, modulo: f.modulo, financeiro: f.financeiro, descricao: f.descricao })) });
   } catch (e) { res.status(500).json({ ok: false, error: String(e && e.message || e) }); }
+});
+// 04/12: VOZ DO JARVIS gerada no servidor (Piper TTS, grátis, código aberto) — funciona em qualquer celular
+const _JV_PIPER = { dir: '/opt/pcp-pro/piper', rodando: 0, fila: [] };
+function _jvPiperOk() { try { return fs.existsSync(_JV_PIPER.dir + '/piper/piper') && fs.existsSync(_JV_PIPER.dir + '/pt_BR-faber-medium.onnx'); } catch (_) { return false; } }
+let _JV_FFMPEG = null;
+function _jvTemFfmpeg() { if (_JV_FFMPEG !== null) return _JV_FFMPEG; try { require('child_process').execSync('command -v ffmpeg', { stdio: 'ignore' }); _JV_FFMPEG = true; } catch (_) { _JV_FFMPEG = false; } return _JV_FFMPEG; }
+function _jvSintetizar(texto) {
+  return new Promise((ok, no) => {
+    const exec = () => {
+      _JV_PIPER.rodando++;
+      const { spawn } = require('child_process'); const crypto = require('crypto');
+      const h = crypto.createHash('sha1').update(texto).digest('hex'); const ext = _jvTemFfmpeg() ? 'mp3' : 'wav';
+      const out = `${_JV_PIPER.dir}/cache/${h}.${ext}`;
+      const fim = (e, f) => { _JV_PIPER.rodando--; const n = _JV_PIPER.fila.shift(); if (n) n(); e ? no(e) : ok(f); };
+      if (fs.existsSync(out)) return fim(null, out);
+      const wav = `${_JV_PIPER.dir}/cache/${h}.tmp.wav`;
+      const pp = spawn(_JV_PIPER.dir + '/piper/piper', ['--model', _JV_PIPER.dir + '/pt_BR-faber-medium.onnx', '--output_file', wav, '--length_scale', '0.92', '--sentence_silence', '0.12'], { cwd: _JV_PIPER.dir + '/piper' });
+      const to = setTimeout(() => { try { pp.kill('SIGKILL'); } catch (_) {} }, 30000);
+      pp.on('error', (e) => { clearTimeout(to); fim(e); });
+      pp.on('close', (c) => {
+        clearTimeout(to);
+        if (c !== 0 || !fs.existsSync(wav)) return fim(new Error('piper saiu com ' + c));
+        if (ext === 'wav') { fs.renameSync(wav, out); return fim(null, out); }
+        const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-i', wav, '-ac', '1', '-b:a', '48k', out]);
+        ff.on('close', (c2) => { try { fs.unlinkSync(wav); } catch (_) {} if (c2 !== 0) return fim(new Error('ffmpeg ' + c2)); fim(null, out); });
+        ff.on('error', (e) => fim(e));
+      });
+      pp.stdin.end(texto);
+    };
+    if (_JV_PIPER.rodando < 2) exec(); else _JV_PIPER.fila.push(exec);
+  });
+}
+app.post('/api/jarvis/voz', authMiddleware, async (req, res) => {
+  try {
+    const t = String(req.body?.texto || '').replace(/[<>{}\[\]\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500);
+    if (!t) return res.status(400).end();
+    if (!_jvPiperOk()) return res.status(503).json({ ok: false, error: 'voz_indisponivel' });
+    const f = await _jvSintetizar(t);
+    res.setHeader('Content-Type', f.endsWith('.mp3') ? 'audio/mpeg' : 'audio/wav');
+    res.setHeader('Cache-Control', 'private, max-age=86400');
+    fs.createReadStream(f).pipe(res);
+    // limpeza simples do cache (mantém ~800 arquivos)
+    if (Math.random() < 0.02) { try { const d = _JV_PIPER.dir + '/cache'; const l = fs.readdirSync(d).map((n) => ({ n, t: fs.statSync(d + '/' + n).mtimeMs })).sort((a, b) => a.t - b.t); l.slice(0, Math.max(0, l.length - 800)).forEach((x) => { try { fs.unlinkSync(d + '/' + x.n); } catch (_) {} }); } catch (_) {} }
+  } catch (e) { res.status(500).json({ ok: false, error: String(e && e.message || e) }); }
+});
+// última OF do cliente (o Jarvis sugere repetir os dados)
+app.get('/api/jarvis/ultima-of', authMiddleware, async (req, res) => {
+  try {
+    const nome = String(req.query.cliente || '').trim(); if (!nome) return res.json({ ok: true, of: null });
+    let { data, error } = await supabase.from('ofs').select('*').eq('cliNome', nome).is('deleted_at', null).order('created_at', { ascending: false }).limit(3);
+    if (error || !data || !data.length) ({ data } = await supabase.from('ofs').select('*').eq('cliente_nome', nome).order('created_at', { ascending: false }).limit(3));
+    const o = (data || []).find((x) => !x.deleted_at) || null; if (!o) return res.json({ ok: true, of: null });
+    const pick = (...k) => { for (const x of k) if (o[x] != null && o[x] !== '') return o[x]; return null; };
+    const maq = Array.isArray(o.maq) ? o.maq[0] : pick('maquina_principal', 'maquina', 'maq');
+    res.json({ ok: true, of: { of: pick('of', 'numero'), tipo: pick('tipo_caixa', 'tipoCaixa', 'tipo'), produto: pick('descricao', 'prodDesc', 'produto'), qtd: pick('qtd', 'quantidade'), vlunit: pick('valor_unitario', 'vlUnit', 'vlunit', 'valor_unit', 'preco'), larg: pick('dim_largura', 'larg', 'largura'), comp: pick('dim_comprimento', 'comp', 'comprimento'), maquina: maq, emp: pick('emp_id'), criada: String(o.created_at || '').slice(0, 10) } });
+  } catch (e) { res.json({ ok: false, of: null }); }
+});
+// diagnóstico da voz no aparelho do usuário (para achar por que não fala/ouve no celular)
+app.post('/api/jarvis/diag', authMiddleware, async (req, res) => {
+  try {
+    const { data } = await supabase.from('configuracoes').select('valor').eq('chave', 'jarvis_diag').maybeSingle();
+    const l = Array.isArray(data && data.valor) ? data.valor : [];
+    l.push({ em: new Date().toISOString(), uid: req.usuario && req.usuario.id, d: JSON.parse(JSON.stringify(req.body || {}).slice(0, 3000)) });
+    await supabase.from('configuracoes').upsert({ chave: 'jarvis_diag', valor: l.slice(-60) }, { onConflict: 'chave' });
+    res.json({ ok: true });
+  } catch (e) { res.json({ ok: false }); }
 });
 // o computador da empresa (ponte da IA local) avisa o endereço novo do túnel — protegido pela chave secreta
 app.post('/api/jarvis/ponte', async (req, res) => {
