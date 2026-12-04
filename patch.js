@@ -2134,6 +2134,64 @@ try {
     });
   }
 
+  /* 04/12: quanto cada empresa vendeu em cada mês e no ano (ou nos meses do período personalizado) */
+  async function rrReportVendasEmpresaMesAno() {
+    var ref = rrCurrentRange(), st = rrState(), hoje = rrTodayIso();
+    var nomes = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+    function fimMes(a, m) { return a + '-' + String(m).padStart(2, '0') + '-' + String(new Date(a, m, 0).getDate()).padStart(2, '0'); }
+    var meses = [];
+    if (ref.periodo === 'personalizado') {
+      var a = Number(ref.data_inicio.slice(0, 4)), m = Number(ref.data_inicio.slice(5, 7));
+      while (meses.length < 36) {
+        var ini = a + '-' + String(m).padStart(2, '0') + '-01', fim = fimMes(a, m);
+        if (ini > ref.data_fim) break;
+        meses.push({ a: a, m: m, ini: ini < ref.data_inicio ? ref.data_inicio : ini, fim: fim > ref.data_fim ? ref.data_fim : fim });
+        if (++m > 12) { m = 1; a++; }
+      }
+    } else {
+      for (var k = 1; k <= 12; k++) meses.push({ a: ref.ano, m: k, ini: ref.ano + '-' + String(k).padStart(2, '0') + '-01', fim: fimMes(ref.ano, k) });
+    }
+    var res = [];
+    for (var i = 0; i < meses.length; i += 4) {
+      res = res.concat(await Promise.all(meses.slice(i, i + 4).map(function (mm) {
+        if (mm.ini > hoje) return Promise.resolve({ futuro: true });
+        return rrFetchJson('/api/relatorios/vendas-por-empresa?data_inicio=' + encodeURIComponent(mm.ini) + '&data_fim=' + encodeURIComponent(mm.fim)).catch(function () { return { erro: true }; });
+      })));
+    }
+    var EMP = [['E1', 'Italy Embalagens', /ITALY/i], ['E2', 'Cartoeste', /CARTOESTE/i], ['E3', 'Oestepack', /OESTEPACK/i]];
+    var emps = EMP.filter(function (e) { return !st.empresa || st.empresa === 'todas' || st.empresa === e[0]; });
+    function valor(json, e) { var r = rrList(json, ['rows', 'data']).filter(function (x) { return e[2].test(String(x && (x.empresa_nome || x.empresa) || '')) || String(x && (x.emp_id || x.empresa_codigo) || '') === e[0]; })[0]; return Number(r && r.valor_vendido || 0) || 0; }
+    var tot = emps.map(function () { return 0; }), totOfs = 0, sel = ref.periodo === 'mes' ? ref.mes : null, linhaSel = null;
+    var rows = meses.map(function (mm, i) {
+      var j = res[i] || {};
+      var nm = nomes[mm.m - 1] + (ref.periodo === 'personalizado' && meses.length && meses[0].a !== meses[meses.length - 1].a ? '/' + mm.a : '') + ((mm.ini.slice(8) !== '01' || mm.fim !== fimMes(mm.a, mm.m)) ? ' (' + rrFmtDate(new Date(mm.ini + 'T12:00:00')).slice(0, 5) + ' a ' + rrFmtDate(new Date(mm.fim + 'T12:00:00')).slice(0, 5) + ')' : '');
+      if (j.futuro) return [rrEsc(nm)].concat(emps.map(function () { return '—'; })).concat(['—']);
+      var vs = emps.map(function (e) { return valor(j, e); }), t = vs.reduce(function (s, v) { return s + v; }, 0);
+      vs.forEach(function (v, k) { tot[k] += v; }); totOfs += Number(j.resumo && j.resumo.total_ofs || 0) || 0;
+      var lin = [nm].concat(vs.map(rrFmtMoney)).concat([rrFmtMoney(t)]);
+      if (sel === mm.m) linhaSel = { vs: vs, t: t };
+      return lin.map(function (c, k) { var h = rrEsc(c); return (sel === mm.m || k === lin.length - 1) ? '<b>' + h + '</b>' : h; });
+    });
+    var totalGeral = tot.reduce(function (s, v) { return s + v; }, 0);
+    rows.push(['<b>TOTAL ' + rrEsc(ref.periodo === 'personalizado' ? 'DO PERÍODO' : 'DO ANO ' + ref.ano) + '</b>'].concat(tot.map(function (v) { return '<b>' + rrEsc(rrFmtMoney(v)) + '</b>'; })).concat(['<b>' + rrEsc(rrFmtMoney(totalGeral)) + '</b>']));
+    var cards = [];
+    if (linhaSel) cards.push({ label: 'Vendido em ' + nomes[sel - 1] + '/' + ref.ano, value: rrFmtMoney(linhaSel.t), sub: emps.map(function (e, k) { return e[1] + ': ' + rrFmtMoney(linhaSel.vs[k]); }).join(' · ') });
+    cards.push({ label: ref.periodo === 'personalizado' ? 'Vendido no período' : 'Vendido no ano ' + ref.ano, value: rrFmtMoney(totalGeral), sub: rrFmtNum(totOfs, 0) + ' OFs concluídas' });
+    emps.forEach(function (e, k) { cards.push({ label: e[1] + (ref.periodo === 'personalizado' ? ' no período' : ' no ano'), value: rrFmtMoney(tot[k]), sub: totalGeral > 0 ? rrFmtNum(tot[k] / totalGeral * 100, 1) + '% do total' : '' }); });
+    var cab = ['Mês'].concat(emps.map(function (e) { return e[1]; })).concat(['Total']);
+    return rrOpenPrint({
+      title: 'Vendas por Empresa — Mês e Ano',
+      periodo: ref.periodo === 'personalizado' ? ref.titulo : (sel ? nomes[sel - 1] + '/' + ref.ano + ' e ano de ' + ref.ano : 'Ano de ' + ref.ano),
+      cards: cards,
+      summaryTitle: 'Vendas de cada empresa mês a mês',
+      summaryHeaders: cab,
+      summaryRows: rows,
+      emptySummaryCols: cab.length,
+      detailRows: [],
+      emptyDetailCols: cab.length
+    });
+  }
+
   async function rrReportVendasPorEmpresa() {
     var ref = rrCurrentRange();
     var json = await rrFetchJson('/api/relatorios/vendas-por-empresa?data_inicio=' + encodeURIComponent(ref.data_inicio) + '&data_fim=' + encodeURIComponent(ref.data_fim));
@@ -3959,6 +4017,7 @@ try {
     { id: 'clientes-mais-compraram', label: 'Clientes que mais compraram', icon: '🏆', desc: 'Ranking por valor comprado com ticket médio e caixas vendidas.', run: rrReportClientesMaisCompraram },
     { id: 'lucratividade-por-maquina', label: 'Lucratividade por Máquina', icon: '🏭', desc: 'Consolida venda, produção, perdas, custos, clientes, tipos e cores por máquina com a mesma base oficial de vendas (inclui Riscador e Acabamento).', run: rrOpenLucratividadeMaquinaModal },
     { id: 'pizzas-salgados', label: 'Pizzas e Salgados', icon: '🍕', desc: 'Vendas das caixas de pizza e de salgado: valor, caixas e clientes por mês, clientes novos, quem parou de comprar, produtos, vendedores e cidades.', run: rrReportPizzasSalgados },
+    { id: 'vendas-empresa-mes-ano', label: 'Vendas por Empresa — Mês e Ano', icon: '📅', novo: true, desc: 'Quanto a Italy, a Cartoeste e a Oestepack venderam em cada mês e no ano. Escolha o mês (ou o período personalizado) lá em cima.', run: rrReportVendasEmpresaMesAno },
     { id: 'vendas-por-empresa', label: 'Vendas por Empresa', icon: '🏢', desc: 'Consolidado de Italy, Cartoeste e Oestepack no período selecionado.', run: rrReportVendasPorEmpresa },
     { id: 'comparativo-mensal', label: 'Comparativo Mensal', icon: '📊', desc: 'Compara o período atual com o período imediatamente anterior equivalente.', run: rrReportComparativoMensal },
     { id: 'evolucao-vendas', label: 'Evolução das Vendas', icon: '📈', desc: 'Mostra a evolução mensal das vendas e o consolidado por vendedor.', run: rrReportEvolucaoVendas },
@@ -4682,7 +4741,15 @@ try {
       + '<div class="rr-period">'
       + '  <div class="rr-period-grid">'
       + '    <div class="rr-field"><label>Período</label><select id="rr-periodo"><option value="dia"' + (st.periodo === 'dia' ? ' selected' : '') + '>Dia</option><option value="semana"' + (st.periodo === 'semana' ? ' selected' : '') + '>Semana</option><option value="mes"' + (st.periodo === 'mes' ? ' selected' : '') + '>Mês</option><option value="ano"' + (st.periodo === 'ano' ? ' selected' : '') + '>Ano</option><option value="personalizado"' + (personalizado ? ' selected' : '') + '>Personalizado</option></select></div>'
-      + '    <div class="rr-field" id="rr-ref-wrap"' + (personalizado ? ' style="display:none"' : '') + '><label>Data de Referência</label><input id="rr-ref-date" type="date" value="' + rrEsc(st.data_referencia || ref.data_referencia || ref.data_inicio) + '"></div>'
+      + (function () {
+          // 04/12: no "Mês" escolhe o mês e o ano; no "Ano" só o ano; dia/semana continuam com a data
+          var rt = String(st.data_referencia || ref.data_referencia || ref.data_inicio || rrTodayIso()), ra = Number(rt.slice(0, 4)) || new Date().getFullYear(), rm = Number(rt.slice(5, 7)) || 1, hoje = new Date().getFullYear();
+          var anos = ''; for (var a = hoje + 1; a >= Math.min(2020, ra); a--) anos += '<option value="' + a + '"' + (a === ra ? ' selected' : '') + '>' + a + '</option>';
+          var nomes = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+          if (st.periodo === 'mes') return '    <div class="rr-field" id="rr-ref-wrap"><label>Mês</label><div style="display:flex;gap:8px"><select id="rr-ref-mes" style="flex:1.4">' + nomes.map(function (n, i) { return '<option value="' + (i + 1) + '"' + (i + 1 === rm ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select><select id="rr-ref-ano" style="flex:1">' + anos + '</select></div></div>';
+          if (st.periodo === 'ano') return '    <div class="rr-field" id="rr-ref-wrap"><label>Ano</label><select id="rr-ref-ano">' + anos + '</select></div>';
+          return '    <div class="rr-field" id="rr-ref-wrap"' + (personalizado ? ' style="display:none"' : '') + '><label>Data de Referência</label><input id="rr-ref-date" type="date" value="' + rrEsc(st.data_referencia || ref.data_referencia || ref.data_inicio) + '"></div>';
+        })()
       + '    <div class="rr-field" id="rr-inicio-wrap"' + (!personalizado ? ' style="display:none"' : '') + '><label>Data Início</label><input id="rr-data-inicio" type="date" value="' + rrEsc(st.data_inicio || ref.data_inicio) + '"></div>'
       + '    <div class="rr-field" id="rr-fim-wrap"' + (!personalizado ? ' style="display:none"' : '') + '><label>Data Fim</label><input id="rr-data-fim" type="date" value="' + rrEsc(st.data_fim || ref.data_fim) + '"></div>'
       + '    <div class="rr-field"><label>Empresa</label><select id="rr-empresa">'
@@ -4712,16 +4779,26 @@ try {
       sync();
     };
     if (periodoEl) periodoEl.onchange = function() {
+      var antes = rrCurrentRange();
       st.periodo = String(periodoEl.value || 'mes').trim() || 'mes';
       if (st.periodo === 'personalizado') {
         st.auto_periodo_atual = false;
-        st.data_inicio = rrClampDateText(st.data_inicio) || rrClampDateText(st.data_referencia) || rrTodayIso();
-        st.data_fim = rrClampDateText(st.data_fim) || st.data_inicio;
+        st.data_inicio = antes.data_inicio; st.data_fim = antes.data_fim; // começa com o período que estava na tela (ex.: o mês inteiro)
       } else if (st.auto_periodo_atual !== false) {
         st.data_referencia = rrTodayIso();
       }
       sync();
     };
+    var refMes = host.querySelector('#rr-ref-mes'), refAno = host.querySelector('#rr-ref-ano');
+    function mesAno() {
+      var a = Number(refAno && refAno.value) || new Date().getFullYear(), m = refMes ? Number(refMes.value) || 1 : (Number(String(st.data_referencia || '').slice(5, 7)) || 1);
+      st.data_referencia = a + '-' + String(m).padStart(2, '0') + '-01';
+      var h = rrTodayIso(); st.auto_periodo_atual = st.data_referencia.slice(0, 7) === h.slice(0, 7) && (st.periodo === 'mes' || st.data_referencia.slice(0, 4) === h.slice(0, 4));
+      if (st.auto_periodo_atual) st.data_referencia = h;
+      sync();
+    }
+    if (refMes) refMes.onchange = mesAno;
+    if (refAno) refAno.onchange = mesAno;
     if (refEl) refEl.onchange = function() {
       st.data_referencia = rrClampDateText(refEl.value) || st.data_referencia;
       st.auto_periodo_atual = st.data_referencia === rrTodayIso();
@@ -4744,7 +4821,7 @@ try {
     ['estoque', '📦 Estoque'], ['compras', '🛒 Compras de Papelão e Recebimento'], ['cadastros', '🗂 Cadastros'], ['outros', '📄 Outros']
   ];
   var RR_CAT = {
-    'clientes-mais-compraram': 'vendas', 'clientes-menos-compraram': 'vendas', 'vendas-por-empresa': 'vendas', 'comparativo-mensal': 'vendas', 'evolucao-vendas': 'vendas',
+    'clientes-mais-compraram': 'vendas', 'clientes-menos-compraram': 'vendas', 'vendas-por-empresa': 'vendas', 'vendas-empresa-mes-ano': 'vendas', 'comparativo-mensal': 'vendas', 'evolucao-vendas': 'vendas',
     'vendas-por-ramo': 'vendas', 'vendas-por-cidade-estado': 'vendas', 'projecao-vendas': 'vendas', 'resumo-anual': 'vendas', 'ofs-entradas-mes': 'vendas', 'pizzas-salgados': 'vendas',
     'comissoes': 'vendas', 'controle-vendas-vendedor': 'vendas', 'toneladas-vendidas': 'vendas', 'custo-por-of': 'vendas', 'lucratividade-por-maquina': 'vendas',
     'clientes-sem-comprar-vendedor': 'clientes', 'ficha-tecnica-cliente': 'clientes', 'clientes-inativos': 'clientes',
