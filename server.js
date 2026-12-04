@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204184142';
-const SW_RUNTIME_VERSION = '20261204184142';
+const PATCH_RUNTIME_VERSION = '20261204190006';
+const SW_RUNTIME_VERSION = '20261204190006';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -3973,7 +3973,7 @@ app.get('/api/configuracoes/:chave', authMiddleware, async (req, res) => {
     }
     // 04/12: a chave secreta da IA local do Jarvis e a auditoria nunca saem por aqui
     if (chave === 'jarvis_ia_segredos') return ok(res, null);
-    if (/^jarvis_(auditoria|diag|ia_uso|memoria|automacoes|notificacoes|feedback|lab|alertas)$/.test(chave) && !/admin/i.test(String(req.usuario?.perfil || ''))) return ok(res, null);
+    if (/^jarvis_(auditoria|diag|ia_uso|memoria|automacoes|notificacoes|feedback|lab|alertas|avisos_usuarios)$/.test(chave) && !/admin/i.test(String(req.usuario?.perfil || ''))) return ok(res, null);
     if (chave === 'jarvis_ia' && data && data.valor && typeof data.valor === 'object') { const v = Object.assign({}, data.valor); if (v.chave) v.chave = '••••••'; return ok(res, v); }
     return ok(res, data ? (data.valor ?? null) : null);
   } catch (e) { return err(res, e); }
@@ -35898,6 +35898,10 @@ async function _jvInconsistencias(hoje) {
 
 // ---------- CATÁLOGO DE FERRAMENTAS (o que o Jarvis sabe consultar) ----------
 const JARVIS_FERRAMENTAS = [
+  { nome: 'producao', modulo: 'Produção / PCP', financeiro: false,
+    descricao: 'Produção realizada: caixas feitas e OFs concluídas num período, por máquina (passagens registradas), por mês, top clientes/produtos. Use para "quantas caixas fizemos", "quanto a IMP 03 produziu este ano", "qual máquina produziu mais".',
+    parametros: { type: 'object', properties: { de: { type: 'string', description: 'AAAA-MM-DD' }, ate: { type: 'string', description: 'AAAA-MM-DD' }, maquina: { type: 'string', description: 'ex.: IMP 03' }, empresa: { type: 'string', enum: ['Italy', 'Cartoeste', 'Oestepack'] }, cliente: { type: 'string' } }, required: ['de', 'ate'] },
+    executar: async (a, c) => _jvProducao(a, c.hoje) },
   { nome: 'consultar_ofs', modulo: 'Produção / PCP', financeiro: false,
     descricao: 'Lista e conta Ordens de Fabricação (OFs) com filtros. Use para perguntas sobre OFs em aberto, atrasadas, concluídas, urgentes, por empresa, cliente, vendedor, máquina ou período.',
     parametros: { type: 'object', properties: { situacao: { type: 'string', enum: ['aberta', 'atrasada', 'concluida', 'urgente', 'todas'] }, empresa: { type: 'string', enum: ['Italy', 'Cartoeste', 'Oestepack'] }, cliente: { type: 'string' }, vendedor: { type: 'string' }, maquina: { type: 'string' }, de: { type: 'string', description: 'AAAA-MM-DD (entrega, ou conclusão se situacao=concluida)' }, ate: { type: 'string' }, of: { type: 'string', description: 'número da OF' } } },
@@ -35989,6 +35993,78 @@ Regras: responda em português do Brasil, curto, claro e humano. NUNCA invente n
   return null;
 }
 
+// ---------- 04/12: PRODUÇÃO por período / máquina (OFs concluídas + passagens pelas máquinas) ----------
+function _jvPeriodoTxt(n, hoje) {
+  const ano = Number(hoje.slice(0, 4)), ym = hoje.slice(0, 7), dia = new Date(hoje + 'T12:00:00');
+  const seg = (d) => { const x = new Date(d + 'T12:00:00'); const w = (x.getDay() + 6) % 7; return _jlSomaDias(d, -w); };
+  if (/\bhoje\b/.test(n)) return { de: hoje, ate: hoje, rot: 'hoje' };
+  if (/\bontem\b/.test(n)) { const d = _jlSomaDias(hoje, -1); return { de: d, ate: d, rot: 'ontem' }; }
+  if (/\bsemana passada\b|\bultima semana\b/.test(n)) { const s = _jlSomaDias(seg(hoje), -7); return { de: s, ate: _jlSomaDias(s, 6), rot: 'na semana passada' }; }
+  if (/\b(essa|esta|nessa|nesta|da) semana\b/.test(n)) return { de: seg(hoje), ate: hoje, rot: 'nesta semana' };
+  const ul = n.match(/\bultimos (\d{1,3}) dias\b/); if (ul) return { de: _jlSomaDias(hoje, -Number(ul[1])), ate: hoje, rot: 'nos últimos ' + ul[1] + ' dias' };
+  if (/\bmes passado\b|\bultimo mes\b/.test(n)) { const m = _jvMesAnt(ym); return { de: m + '-01', ate: _jvFimMes(m), rot: 'em ' + _jvMesTxt(m) }; }
+  const i = _JV_MESES.findIndex((m) => new RegExp('\\b' + m + '\\b').test(n));
+  if (i >= 0) { const ya = n.match(/\b(20[0-3]\d)\b/); let a = ya ? Number(ya[1]) : ano; if (!ya && i + 1 > Number(hoje.slice(5, 7))) a--; const m = a + '-' + String(i + 1).padStart(2, '0'); return { de: m + '-01', ate: m === ym ? hoje : _jvFimMes(m), rot: 'em ' + _jvMesTxt(m) }; }
+  if (/\b(este|esse|neste|nesse|do) mes\b|\bmes atual\b|\bno mes\b/.test(n)) return { de: ym + '-01', ate: hoje, rot: 'neste mês' };
+  if (/\bano passado\b/.test(n)) return { de: (ano - 1) + '-01-01', ate: (ano - 1) + '-12-31', rot: 'em ' + (ano - 1) };
+  const ya = n.match(/\b(?:em|de|no ano de|ano)\s+(20[0-3]\d)\b/); if (ya) { const a = Number(ya[1]); return { de: a + '-01-01', ate: a === ano ? hoje : a + '-12-31', rot: 'em ' + a }; }
+  if (/\b(este|esse|neste|nesse|deste|desse|do|no) ano\b|\bano atual\b|\bate agora\b/.test(n)) return { de: ano + '-01-01', ate: hoje, rot: 'em ' + ano };
+  return null;
+}
+function _jvMaqChave(t) { const m = _jvNorm(t).replace(/[^a-z0-9 ]/g, ' ').match(/\b(imp|cv|cola|corte|vinco|grampo|grampeadeira|dobradeira|onduladeira|serra|riscadeira|flexo)\w*\s*0*(\d{1,2})\b/); return m ? m[1].slice(0, 5) + Number(m[2]) : _jvNorm(t).replace(/\s+/g, ''); }
+async function _jvProducao(a, hoje) {
+  const l = await _jlOfs(); const de = a.de, ate = a.ate; const mq = a.maquina ? _jvMaqChave(a.maquina) : null;
+  const qtdDe = (o) => Number(o.qtd_produzida || o.qtd || o.quantidade || 0) || 0;
+  const maqDe = (o) => { const v = Array.isArray(o.maq) ? o.maq : [o.maquina_atual || o.maquina || o.maq].filter(Boolean); return v.map(String); };
+  const emp = a.empresa ? _JV_EMPRESAS.find((e) => e.nome === a.empresa) : null;
+  const conc = l.filter((o) => {
+    if (o.deleted_at || _jvSituacao(o, hoje) !== 'concluida') return false;
+    const d = String(o.data_conclusao || o.dia || '').slice(0, 10); if (!d || d < de || d > ate) return false;
+    if (emp && _jvEmpDeOf(o) !== emp.id) return false;
+    if (a.cliente && !_jvNorm(o.cliNome || o.cliente_nome).includes(_jvNorm(a.cliente))) return false;
+    return true;
+  });
+  // passagens registradas pelas máquinas no período (cada OF que passou numa máquina)
+  let pass = [];
+  try {
+    for (let p = 0; p < 20; p++) {
+      const { data, error } = await supabase.from('of_passagens').select('of_id,maquina,saiu_em').gte('saiu_em', de + 'T00:00:00').lte('saiu_em', ate + 'T23:59:59').range(p * 1000, p * 1000 + 999);
+      if (error) break; pass.push(...(data || [])); if (!data || data.length < 1000) break;
+    }
+  } catch (_) {}
+  const porId = new Map(l.map((o) => [String(o.id), o]));
+  const porMaq = {}; const vistos = new Set();
+  pass.forEach((p) => { const o = porId.get(String(p.of_id)); const k = String(p.maquina || '—').trim(); const kk = k + '|' + p.of_id; if (vistos.has(kk)) return; vistos.add(kk); if (emp && o && _jvEmpDeOf(o) !== emp.id) return; const r = porMaq[k] || (porMaq[k] = { ofs: 0, caixas: 0, fonte: 'passagens' }); r.ofs++; r.caixas += o ? qtdDe(o) : 0; });
+  const temPass = Object.keys(porMaq).length > 0;
+  if (!temPass) conc.forEach((o) => { maqDe(o).forEach((k) => { const r = porMaq[k] || (porMaq[k] = { ofs: 0, caixas: 0, fonte: 'ofs' }); r.ofs++; r.caixas += qtdDe(o); }); });
+  let alvo = conc;
+  let maqRes = null;
+  if (mq) {
+    const ks = Object.keys(porMaq).filter((k) => _jvMaqChave(k) === mq);
+    maqRes = ks.reduce((s, k) => ({ ofs: s.ofs + porMaq[k].ofs, caixas: s.caixas + porMaq[k].caixas, nome: k }), { ofs: 0, caixas: 0, nome: a.maquina });
+    const idsPass = new Set(pass.filter((p) => _jvMaqChave(p.maquina || '') === mq).map((p) => String(p.of_id)));
+    alvo = conc.filter((o) => idsPass.has(String(o.id)) || maqDe(o).some((k) => _jvMaqChave(k) === mq));
+  }
+  const porMes = {}; alvo.forEach((o) => { const m = String(o.data_conclusao || o.dia).slice(0, 7); const r = porMes[m] || (porMes[m] = { ofs: 0, caixas: 0 }); r.ofs++; r.caixas += qtdDe(o); });
+  const top = (campo) => { const g = {}; alvo.forEach((o) => { const k = String(campo(o) || '—').trim(); g[k] = (g[k] || 0) + qtdDe(o); }); return Object.entries(g).sort((x, y) => y[1] - x[1]).slice(0, 5); };
+  return { de, ate, concluidas: alvo.length, caixas: alvo.reduce((s, o) => s + qtdDe(o), 0), maquina: maqRes, ranking_maquinas: Object.entries(porMaq).sort((x, y) => y[1].caixas - x[1].caixas).map(([k, v]) => ({ maquina: k, ...v })),
+    fonte_maquinas: temPass ? 'passagens' : 'ofs', por_mes: Object.entries(porMes).sort().map(([m, v]) => ({ mes: m, ...v })), top_clientes: top((o) => o.cliNome || o.cliente_nome), top_produtos: top((o) => o.descricao || o.prodDesc || o.produto) };
+}
+function _jvTxtProducao(r, a, rot) {
+  const dias = Math.max(1, Math.round((new Date(r.ate + 'T12:00:00') - new Date(r.de + 'T12:00:00')) / 86400000) + 1);
+  let t;
+  if (a.maquina) {
+    const m = r.maquina || { ofs: 0, caixas: 0 };
+    t = `🏭 ${a.maquina} ${rot}: ${_jlN(m.caixas || r.caixas)} caixas em ${_jlN(m.ofs || r.concluidas)} OFs` + (r.fonte_maquinas === 'passagens' ? ' (pelas passagens registradas na máquina)' : ' (OFs concluídas com essa máquina)');
+    if (!m.ofs && !r.concluidas) t = `🏭 Não achei produção registrada na ${a.maquina} ${rot}. Pode ser que as passagens dessa máquina não estejam sendo marcadas no sistema.`;
+  } else t = `🏭 Produção ${rot}${a.empresa ? ' da ' + a.empresa : ''}${a.cliente ? ' do cliente ' + a.cliente.toUpperCase() : ''}: ${_jlN(r.caixas)} caixas em ${_jlN(r.concluidas)} OFs concluídas`;
+  if (r.concluidas && dias > 6) t += `\n• Média · ${_jlN(Math.round(r.caixas / dias))} caixas por dia corrido`;
+  if (r.por_mes.length > 1) t += '\n• Por mês · ' + r.por_mes.map((x) => _jvMesTxt(x.mes).split('/')[0] + ' ' + _jlN(x.caixas)).join(' · ');
+  if (!a.maquina && r.ranking_maquinas.length) t += '\nMáquinas (' + (r.fonte_maquinas === 'passagens' ? 'passagens registradas' : 'OFs concluídas') + '):\n' + r.ranking_maquinas.slice(0, 6).map((x, i) => `${i + 1}. ${x.maquina} · ${_jlN(x.caixas)} caixas · ${_jlN(x.ofs)} OFs`).join('\n');
+  if (r.top_clientes.length && r.concluidas) t += '\n💡 Quem mais recebeu: ' + r.top_clientes.slice(0, 3).map(([k, v]) => k + ' (' + _jlN(v) + ' cx)').join(', ') + '.';
+  return t;
+}
+
 // ---------- ROTEADOR LOCAL (sem IA externa) com memória de contexto ----------
 function _jvLerFiltros(n, hoje) {
   const f = {};
@@ -36029,8 +36105,9 @@ async function _jarvisCerebro({ pergunta, historico, user, fin, contexto, semIA 
   // 04/12: memória — ensinar/esquecer/listar, automações em linguagem natural e apelidos/pronúncias aprendidos
   let mem = [];
   if (!semIA) {
+    try { const r = await _jvAvisoConversa(pergunta, n, user, ctx); if (r) return fim(r, { origem: 'aviso' }); } catch (e) { console.warn('[JARVIS-AVISO]', e && e.message); }
     try { const r = await _jvMemConversa(pergunta, n, user); if (r) return fim(r, { origem: 'memoria' }); } catch (e) { console.warn('[JARVIS-MEM]', e && e.message); }
-    try { const r = await _jvAutoConversa(n, user, ctx); if (r) return fim(r, { origem: 'automacao' }); } catch (e) { console.warn('[JARVIS-AUTO]', e && e.message); }
+    try { const r = await _jvAutoConversa(n, user, ctx, pergunta); if (r) return fim(r, { origem: 'automacao' }); } catch (e) { console.warn('[JARVIS-AUTO]', e && e.message); }
   }
   try { mem = _jvMemVisivel(await _jvMem(), user.uid); const ap = _jvMemAplicar(perg, mem); if (ap.usados.length) { perg = ap.texto; n = _jlNorm(perg); c.memoria_usada = ap.usados; if (typeof _JV_MET !== 'undefined') _JV_MET.memoria_usada++; } } catch (_) {}
   c.memoria = _jvMemFatos(mem);
@@ -36044,6 +36121,13 @@ async function _jarvisCerebro({ pergunta, historico, user, fin, contexto, semIA 
   }
   const nn = _jlNorm(perg);
   const segue = /^(e|e as|e os|e quantas|e quais|e da|e do|e na|e no|dessas|destas|delas|daquelas|agora|so|somente|apenas|mas)\b/.test(nn) || /\b(delas|dessas|destas|desses|deles)\b/.test(nn);
+  // 04/12: produção (caixas feitas / por máquina / por período)
+  if ((/\b(feit[ao]s?|fizemos|fez|produz\w*|produc\w*|fabricad\w*|fabricamos|fabricou|rodou|rodaram|rodamos|passaram|concluiu|concluimos|concluiram)\b/.test(nn) || (ctx.tema === 'producao' && segue)) && /\b(caixas?|quant\w*|quanto|total|mais|menos|ranking|maquinas?|imp|cv|cola|corte|vinco|ofs?)\b/.test(nn) && !/\b(em aberto|abertas?|pendentes?|atrasad\w*|vend\w*|fatur\w*|perd\w*)\b/.test(nn)) {
+    const f = _jvLerFiltros(nn, hoje); const per = _jvPeriodoTxt(nn, hoje) || (ctx.tema === 'producao' && ctx.per) || { de: hoje.slice(0, 7) + '-01', ate: hoje, rot: 'neste mês' };
+    const a = { de: per.de, ate: per.ate, maquina: f.maquina || (segue && ctx.tema === 'producao' && ctx.prodMaq) || null, empresa: f.empresa, cliente: f.cliente };
+    c.usadas.push('producao'); const r = await _jvProducao(a, hoje); ctx.tema = 'producao'; ctx.per = per; ctx.prodMaq = a.maquina;
+    return fim(_jvTxtProducao(r, a, per.rot), { acoes: [{ tipo: 'abrir_tela', pagina: 'ofmaq' }] });
+  }
 
   // 2) gestão: "o que precisa da minha atenção", "como está a empresa"
   if (/\b(briefing|resumo do dia|resumo de hoje|atencao|situacao da empresa|como esta a empresa|como estamos|como ta a empresa|panorama|visao geral|resumo gerencial|me atualiza|o que esta acontecendo)\b/.test(nn)) {
@@ -36370,7 +36454,10 @@ function _jvAutoParse(n) {
 }
 async function _jvAutos() { const v = await _jvCfgLer('jarvis_automacoes', {}); return Array.isArray(v.itens) ? v.itens : []; }
 async function _jvAutosGravar(l) { await _jvCfgGravar('jarvis_automacoes', { itens: l.slice(-200) }); }
-async function _jvAutoConversa(n, user, ctx) {
+async function _jvAutoConversa(n, user, ctx, pergunta) {
+  // e-mail(s) citados na frase: "… e manda para fulano@empresa.com.br"
+  const emails = [...new Set((String(pergunta || '').match(_JV_EMAIL_RE) || []).map((x) => x.toLowerCase()))];
+  if (emails.length) { emails.forEach((e) => { n = n.split(_jlNorm(e)).join(' '); }); n = n.replace(/\b(no|por|pro|pra|para o|para|pelo|via|e manda (pro|para o|no))\s+(e mail|email)\b/g, ' ').replace(/\b(e mail|email)\b/g, ' ').replace(/\b(para|pro|pra|no)\s*$/, '').replace(/\s+/g, ' ').trim(); }
   const uid = String(user.uid || '');
   // confirmação pendente
   if (ctx.pend && ctx.pend.tipo === 'auto' && Date.now() - ctx.pend.t < 10 * 60000) {
@@ -36395,6 +36482,7 @@ async function _jvAutoConversa(n, user, ctx) {
     return '🗑️ Apaguei: ' + rem.map((a) => a.descricao).join('; ') + '.';
   }
   const p = _jvAutoParse(n); if (!p) return null;
+  if (emails.length) { p.email = emails.slice(0, 5); p.descricao += ' · por e-mail para ' + p.email.join(', '); }
   ctx.pend = { tipo: 'auto', item: p, t: Date.now() };
   return `⚙️ Entendi esta automação (só consulta, não altera nada):\n• ${p.descricao}\n` + (p.tipo === 'monitor' ? '• Confiro a cada 30 minutos e aviso quando a resposta mudar.\n' : '') + 'Posso criar? (sim / não)';
 }
@@ -36417,9 +36505,10 @@ async function _jvAgendaTick() {
         if (a.tipo === 'agenda' && a.dias.indexOf(agora.dia) >= 0 && a.hora <= agora.hm && a.ult !== hoje) {
           a.ult = hoje; mudou = true; await _jvAutosGravar(l); // marca antes de rodar (nunca repete no mesmo dia)
           const t = await _jvAutoRodar(a); await _jvNotificar(a.uid, '⏰ ' + a.descricao, t || 'Sem resposta.');
+          if (a.email && a.email.length) { try { await _jvEnviarEmail(a.email, 'Jarvis · ' + a.descricao.split(' · por e-mail')[0], t || 'Sem resposta.'); a.erro = null; } catch (e) { a.erro = 'e-mail: ' + String(e && e.message || e).slice(0, 100); } }
         } else if (a.tipo === 'monitor' && doMonitor) {
           const t = await _jvAutoRodar(a), h = _jvHash(t);
-          if (a.hash && a.hash !== h) await _jvNotificar(a.uid, '🔔 Mudou: ' + a.descricao, t);
+          if (a.hash && a.hash !== h) { await _jvNotificar(a.uid, '🔔 Mudou: ' + a.descricao, t); if (a.email && a.email.length) { try { await _jvEnviarEmail(a.email, 'Jarvis · mudou: ' + a.descricao.split(' · por e-mail')[0], t); } catch (e) { a.erro = 'e-mail: ' + String(e && e.message || e).slice(0, 100); } } }
           if (a.hash !== h) { a.hash = h; mudou = true; }
         }
       } catch (e) { a.erro = String(e && e.message || e).slice(0, 120); mudou = true; }
@@ -36525,6 +36614,82 @@ app.get('/api/jarvis/lab', authMiddleware, async (req, res) => {
       automacoes: autos.map((a) => ({ id: a.id, nome: a.nome, descricao: a.descricao, ativo: a.ativo, ult: a.ult || null, erro: a.erro || null })), alertas: al,
       servidor: { memoria_mb: Math.round(mu.rss / 1048576), heap_mb: Math.round(mu.heapUsed / 1048576), no_ar_h: Math.round(process.uptime() / 360) / 10 }, custo: 'R$ 0,00' });
   } catch (e) { res.status(500).json({ ok: false, error: String(e && e.message || e) }); }
+});
+// ---------- 04/12: e-mail das automações (contas de envio da própria empresa, já configuradas no servidor) ----------
+const _JV_EMAIL_RE = /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi;
+async function _jvEnviarEmail(para, assunto, texto) {
+  const lista = [...new Set((Array.isArray(para) ? para : [para]).map((x) => String(x || '').trim().toLowerCase()).filter((x) => _EMAIL_RE.test(x)))].slice(0, 5);
+  if (!lista.length) throw new Error('e-mail inválido');
+  for (const conta of ['orcamentos', 'compras']) {
+    const c = _emailCmpLer(conta), tr = _emailCmpTransport(c); if (!tr) continue;
+    const d = _EMAIL_CONTAS[conta]; const html = '<div style="font-family:Arial,sans-serif;font-size:14px;color:#111;line-height:1.5"><p style="color:#666;font-size:12px;margin:0 0 10px">Aviso automático do Jarvis — PCP Pro</p>' + String(texto).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>') + '</div>';
+    await tr.sendMail({ from: `"${c.nome || d.nome}" <${c.user || d.user}>`, to: lista.join(', '), subject: String(assunto).slice(0, 150), text: String(texto), html });
+    return lista;
+  }
+  throw new Error('nenhuma conta de e-mail de envio configurada no servidor');
+}
+// ---------- 04/12: AVISOS PARA USUÁRIOS (o admin manda; a pessoa vê na tela e só some quando clica OK) ----------
+async function _jvAvisos() { const v = await _jvCfgLer('jarvis_avisos_usuarios', {}); return Array.isArray(v.itens) ? v.itens : []; }
+async function _jvAvisosGravar(l) { await _jvCfgGravar('jarvis_avisos_usuarios', { itens: l.slice(-300) }); _JV_CACHE.delete('avisos_u'); }
+async function _jvUsuariosAtivos() { return _jvCache('usuarios_ativos', 120000, async () => { const { data } = await supabase.from('usuarios').select('id,nome,ativo').order('nome'); return (data || []).filter((u) => u.ativo !== false).map((u) => ({ id: String(u.id), nome: String(u.nome || '').trim() })); }); }
+function _jvAcharUsuarios(txt, us) {
+  const t = _jvNorm(txt).replace(/[^a-z0-9 ]/g, ' ').trim(); if (!t) return [];
+  if (/^(todos|todo mundo|todas|geral|todo o pessoal|o pessoal|a equipe|todos os usuarios)$/.test(t)) return us.slice();
+  const partes = t.split(/\s*(?:,| e )\s*/).map((x) => x.replace(/^(o|a|os|as)\s+/, '').trim()).filter(Boolean);
+  const out = [];
+  partes.forEach((p) => { const exato = us.filter((u) => _jvNorm(u.nome) === p); const ini = us.filter((u) => _jvNorm(u.nome).split(/\s+/)[0] === p); const cont = us.filter((u) => _jvNorm(u.nome).includes(p)); const l = exato.length ? exato : ini.length ? ini : cont; if (l.length === 1) out.push(l[0]); else if (l.length > 1) out.push({ ambiguo: p, opcoes: l.slice(0, 5) }); else out.push({ naoAchou: p }); });
+  return out;
+}
+async function _jvAvisoConversa(pergunta, n, user, ctx) {
+  if (ctx.pend && ctx.pend.tipo === 'aviso' && Date.now() - ctx.pend.t < 10 * 60000) {
+    if (/^(sim|pode|pode mandar|manda|envia|confirma|confirmo|isso|ok|beleza|claro)\b/.test(n)) {
+      const p = ctx.pend; ctx.pend = null; const l = await _jvAvisos();
+      const av = { id: _jvId(), de_uid: String(user.uid || ''), de_nome: user.nome, para: p.todos ? 'todos' : p.para.map((u) => u.id), para_nomes: p.todos ? ['Todos'] : p.para.map((u) => u.nome), texto: p.texto, em: new Date().toISOString(), ok: {} };
+      l.push(av); await _jvAvisosGravar(l); _jvAuditar(user, 'aviso_usuarios', { id: av.id, para: av.para_nomes });
+      return `✅ Aviso enviado para ${av.para_nomes.join(', ')}. Vai aparecer na tela ${p.todos || p.para.length > 1 ? 'de cada um' : 'da pessoa'} e só some quando clicar OK. Você vê quem já confirmou em Jarvis › Atalhos › Avisos para usuários.`;
+    }
+    if (/^(nao|cancela|deixa|esquece)\b/.test(n)) { ctx.pend = null; return 'Ok, não mandei o aviso.'; }
+  }
+  const m = pergunta.trim().match(/^(?:jarvis,?\s+)?(?:(?:manda|mande|envia|envie|cria|crie|deixa|deixe|coloca|coloque|faz|faça|faca)\s+(?:um\s+)?(?:aviso|recado|comunicado|alerta)\s+(?:para|pra|pro|ao|à|a)\s+(.+?)(?:\s*:\s*|\s+(?:dizendo|falando|avisando)\s+(?:que\s+)?|\s+que\s+)(.{3,600})|avis[ae]\s+(?!quando\b|se\b|me\b)(.+?)\s+que\s+(.{3,600}))$/i);
+  if (!m) return null;
+  if (!user.admin) return '🔒 Só o administrador pode mandar avisos para outros usuários.';
+  const quem = (m[1] || m[3] || '').trim(), texto = (m[2] || m[4] || '').trim().replace(/^que\s+/i, '');
+  const us = await _jvUsuariosAtivos(), achados = _jvAcharUsuarios(quem, us);
+  const todos = achados.length === us.length && /^(todos|todo mundo|todas|geral|o pessoal|a equipe|todo o pessoal|todos os usuarios)$/.test(_jvNorm(quem).trim());
+  const nao = achados.filter((x) => x.naoAchou), amb = achados.filter((x) => x.ambiguo);
+  if (nao.length) return `Não achei usuário "${nao.map((x) => x.naoAchou).join('", "')}" no sistema (não invento destinatário). Usuários: ${us.map((u) => u.nome).slice(0, 20).join(', ')}.`;
+  if (amb.length) return `Tem mais de um usuário parecido com "${amb[0].ambiguo}": ${amb[0].opcoes.map((u) => u.nome).join(', ')}. Diga o nome completo.`;
+  const para = achados.filter((x) => x.id);
+  if (!para.length) return 'Para quem é o aviso? Ex.: "manda um aviso para o Roni: amanhã a reunião é às 8h".';
+  ctx.pend = { tipo: 'aviso', para, todos, texto, t: Date.now() };
+  return `📣 Vou mandar este aviso (aparece na tela e só some quando a pessoa clicar OK):\n• Para · ${todos ? 'todos os usuários (' + us.length + ')' : para.map((u) => u.nome).join(', ')}\n• Texto · "${texto}"\nPosso mandar? (sim / não)`;
+}
+app.get('/api/jarvis/avisos/pendentes', authMiddleware, async (req, res) => {
+  try { const uid = String(req.usuario?.id || ''); const l = await _jvCache('avisos_u', 15000, _jvAvisos);
+    res.json({ ok: true, itens: l.filter((a) => (a.para === 'todos' || (Array.isArray(a.para) && a.para.indexOf(uid) >= 0)) && !(a.ok && a.ok[uid])).map((a) => ({ id: a.id, de: a.de_nome, texto: a.texto, em: a.em })) });
+  } catch (e) { res.status(500).json({ ok: false, error: String(e && e.message || e) }); }
+});
+app.post('/api/jarvis/avisos/:id/ok', authMiddleware, async (req, res) => {
+  try { const uid = String(req.usuario?.id || ''); const l = await _jvAvisos(); const a = l.find((x) => x.id === req.params.id); if (!a) return res.json({ ok: true });
+    a.ok = a.ok || {}; if (!a.ok[uid]) { a.ok[uid] = { em: new Date().toISOString(), nome: req.usuario?.nome || '' }; await _jvAvisosGravar(l); } res.json({ ok: true });
+  } catch (e) { res.status(500).json({ ok: false, error: String(e && e.message || e) }); }
+});
+app.get('/api/jarvis/avisos', authMiddleware, async (req, res) => {
+  try { if (!_jvAdmin(req)) return res.status(403).json({ ok: false, error: 'só administrador' }); const [l, us] = await Promise.all([_jvAvisos(), _jvUsuariosAtivos()]);
+    res.json({ ok: true, usuarios: us, itens: l.slice().reverse().slice(0, 60).map((a) => { const alvo = a.para === 'todos' ? us.map((u) => u.id) : a.para; return Object.assign({}, a, { confirmaram: Object.values(a.ok || {}).map((x) => x.nome), faltam: alvo.filter((id) => !(a.ok || {})[id]).map((id) => (us.find((u) => u.id === id) || {}).nome || '—') }); }) });
+  } catch (e) { res.status(500).json({ ok: false, error: String(e && e.message || e) }); }
+});
+app.post('/api/jarvis/avisos', authMiddleware, async (req, res) => {
+  try { if (!_jvAdmin(req)) return res.status(403).json({ ok: false, error: 'só administrador' }); const b = req.body || {};
+    const texto = String(b.texto || '').trim().slice(0, 1000); if (texto.length < 2) return res.status(400).json({ ok: false, error: 'escreva o aviso' });
+    const us = await _jvUsuariosAtivos(); const todos = b.para === 'todos'; const para = todos ? 'todos' : (Array.isArray(b.para) ? b.para.map(String).filter((id) => us.some((u) => u.id === id)) : []);
+    if (!todos && !para.length) return res.status(400).json({ ok: false, error: 'escolha para quem' });
+    const l = await _jvAvisos(); const av = { id: _jvId(), de_uid: String(req.usuario?.id || ''), de_nome: req.usuario?.nome, para, para_nomes: todos ? ['Todos'] : para.map((id) => (us.find((u) => u.id === id) || {}).nome), texto, em: new Date().toISOString(), ok: {} };
+    l.push(av); await _jvAvisosGravar(l); _jvAuditar({ uid: req.usuario?.id, nome: req.usuario?.nome }, 'aviso_usuarios', { id: av.id, para: av.para_nomes }); res.json({ ok: true, id: av.id });
+  } catch (e) { res.status(500).json({ ok: false, error: String(e && e.message || e) }); }
+});
+app.post('/api/jarvis/avisos/:id/apagar', authMiddleware, async (req, res) => {
+  try { if (!_jvAdmin(req)) return res.status(403).json({ ok: false }); const l = await _jvAvisos(); await _jvAvisosGravar(l.filter((x) => x.id !== req.params.id)); res.json({ ok: true }); } catch (e) { res.status(500).json({ ok: false, error: String(e && e.message || e) }); }
 });
 
 app.get('/api/jarvis/status', authMiddleware, async (req, res) => {
@@ -37530,7 +37695,7 @@ app.post('/api/assistente', authMiddleware, async (req, res) => {
         return `${i+1}. OF #${num}${(o.urg||o.urgente)?' 🚨':''}${atras?' âš ï¸':''} — ${cli}\n   ${desc} | ${qtd.toLocaleString('pt-BR')} cx | Entrega: ${ent?ent.split('-').reverse().join('/'):'—'} | Prod: ${dia?dia.split('-').reverse().join('/'):'—'}`;
       });
 
-      return respond(`???? Fila da ${maqBusca}: ${fila.length} OF${fila.length!==1?'s':''} (${totalCx.toLocaleString('pt-BR')} cx)\n\n${linhas.join('\n')}${fila.length>15?'\n...e mais '+(fila.length-15)+' OFs':''}`);
+      return respond(`🏭 Fila da ${maqBusca}: ${fila.length} OF${fila.length!==1?'s':''} (${totalCx.toLocaleString('pt-BR')} cx)\n\n${linhas.join('\n')}${fila.length>15?'\n...e mais '+(fila.length-15)+' OFs':''}`);
     }
 
     if (hasAny('como está a produção','como esta a producao','produção agora','producao agora','status da produção','status da producao')) {
@@ -37557,7 +37722,7 @@ app.post('/api/assistente', authMiddleware, async (req, res) => {
         cur.caixas+=Math.trunc(Number(o.qtd_pedida||o.quantidade||o.qtd||0)||0);
       });
 
-      const maqLinhas=[...maqMap.entries()].sort((a,b)=>b[1].ofs-a[1].ofs).slice(0,8).map(([m,v])=>`  ???? ${m}: ${v.ofs} OF${v.ofs!==1?'s':''} (${v.caixas.toLocaleString('pt-BR')} cx)`);
+      const maqLinhas=[...maqMap.entries()].sort((a,b)=>b[1].ofs-a[1].ofs).slice(0,8).map(([m,v])=>`  • ${m}: ${v.ofs} OF${v.ofs!==1?'s':''} (${v.caixas.toLocaleString('pt-BR')} cx)`);
       const totalCxAb=ofsAb.reduce((s,o)=>s+Math.trunc(Number(o.qtd_pedida||o.quantidade||o.qtd||0)||0),0);
 
       return respond(
@@ -37592,7 +37757,7 @@ app.post('/api/assistente', authMiddleware, async (req, res) => {
       });
       return respond(
         `📊 Histórico: ${cliNome}\n`+
-        (cli.cidade?`???? ${cli.cidade}\n`:'')+
+        (cli.cidade?`📍 ${cli.cidade}\n`:'')+
         (cli.tel||cli.telefone?`📞 ${cli.tel||cli.telefone}\n`:'')+
         `\n📈 RESUMO:\n`+
         `• Total de OFs: ${todas.length}\n`+
@@ -37601,7 +37766,7 @@ app.post('/api/assistente', authMiddleware, async (req, res) => {
         `• Total caixas produzidas: ${totalCx.toLocaleString('pt-BR')}\n`+
         `• Faturamento total: R$ ${totalFat.toLocaleString('pt-BR',{minimumFractionDigits:2})}\n`+
         `• Ticket médio por OF: R$ ${ticketMedio.toLocaleString('pt-BR',{minimumFractionDigits:2})}\n`+
-        `\n???? ??ltimas conclu??das:\n${ultimas.join('\n')||'—'}`
+        `\n✅ Últimas concluídas:\n${ultimas.join('\n')||'—'}`
       );
     }
 
@@ -37679,7 +37844,7 @@ app.post('/api/assistente', authMiddleware, async (req, res) => {
       const top=[...ranking.entries()].sort((a,b)=>b[1]-a[1]).slice(0,10);
       if(!top.length) return respond(`${nome}, não há dados de produção para este mês ainda.`);
       const linhas=top.map(([p,q],i)=>`${i+1}. ${p}: ${q.toLocaleString('pt-BR')} cx`);
-      return respond(`???? Top ${top.length} produtos mais fabricados (${m}):\n\n${linhas.join('\n')}`);
+      return respond(`🏆 Top ${top.length} produtos mais fabricados (${m}):\n\n${linhas.join('\n')}`);
     }
 
     if (hasAny('abrir cliente','abre o cliente','abre a cliente','buscar cliente','encontrar cliente','ver cliente') && !hasAny('ofs do cliente','of do cliente')) {
@@ -37717,7 +37882,7 @@ app.post('/api/assistente', authMiddleware, async (req, res) => {
       if(!ranking.length) return respond(`${nome}, não encontrei máquinas cadastradas.`);
       const linhas=ranking.slice(0,8).map(([m,n],i)=>`${i+1}. ${m}: ${n} OF${n!==1?'s':''} na fila`);
       const livre=ranking[0];
-      return respond(`???? ${nome}, a máquina mais livre é **${livre[0]}** com ${livre[1]} OF${livre[1]!==1?'s':''} na fila.\n\nRanking (menos para mais carregada):\n${linhas.join('\n')}`);
+      return respond(`🏭 ${nome}, a máquina mais livre é **${livre[0]}** com ${livre[1]} OF${livre[1]!==1?'s':''} na fila.\n\nRanking (menos para mais carregada):\n${linhas.join('\n')}`);
     }
 
     if (hasAny('última entrada','ultima entrada','histórico de chapa','historico de chapa','última compra de chapa','ultima compra de chapa') && hasAny('chapa','onda','papel')) {
@@ -37831,7 +37996,7 @@ app.post('/api/assistente', authMiddleware, async (req, res) => {
       return res.json({
         ok:true,
         resposta:
-          `???? **MODO F??BRICA ATIVADO**\n\n`+
+          `🏭 **MODO FÁBRICA ATIVADO**\n\n`+
           `Comandos disponíveis:\n`+
           `• "OF da IMP 02" → ver OF atual da máquina\n`+
           `• "concluir OF 498" → registrar produção\n`+
@@ -38290,7 +38455,7 @@ app.post('/api/assistente', authMiddleware, async (req, res) => {
         `${nome}, aqui estão seus dados:`,
         `👤 Nome: ${nome}`,
         email ? `📧 Email: ${email}` : null,
-        perfil ? `???? Perfil: ${perfil}` : null,
+        perfil ? `👤 Perfil: ${perfil}` : null,
       ].filter(Boolean).join('\n');
       return respond(parts);
     }
@@ -38677,7 +38842,7 @@ app.post('/api/assistente', authMiddleware, async (req, res) => {
       });
       const cliMap = await _assistLoadClientesByIds(Array.from(by.keys()).filter((x) => x !== '—'));
       const top = Array.from(by.entries()).sort((a, b) => b[1] - a[1]).slice(0, 5);
-      const linhas = top.map(([cid, v]) => `???? ${cliMap.get(cid) || cid} — ${_assistFmtBRL(v)}`);
+      const linhas = top.map(([cid, v]) => `• ${cliMap.get(cid) || cid} — ${_assistFmtBRL(v)}`);
       return respond(`${nome}, top 5 clientes do mês (${String(de).slice(5, 7)}/${String(de).slice(0, 4)}):\n${linhas.join('\n') || '—'}`);
     }
 
@@ -38760,7 +38925,7 @@ app.post('/api/assistente', authMiddleware, async (req, res) => {
     if (hasAny('fornecedores cadastrados', 'fornecedores', 'fornecedor')) {
       const { data } = await supabase.from('fornecedores').select('id,nome,created_at').order('created_at', { ascending: false }).limit(200);
       const rows = Array.isArray(data) ? data : [];
-      const top = rows.slice(0, 10).map((f) => `???? ${String(f.nome || '—').trim() || '—'}`);
+      const top = rows.slice(0, 10).map((f) => `• ${String(f.nome || '—').trim() || '—'}`);
       const extra = rows.length > top.length ? `\n...e mais ${rows.length - top.length} itens` : '';
       return respond(`${nome}, fornecedores cadastrados: ${rows.length}\n${top.join('\n') || '—'}${extra}`);
     }
@@ -38819,7 +38984,7 @@ app.post('/api/assistente', authMiddleware, async (req, res) => {
       const chapa = rows[0];
       const nomChapa = String(chapa.nomenclatura||chapa.nom||chapa.nome||'').trim();
       const qtdAtual = Math.trunc(Number(chapa.quantidade_atual||chapa.quantidade||chapa.qtd||0)||0);
-      const tipoLabel = tipo === 'entrada' ? 'ENTRADA' : tipo === 'saida' ? 'SA??DA' : 'AJUSTE';
+      const tipoLabel = tipo === 'entrada' ? 'ENTRADA' : tipo === 'saida' ? 'SAÍDA' : 'AJUSTE';
 
       const uid = String(req?.usuario?.id || '');
       const actionId = _jarvisStoreAction(uid, {
