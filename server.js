@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204183332';
-const SW_RUNTIME_VERSION = '20261204183332';
+const PATCH_RUNTIME_VERSION = '20261204184018';
+const SW_RUNTIME_VERSION = '20261204184018';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -1372,24 +1372,43 @@ app.get('/sw.js', (req, res) => {
   }
 });
 
+
+// 04/12: index.html e patch.js (6 MB cada) ficam prontos na memória, já comprimidos (brotli/gzip) e com ETag.
+// Antes eram lidos do disco e comprimidos a cada acesso, sem cache nenhum — o celular baixava ~3 MB sempre.
+const _ESTATICO = {};
+function _estaticoPronto(nome, gerar) {
+  const fp = path.join(__dirname, nome); let mt = 0; try { mt = fs.statSync(fp).mtimeMs; } catch (_) {}
+  const k = nome + ':' + PATCH_RUNTIME_VERSION; let e = _ESTATICO[nome];
+  if (e && e.k === k && e.mt === mt) return e;
+  const buf = Buffer.from(gerar(), 'utf8');
+  e = { k, mt, buf, etag: '"' + crypto.createHash('sha1').update(buf).digest('base64').slice(0, 27) + '"', br: null, gz: null };
+  _ESTATICO[nome] = e;
+  // compressão forte uma vez só, em segundo plano (não trava o servidor)
+  zlib.brotliCompress(buf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: buf.length } }, (er, r) => { if (!er && _ESTATICO[nome] === e) e.br = r; });
+  zlib.gzip(buf, { level: 9 }, (er, r) => { if (!er && _ESTATICO[nome] === e) e.gz = r; });
+  return e;
+}
+function _enviarEstatico(req, res, e, tipo) {
+  res.setHeader('Content-Type', tipo); res.setHeader('ETag', e.etag); res.setHeader('Vary', 'Accept-Encoding');
+  if (String(req.headers['if-none-match'] || '') === e.etag) { res.statusCode = 304; return res.end(); }
+  const ae = String(req.headers['accept-encoding'] || '');
+  if (e.br && /\bbr\b/.test(ae)) { res.setHeader('Content-Encoding', 'br'); res.setHeader('Content-Length', e.br.length); return res.end(e.br); }
+  if (e.gz && /\bgzip\b/.test(ae)) { res.setHeader('Content-Encoding', 'gzip'); res.setHeader('Content-Length', e.gz.length); return res.end(e.gz); }
+  return res.end(e.buf); // enquanto a versão comprimida não fica pronta, o middleware comprime
+}
 app.get('/patch.js', (req, res) => {
   try {
     const fpRoot = path.join(__dirname, 'patch.js');
     if (!fs.existsSync(fpRoot)) return res.status(404).end();
-    const raw = fs.readFileSync(fpRoot, 'utf8');
-    const body = `/* patch-runtime-version:v${PATCH_RUNTIME_VERSION} */\n${raw}`;
-    const sha1 = crypto.createHash('sha1').update(body).digest('hex');
-    res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-    res.setHeader('Pragma', 'no-cache');
-    res.setHeader('Expires', '0');
-    res.setHeader('Surrogate-Control', 'no-store');
-    res.setHeader('CDN-Cache-Control', 'no-store');
+    const e = _estaticoPronto('patch.js', () => `/* patch-runtime-version:v${PATCH_RUNTIME_VERSION} */\n${fs.readFileSync(fpRoot, 'utf8')}`);
+    // o endereço muda a cada versão (?v=...), então o navegador pode guardar; sem ?v certo, sempre confere
+    const versaoCerta = String(req.query.v || '') === PATCH_RUNTIME_VERSION;
+    res.setHeader('Cache-Control', versaoCerta ? 'public, max-age=31536000, immutable' : 'no-cache');
+    ['Pragma', 'Expires', 'Surrogate-Control', 'CDN-Cache-Control'].forEach((h) => res.removeHeader(h));
     res.setHeader('x-patch-version', PATCH_RUNTIME_VERSION);
-    res.setHeader('x-patch-sha1', sha1);
-    res.setHeader('x-patch-bytes', String(Buffer.byteLength(body, 'utf8')));
+    res.setHeader('x-patch-bytes', String(e.buf.length));
     res.setHeader('x-patch-source', 'root/patch.js');
-    return res.end(body, 'utf8');
+    return _enviarEstatico(req, res, e, 'application/javascript; charset=utf-8');
   } catch (e) {
     return res.status(500).end();
   }
@@ -1405,13 +1424,12 @@ function _renderIndexHtmlWithRuntimeVersions() {
 }
 
 function _serveIndexHtmlWithRuntimeVersions(res) {
-  res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-  res.setHeader('Pragma', 'no-cache');
-  res.setHeader('Expires', '0');
+  // sempre confere com o servidor, mas se não mudou volta "304" (não baixa os 6 MB de novo)
+  res.setHeader('Cache-Control', 'no-cache');
+  ['Pragma', 'Expires', 'Surrogate-Control'].forEach((h) => res.removeHeader(h));
   res.setHeader('x-index-patch-version', PATCH_RUNTIME_VERSION);
   res.setHeader('x-index-sw-version', SW_RUNTIME_VERSION);
-  return res.end(_renderIndexHtmlWithRuntimeVersions(), 'utf8');
+  return _enviarEstatico(res.req, res, _estaticoPronto('index.html', _renderIndexHtmlWithRuntimeVersions), 'text/html; charset=utf-8');
 }
 
 // Forçar no-cache para o index.html
@@ -1422,6 +1440,8 @@ app.get('/', (req, res) => {
 app.get('/index.html', (req, res) => {
   return _serveIndexHtmlWithRuntimeVersions(res);
 });
+// pré-aquece (comprime) logo que o servidor sobe
+setTimeout(() => { try { _estaticoPronto('index.html', _renderIndexHtmlWithRuntimeVersions); _estaticoPronto('patch.js', () => `/* patch-runtime-version:v${PATCH_RUNTIME_VERSION} */\n${fs.readFileSync(path.join(__dirname, 'patch.js'), 'utf8')}`); } catch (_) {} }, 3000);
 
 app.use(express.static(path.join(__dirname, 'public'), { etag: false, lastModified: false, setHeaders: setNoCache }));
 app.use(express.static(__dirname, { etag: false, lastModified: false, setHeaders: setNoCache }));

@@ -1,14 +1,22 @@
 /* sw.js ÔÇö Italy Embalagens ERP
    Service Worker atualizado: API sempre vai para a rede, nunca para cache */
 
-const CACHE_NAME = 'italy-erp-v20261204183332';
+const CACHE_NAME = 'italy-erp-v20261204184018';
 
 var CACHE_PREFIX = 'italy-erp-v';
 var STATIC_ASSET_RE = /\.(?:png|jpg|jpeg|gif|webp|svg|ico|woff|woff2|ttf|otf|eot)$/i;
 
+// 04/12: patch.js?v=<versao> e bibliotecas de CDN com versão fixa nunca mudam no mesmo endereço:
+// ficam guardadas no aparelho (o cache é trocado a cada versão nova do sistema).
+function isVersionedAsset(url) {
+  url = String(url || '');
+  if (/\/patch\.js\?v=\d+/.test(url)) return true;
+  return /^https:\/\/(unpkg\.com|cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net)\/.+@?\d+\.\d+(\.\d+)?\/.+\.(js|css)(\?|$)/.test(url) || /^https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/[^/]+\/\d[^/]*\//.test(url);
+}
+
 function isNetworkOnlyPath(url, request) {
   if (!url) return false;
-  if (url.includes('/patch.js') || url.includes('/sw.js')) return true;
+  if (url.includes('/sw.js')) return true;
   if (request && request.mode === 'navigate') return true;
   if (url === self.location.origin + '/' || url.includes('/index.html')) return true;
   return false;
@@ -76,9 +84,25 @@ self.addEventListener('fetch', function(event) {
     return;
   }
 
-  if (isNetworkOnlyPath(url, event.request)) {
+  if (metodo === 'GET' && isVersionedAsset(url)) {
     event.respondWith(
-      fetch(event.request, { cache: 'no-store' }).catch(function() {
+      caches.open(CACHE_NAME).then(function(cache) {
+        return cache.match(event.request).then(function(cached) {
+          if (cached) return cached;
+          return fetch(event.request).then(function(resposta) {
+            if (resposta && (resposta.status === 200 || resposta.type === 'opaque')) { try { cache.put(event.request, resposta.clone()); } catch (_) {} }
+            return resposta;
+          });
+        });
+      }).catch(function() { return fetch(event.request); })
+    );
+    return;
+  }
+
+  if (isNetworkOnlyPath(url, event.request)) {
+    // a página sempre confere com o servidor (no-cache): se não mudou, volta 304 sem baixar de novo
+    event.respondWith(
+      fetch(event.request, { cache: 'no-cache' }).catch(function() {
         return new Response('Offline', { status: 503 });
       })
     );
@@ -111,7 +135,7 @@ self.addEventListener('fetch', function(event) {
   }
 
   event.respondWith(
-    fetch(event.request, { cache: 'no-store' }).catch(function() {
+    fetch(event.request).catch(function() {
       return new Response('Offline', { status: 503 });
     })
   );
