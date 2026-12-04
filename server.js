@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204131602';
-const SW_RUNTIME_VERSION = '20261204131602';
+const PATCH_RUNTIME_VERSION = '20261204131833';
+const SW_RUNTIME_VERSION = '20261204131833';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36089,7 +36089,7 @@ app.get('/api/jarvis/status', authMiddleware, async (req, res) => {
   try {
     const cfg = await _jvConfigIA(); let ia = false, modelos = [];
     if (cfg.url) { try { const ctrl = new AbortController(); const to = setTimeout(() => ctrl.abort(), 4000); const r = await fetch(cfg.url + '/v1/models', { signal: ctrl.signal, headers: cfg.chave ? { Authorization: 'Bearer ' + cfg.chave } : {} }); clearTimeout(to); if (r.ok) { ia = true; const j = await r.json(); modelos = (j.data || []).map((m) => m.id); } } catch (_) {} }
-    res.json({ ok: true, voz_servidor: _jvPiperOk(), ia_configurada: !!cfg.url, ia_conectada: ia, modelo: cfg.modelo, modelos, limite_por_minuto: cfg.limiteMin, ferramentas: JARVIS_FERRAMENTAS.map((f) => ({ nome: f.nome, modulo: f.modulo, financeiro: f.financeiro, descricao: f.descricao })) });
+    res.json({ ok: true, voz_servidor: _jvPiperOk(), ouvir_servidor: _jvWhisperOk(), ia_configurada: !!cfg.url, ia_conectada: ia, modelo: cfg.modelo, modelos, limite_por_minuto: cfg.limiteMin, ferramentas: JARVIS_FERRAMENTAS.map((f) => ({ nome: f.nome, modulo: f.modulo, financeiro: f.financeiro, descricao: f.descricao })) });
   } catch (e) { res.status(500).json({ ok: false, error: String(e && e.message || e) }); }
 });
 // 04/12: VOZ DO JARVIS gerada no servidor (Piper TTS, grátis, código aberto) — funciona em qualquer celular
@@ -36147,6 +36147,44 @@ app.get('/api/jarvis/ultima-of', authMiddleware, async (req, res) => {
     const maq = Array.isArray(o.maq) ? o.maq[0] : pick('maquina_principal', 'maquina', 'maq');
     res.json({ ok: true, of: { of: pick('of', 'numero'), tipo: pick('tipo_caixa', 'tipoCaixa', 'tipo'), produto: pick('descricao', 'prodDesc', 'produto'), qtd: pick('qtd', 'quantidade'), vlunit: pick('valor_unitario', 'vlUnit', 'vlunit', 'valor_unit', 'preco'), larg: pick('dim_largura', 'larg', 'largura'), comp: pick('dim_comprimento', 'comp', 'comprimento'), maquina: maq, emp: pick('emp_id'), criada: String(o.created_at || '').slice(0, 10) } });
   } catch (e) { res.json({ ok: false, of: null }); }
+});
+// 04/12: OUVIR em qualquer aparelho (iPhone/app instalado): o áudio gravado vira texto no servidor (whisper.cpp, grátis)
+const _JV_WHISPER = { dir: '/opt/pcp-pro/whisper', rodando: 0, fila: [] };
+function _jvWhisperOk() { try { return fs.existsSync(_JV_WHISPER.dir + '/whisper.cpp/build/bin/whisper-cli') && (fs.existsSync(_JV_WHISPER.dir + '/ggml-small-q5_1.bin') || fs.existsSync(_JV_WHISPER.dir + '/ggml-base-q5_1.bin')); } catch (_) { return false; } }
+function _jvTranscrever(arq) {
+  return new Promise((ok, no) => {
+    const exec = () => {
+      _JV_WHISPER.rodando++;
+      const { spawn } = require('child_process');
+      const fim = (e, t) => { _JV_WHISPER.rodando--; const n = _JV_WHISPER.fila.shift(); if (n) n(); e ? no(e) : ok(t); };
+      const wav = arq + '.16k.wav';
+      const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-i', arq, '-ar', '16000', '-ac', '1', '-af', 'highpass=f=80,afftdn=nf=-25', '-c:a', 'pcm_s16le', wav]);
+      ff.on('error', fim);
+      ff.on('close', (c) => {
+        if (c !== 0) return fim(new Error('ffmpeg ' + c));
+        const mdl = process.env.JARVIS_WHISPER_MODELO || (fs.existsSync(_JV_WHISPER.dir + '/ggml-small-q5_1.bin') ? 'small' : 'base');
+        const prompt = 'Jarvis, OF, ordem de fabricação, orçamento, compra de papelão, chapa, caixas, onda B, onda C, BC, Italy, Cartoeste, Oestepack, IMP 01, margem, comissão, frete.';
+        const w = spawn(_JV_WHISPER.dir + '/whisper.cpp/build/bin/whisper-cli', ['-m', `${_JV_WHISPER.dir}/ggml-${mdl}-q5_1.bin`, '-l', 'pt', '-t', String(Math.max(1, require('os').cpus().length)), '-nt', '-np', '--prompt', prompt, '-f', wav]);
+        let out = ''; w.stdout.on('data', (b) => { out += b; });
+        const to = setTimeout(() => { try { w.kill('SIGKILL'); } catch (_) {} }, 45000);
+        w.on('error', (e) => { clearTimeout(to); fim(e); });
+        w.on('close', () => { clearTimeout(to); try { fs.unlinkSync(wav); } catch (_) {} fim(null, out.replace(/\[[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim()); });
+      });
+    };
+    if (_JV_WHISPER.rodando < 1) exec(); else _JV_WHISPER.fila.push(exec);
+  });
+}
+app.post('/api/jarvis/ouvir', authMiddleware, express.raw({ type: () => true, limit: '6mb' }), async (req, res) => {
+  const arq = `/tmp/jv-${Date.now()}-${Math.random().toString(36).slice(2)}.audio`;
+  try {
+    if (!_jvWhisperOk()) return res.status(503).json({ ok: false, error: 'ouvir_indisponivel' });
+    if (!req.body || !req.body.length || req.body.length < 2000) return res.json({ ok: true, texto: '' });
+    fs.writeFileSync(arq, req.body);
+    const t0 = Date.now(); let texto = await _jvTranscrever(arq);
+    if (/^(\(|legendas|obrigad[oa] por assistir|inscreva-se)/i.test(texto) && texto.length < 60) texto = ''; // alucinações típicas em silêncio
+    res.json({ ok: true, texto, ms: Date.now() - t0 });
+  } catch (e) { res.status(500).json({ ok: false, error: String(e && e.message || e) }); }
+  finally { try { fs.unlinkSync(arq); } catch (_) {} }
 });
 // diagnóstico da voz no aparelho do usuário (para achar por que não fala/ouve no celular)
 app.post('/api/jarvis/diag', authMiddleware, async (req, res) => {

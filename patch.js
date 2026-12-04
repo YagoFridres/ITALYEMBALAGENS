@@ -87940,6 +87940,50 @@ window.__perTxt = function (p) {
   // ---------- 04/12: voz (grátis, do próprio navegador) ----------
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null;
   var MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+  var IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  // iPhone (Safari e app instalado) e navegadores sem reconhecimento: grava e o SERVIDOR transcreve (whisper, grátis)
+  var MODO_OUVIR = (IOS || !SR) ? 'gravador' : 'nativo'; if (IOS) MOBILE = true;
+  var GRAV = null, AC = null;
+  function audioCtx() { try { if (!AC) { var C = window.AudioContext || window.webkitAudioContext; AC = new C(); } if (AC.state !== 'running') AC.resume(); } catch (_) {} return AC; }
+  function tokenApi() { try { return String(localStorage.getItem('token') || '').trim() || (typeof window.getStoredToken === 'function' ? window.getStoredToken() : ''); } catch (_) { return ''; } }
+  function pararGravador() { if (!GRAV) return; var g = GRAV; GRAV = null; try { clearInterval(g.iv); } catch (_) {} try { if (g.mr && g.mr.state !== 'inactive') { g.mr.onstop = null; g.mr.stop(); } } catch (_) {} try { g.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (_) {} try { g.src.disconnect(); } catch (_) {} S.ouvindo = false; atualizarVoz(); }
+  function ouvirGravador() {
+    if (GRAV || S.ouvindo) return; if (S.mudo) return estadoVoz('mudo');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') { window.toast && window.toast('Este aparelho não deixa gravar áudio pelo navegador.', 'var(--red,#ef4444)'); diag('grav_sem_suporte'); return; }
+    S.ouvindo = true; atualizarVoz(); estadoVoz('escutando');
+    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }).then(function (st) {
+      if (!S.ouvindo || S.falando) { st.getTracks().forEach(function (t) { t.stop(); }); S.ouvindo = false; atualizarVoz(); return; }
+      var ctx = audioCtx(), srcN = ctx.createMediaStreamSource(st);
+      var an = ctx.createAnalyser(); an.fftSize = 1024; srcN.connect(an);
+      var tipo = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/aac'].find(function (t) { try { return MediaRecorder.isTypeSupported(t); } catch (_) { return false; } }) || '';
+      var g = GRAV = { stream: st, src: srcN, an: an, buf: new Float32Array(an.fftSize), tipo: tipo, base: 0.01, ini: Date.now(), fala: 0, ultimo: 0, partes: [] };
+      function novoRec() { g.partes = []; g.fala = 0; g.ultimo = 0; g.ini = Date.now(); g.mr = new MediaRecorder(st, tipo ? { mimeType: tipo } : undefined); g.mr.ondataavailable = function (e) { if (e.data && e.data.size) g.partes.push(e.data); }; g.mr.start(250); }
+      novoRec(); diag('grav_ok', { tipo: tipo });
+      g.iv = setInterval(function () {
+        if (GRAV !== g) return;
+        an.getFloatTimeDomainData ? an.getFloatTimeDomainData(g.buf) : null; var sum = 0; for (var i = 0; i < g.buf.length; i++) sum += g.buf[i] * g.buf[i]; var rms = Math.sqrt(sum / g.buf.length), agora = Date.now();
+        if (!g.fala && agora - g.ini < 400) { g.base = Math.max(g.base * 0.8 + rms * 0.2, 0.004); return; }
+        var lim = Math.max(0.018, g.base * 2.6);
+        pulsarOrbe(rms * 12);
+        if (rms > lim) { if (!g.fala) { g.fala = agora; estadoVoz('escutando'); var vt = document.querySelector('#djv [data-vz-txt]'); if (vt) { vt.textContent = '🎙 …'; vt.classList.add('eu'); } } g.ultimo = agora; }
+        else if (!g.fala) g.base = g.base * 0.97 + rms * 0.03;
+        if (g.fala && ((agora - g.ultimo > 950 && g.ultimo - g.fala > 250) || agora - g.fala > 20000)) { enviarGravacao(g); return; }
+        if (!g.fala && agora - g.ini > 15000) { try { g.mr.onstop = null; g.mr.stop(); } catch (_) {} novoRec(); }
+      }, 60);
+    }).catch(function (e) { S.ouvindo = false; atualizarVoz(); diag('rec_erro', { erro: 'getUserMedia:' + (e && e.name) }); if (!S.__avisouMic) { S.__avisouMic = 1; window.toast && window.toast('Libere o microfone para o Jarvis: Ajustes › Safari › Microfone (ou toque em Permitir).', 'var(--red,#ef4444)'); } S.conversa = false; atualizarVoz(); });
+  }
+  function enviarGravacao(g) {
+    clearInterval(g.iv);
+    g.mr.onstop = function () {
+      var blob = new Blob(g.partes, { type: g.tipo || 'audio/mp4' }); pararGravador(); estadoVoz('processando');
+      var txt = document.querySelector('#djv [data-txt]'); if (txt) txt.value = 'ouvindo o que você disse…';
+      fetch('/api/jarvis/ouvir', { method: 'POST', headers: { 'Content-Type': blob.type || 'application/octet-stream', Authorization: 'Bearer ' + tokenApi() }, body: blob })
+        .then(function (r) { return r.json(); })
+        .then(function (j) { if (txt) txt.value = ''; var t = String(j && j.texto || '').trim(); diag('grav_texto', { ok: !!t, ms: j && j.ms, erro: j && j.error }); if (t) enviar(t, { porVoz: true }); else if (S.conversa && !S.mudo) setTimeout(ouvir, 200); })
+        .catch(function () { if (txt) txt.value = ''; estadoVoz('desconectado'); if (S.conversa) setTimeout(ouvir, 1500); });
+    };
+    try { g.mr.stop(); } catch (_) {}
+  }
   // diagnóstico (uma vez por evento por sessão) — mostra no servidor por que a voz não sai/entra no aparelho
   var DIAGS = {};
   function diag(ev, extra) {
@@ -87968,6 +88012,7 @@ window.__perTxt = function (p) {
     var tok = {}, i = 0; S.__falaTok = tok; S.falando = true; estadoVoz('respondendo'); escutarInterrupcao(true);
     // no celular o microfone aberto deixa a voz muda: escuta e fala em turnos (para de ouvir enquanto fala)
     if (MOBILE && rec) { try { rec.abort(); } catch (_) {} rec = null; S.ouvindo = false; atualizarVoz(); }
+    if (GRAV) pararGravador();
     var pulso = setInterval(function () { if (S.falando) pulsarOrbe(0.45 + Math.random() * 0.55); }, 140);
     function fim() { if (S.__falaTok !== tok) return; clearInterval(pulso); S.__falaTok = null; S.falando = false; escutarInterrupcao(false); diag('falar_fim', { modo: S.__modoVoz }); if (S.conversa) estadoVoz(S.ouvindo ? 'escutando' : 'aguardando'); if (depois) depois(); if (S.conversa && !S.mudo && window.__djvAberto && !S.ouvindo) setTimeout(function () { if (S.conversa && !S.falando && !S.ouvindo) ouvir(); }, MOBILE ? 250 : 60); }
     // 1) voz do servidor (Piper), com o próximo pedaço já baixando enquanto toca o atual
@@ -88004,7 +88049,7 @@ window.__perTxt = function (p) {
     if (S.vozServ !== false) porServidor(); else porNavegador();
   }
   // celular: a voz só funciona depois de um toque — destrava no primeiro toque
-  (function () { var ok = false; function dest() { if (ok) return; ok = true; try { var a = audioEl(); a.src = SILENCIO; var pp = a.play(); if (pp && pp.catch) pp.catch(function () {}); } catch (_) {} try { var u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); speechSynthesis.getVoices(); } catch (_) {} } ['touchend', 'click', 'keydown'].forEach(function (ev) { document.addEventListener(ev, dest, { capture: true, passive: true }); }); })();
+  (function () { var ok = false; function dest() { audioCtx(); if (ok) return; ok = true; try { var a = audioEl(); a.src = SILENCIO; var pp = a.play(); if (pp && pp.catch) pp.catch(function () {}); } catch (_) {} try { var u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); speechSynthesis.getVoices(); } catch (_) {} } ['touchend', 'click', 'keydown'].forEach(function (ev) { document.addEventListener(ev, dest, { capture: true, passive: true }); }); })();
   // ---------- 04/12: MODO DE VOZ (conversa contínua, interrupção, estados) ----------
   var MIC = null; // { stream, ctx, an, raf }
   function estadoVoz(e) {
@@ -88040,10 +88085,11 @@ window.__perTxt = function (p) {
   }
   window.addEventListener('offline', function () { if (S.conversa) { pararOuvir(); estadoVoz('desconectado'); } });
   window.addEventListener('online', function () { if (S.conversa && !S.mudo) { estadoVoz('aguardando'); ouvir(); } });
-  function pararOuvir() { try { if (rec) rec.abort(); } catch (_) {} rec = null; S.ouvindo = false; atualizarVoz(); }
+  function pararOuvir() { try { if (rec) rec.abort(); } catch (_) {} rec = null; pararGravador(); S.ouvindo = false; atualizarVoz(); }
   function ehEco(t) { var f = S.__falaAtual || ''; if (!f) return false; var ws = nrm(t).split(' ').filter(function (w) { return w.length > 2; }); if (!ws.length) return true; var hit = ws.filter(function (w) { return f.indexOf(w) >= 0; }).length; return hit / ws.length >= 0.6; }
   function calarFala() { S.__falaTok = null; try { speechSynthesis.cancel(); } catch (_) {} try { if (AUD) { AUD.pause(); AUD.onended = null; } } catch (_) {} S.falando = false; escutarInterrupcao(false); }
   function ouvir() {
+    if (MODO_OUVIR === 'gravador') { if (S.falando) return; if (S.ouvindo && !S.conversa) return pararGravador(); return ouvirGravador(); }
     if (!SR) { window.toast && window.toast('Este navegador não tem reconhecimento de voz. Use o Google Chrome.', 'var(--red,#ef4444)'); S.conversa = false; atualizarVoz(); return; }
     if (S.ouvindo) { if (S.conversa) return; return pararOuvir(); }
     if (S.mudo) return estadoVoz('mudo');
@@ -88073,7 +88119,7 @@ window.__perTxt = function (p) {
   }
   function atualizarVoz() {
     var d = document.getElementById('djv'); if (!d) return;
-    var m = d.querySelector('[data-mic]'); if (m) { m.classList.toggle('on', !!S.ouvindo); m.title = S.ouvindo ? 'Ouvindo… toque para parar' : 'Falar com o Jarvis'; }
+    d.querySelectorAll('[data-mic]').forEach(function (m) { m.classList.toggle('on', !!S.ouvindo); m.title = S.ouvindo ? 'Ouvindo… toque para parar' : 'Falar com o Jarvis'; }); d.classList.toggle('falando', !!S.falando);
     var v = d.querySelector('[data-x="voz"]'); if (v) { v.classList.toggle('on', !!S.voz); v.textContent = S.voz ? '🔊 Voz ligada' : '🔈 Voz'; }
     var c = d.querySelector('[data-x="conversa"]'); if (c) { c.classList.toggle('on', !!S.conversa); c.textContent = S.conversa ? '🗣 Conversando…' : '🗣 Conversar por voz'; }
     d.classList.toggle('djv-ouvindo', !!S.ouvindo);
@@ -88141,6 +88187,7 @@ window.__perTxt = function (p) {
     txt.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar(txt.value); } });
     d.querySelector('[data-form]').addEventListener('submit', function (e) { e.preventDefault(); enviar(txt.value); });
     d.addEventListener('click', function (e) {
+      if (d.classList.contains('mini') && e.target.closest('.djv-msgs') && !e.target.closest('button')) { d.classList.remove('mini'); document.documentElement.classList.add('djv-on'); render(); return; }
       var b = e.target.closest('[data-q],[data-x],[data-acao],[data-copiar],[data-imprimir],[data-ver],[data-mic],[data-exec],[data-senha],[data-fim]'); if (!b) return;
       if (b.hasAttribute('data-mic')) { if (S.falando) return interromper(); if (S.ouvindo && !S.conversa) return pararOuvir(); if (!S.conversa) { S.conversa = true; S.voz = true; atualizarVoz(); } return ouvir(); }
       if (b.hasAttribute('data-exec')) return executar(+b.getAttribute('data-exec'), b.getAttribute('data-exec-ok') === '1');
@@ -88432,7 +88479,7 @@ window.__perTxt = function (p) {
   function wizIniciar(def, pre) {
     S.wiz = { def: def, i: -1, d: Object.assign({}, pre || {}), item: 0, pend: null };
     miniModo(true, def.titulo);
-    if (S.voz && SR && !S.conversa && !S.mudo) { S.conversa = true; atualizarVoz(); setTimeout(ouvir, 50); }
+    if (S.voz && (SR || MODO_OUVIR === 'gravador') && !S.conversa && !S.mudo) { S.conversa = true; atualizarVoz(); setTimeout(ouvir, 50); }
     Promise.resolve(def.inicio ? def.inicio(S.wiz) : null).then(function () { wizProximo(); }).catch(function (e) { wizFalha(e); });
   }
   function wizFalha(e) { var w = S.wiz; S.wiz = null; narrar('⚠️ Tive um problema (' + (e && e.message || e) + '). Deixei a tela do jeito que ficou — pode continuar por ela ou me pedir de novo.'); }
@@ -88515,6 +88562,49 @@ window.__perTxt = function (p) {
       ler: function (t) { var s = nrm(t); if (/e-?mail|email|manda/.test(s)) return { v: 'email' }; if (/pdf|imprim/.test(s)) return { v: 'pdf' }; if (/salv|grava|sim|pode/.test(s)) return { v: 'salvar' }; if (nao(t)) return { v: 'ver' }; return { erro: 'Salvar, PDF, e-mail ou não?' }; },
       aplicar: function (o) { return finalizar('orc|' + o).then(function () { return ''; }); } }
   ] };
+  // ---- parâmetros do item (valor das ondas, custo fixo, margem, comissão, impostos, frete) ----
+  var PAR_NOMES = { vb: 'valor da onda B', vc: 'valor da onda C', vbc: 'valor da onda BC', cf: 'custo fixo', mg: 'margem', cvend: 'comissão', imp: 'impostos', vkm: 'frete por quilômetro', km: 'distância da entrega' };
+  function parEl(i, k) { var ov = orcOv(); return ov && ov.querySelector('[data-ip="' + i + '|' + k + '"]'); }
+  function parFmt(k, v) { var n = parseFloat(String(v || '0').replace(/\./g, '').replace(',', '.')) || 0; if (/^(vb|vc|vbc|vkm)$/.test(k)) return n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) + (k === 'vkm' ? ' o quilômetro' : ' o metro quadrado'); if (k === 'km') return n.toLocaleString('pt-BR') + ' quilômetros'; return n.toLocaleString('pt-BR') + '%'; }
+  function parTexto(i) { return ['vb', 'vc', 'vbc', 'cf', 'mg', 'cvend', 'imp', 'vkm', 'km'].filter(function (k) { return parEl(i, k); }).map(function (k) { return PAR_NOMES[k] + ' ' + parFmt(k, parEl(i, k).value); }).join(', '); }
+  function parMudancas(t, i) {
+    var s0 = nrm(t).replace(/\bquilometros?\b/g, 'km').replace(/\bpor cento\b|%/g, ' ');
+    var seg = s0.split(/\s*(?:,|;|\be\b)\s*(?=(?:a |o |do |da )?(?:margem|comiss|impost|custo|frete|km|onda|valor|distanc|\d+\s*km))/), out = [];
+    seg.forEach(function (x) {
+      var k = null;
+      if (/onda\s*(b\s*c|bc|be ce)\b/.test(x)) k = 'vbc'; else if (/onda\s*(b|be)\b/.test(x)) k = 'vb'; else if (/onda\s*(c|ce|se)\b/.test(x)) k = 'vc';
+      else if (/custo fixo/.test(x)) k = 'cf'; else if (/margem/.test(x)) k = 'mg'; else if (/comiss/.test(x)) k = 'cvend'; else if (/impost/.test(x)) k = 'imp';
+      else if (/frete|valor (do )?km|km do frete/.test(x)) k = 'vkm'; else if (/\bkm\b|distanc/.test(x)) k = 'km';
+      if (!k || !parEl(i, k)) return;
+      var v = /^(vb|vc|vbc|vkm)$/.test(k) ? dinheiro(x.replace(/^.*?(?=\d|\b(um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|zero|cem|mil|vinte|trinta|quarenta|cinquenta)\b)/, '')) : numero(x);
+      if (v == null || isNaN(v)) return; out.push({ k: k, v: v });
+    });
+    return out;
+  }
+  var PASSO_PAR = { id: 'params',
+    pergunta: function (w) { return w.d.__parMais ? 'Mais algum parâmetro para mudar? Ou diga não.' : 'Agora os parâmetros do item ' + (w.item + 1) + '. Estão assim: ' + parTexto(w.item) + '. Quer mudar algum? Fala o nome e o valor, por exemplo: margem 30, comissão 3, 80 quilômetros. Ou diga não.'; },
+    ler: function (t, w) { var mud = parMudancas(t, w.item); if (mud.length) return { v: mud }; if (nao(t) || /\b(ta bom|esta bom|pode seguir|segue|deixa assim|assim mesmo|ok)\b/.test(nrm(t))) return { v: null }; if (sim(t)) return { perguntar: 'Qual parâmetro e qual valor? Por exemplo: margem 30, impostos 8, frete 2 reais e 50 o quilômetro, ou valor da onda B 4 reais.' }; return { erro: 'Não entendi qual parâmetro. Fala o nome e o valor, por exemplo margem 30, ou diga não.' }; },
+    aplicar: function (mud, w) {
+      if (!mud) { w.d.__parMais = false; return ''; }
+      var falas = [], seq = Promise.resolve();
+      mud.forEach(function (m) { seq = seq.then(function () { setVal(parEl(w.item, m.k), String(m.v).replace('.', ',')); falas.push(PAR_NOMES[m.k] + ' ' + parFmt(m.k, String(m.v).replace('.', ','))); return dormir(350); }); });
+      return seq.then(function () { w.d.__parMais = true; w.i -= 1; return 'Mudei ' + falas.join(' e ') + '.'; });
+    } };
+  var PASSO_VM = { id: 'vm', se: function (w) { return w.d.__ch; }, opcional: true, pergunta: 'Qual o valor por metro quadrado dessa chapa? Se for o valor da onda, diga pular.',
+    ler: function (t) { var v = dinheiro(t); return v ? { v: v } : { erro: 'Fala o valor, por exemplo quatro reais e vinte, ou diga pular.' }; },
+    aplicar: function (v, w) { var el = orcOv().querySelector('[data-it="' + w.item + '|vm"]'); if (el) setVal(el, String(v).replace('.', ',')); return 'Valor ' + v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) + ' o metro.'; } };
+  (function () {
+    var P = WIZ_ORC.passos, ix = function (id) { return P.findIndex(function (x) { return x.id === id; }); };
+    P.splice(ix('resitem'), 0, PASSO_VM, PASSO_PAR);
+    P.splice(ix('nome') + 1, 0,
+      perguntaLivre('chapa', 'Qual o papelão utilizado, o que sai escrito no orçamento? Por exemplo duplo kraft. Se não quiser, diga pular.', function (v) { if (nao(v)) return ''; setVal(orcOv().querySelector('[data-k="chapa"]'), String(v).toUpperCase()); return 'Papelão ' + v + '.'; }, true),
+      perguntaLivre('chapa_interno', 'E o papelão de uso interno, que não sai na impressão? Se não quiser, diga pular.', function (v) { if (nao(v)) return ''; var el = orcOv().querySelector('[data-k="chapa_interno"]'); setVal(el, String(v).toUpperCase()); return dormir(900).then(function () { var b = orcOv().querySelector('[data-sug="chapa"] [data-pick]'); if (b && !orcOv().querySelector('[data-sug="chapa"]').hidden) { var nm = b.innerText.split('\n')[0]; b.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); return 'Achei no estoque e escolhi ' + nm + '.'; } return 'Anotei ' + v + '.'; }); }, true));
+    // antes do fim: quais ondas vão para a impressão (quando tem mais de uma)
+    P.splice(ix('obs'), 0, { id: 'imp', se: function () { try { return window.dsOrc.estado().ondas.length > 1; } catch (_) { return false; } },
+      pergunta: function () { var E = window.dsOrc.estado(); return 'O orçamento tem as ondas ' + E.ondas.join(', ') + '. Quais vão para a impressão? Pode dizer todas.'; },
+      ler: function (t) { var s = nrm(t), E = window.dsOrc.estado(); if (/\btodas?\b/.test(s) || sim(t)) return { v: E.ondas.slice() }; var l = E.ondas.filter(function (o) { return new RegExp('\\b' + (o === 'BC' ? '(bc|b c|be ce)' : o === 'B' ? '(b|be)' : o === 'C' ? '(c|ce|se)' : 'tt') + '\\b').test(s); }); return l.length ? { v: l } : { erro: 'Fala quais ondas, ou todas.' }; },
+      aplicar: function (l) { var ov = orcOv(), E = window.dsOrc.estado(); E.ondas.forEach(function (o) { var b = ov.querySelector('[data-oi="' + o + '"]'), on = E.imp.indexOf(o) >= 0, quer = l.indexOf(o) >= 0; if (b && on !== quer) b.click(); }); return 'Na impressão vão ' + l.join(' e ') + '.'; } });
+  })();
   // passos que dependem de quantas medidas já vieram
   WIZ_ORC.passos.forEach(function (p) { if (p.id === 'larg') p.se = function (w) { return (w.d.__med || 0) < 2; }; if (p.id === 'alt') p.se = function (w) { return (w.d.__med || 0) < 3 && !w.d.__ch; }; if (p.id === 'cliente') p.ja = null; });
 
@@ -88658,7 +88748,7 @@ window.__perTxt = function (p) {
     else {
       var ap = apresentacao();
       if (S.hist.length) { S.hist = S.hist.filter(function (m) { return !m.efemero; }); S.hist.push({ de: 'ia', t: ap, efemero: true }); render(); }
-      if (S.voz) { if (SR) modoVoz(true, { semTela: true, fala: ap }); else falar(ap); }
+      if (S.voz) { if (SR || MODO_OUVIR === 'gravador') modoVoz(true, { semTela: true, fala: ap }); else falar(ap); }
     }
   }
   function fechar() { var d = document.getElementById('djv'); if (d) d.classList.remove('aberto', 'ver-painel', 'mini'); document.documentElement.classList.remove('djv-on'); window.__djvAberto = false; if (S.conversa) modoVoz(false); S.conversa = false; S.fin = false; pararOuvir(); try { speechSynthesis.cancel(); } catch (_) {} }
@@ -88729,6 +88819,10 @@ window.__perTxt = function (p) {
     + '.djv-mic{width:50px;height:50px;border-radius:50%;border:1px solid var(--border,#334155);background:var(--s1,#111827);color:inherit;font-size:20px;cursor:pointer;flex:0 0 auto}.djv-mic.on{background:#dc2626;border-color:#dc2626;color:#fff;animation:djvPulse 1.1s infinite}@keyframes djvPulse{0%{box-shadow:0 0 0 0 rgba(220,38,38,.55)}70%{box-shadow:0 0 0 14px rgba(220,38,38,0)}100%{box-shadow:0 0 0 0 rgba(220,38,38,0)}}'
     + '.djv-tb.on{background:#7c3aed;border-color:#7c3aed;color:#fff}.djv-preench{outline:3px solid #7c3aed!important;outline-offset:2px;transition:outline .2s}'
     + '@media (max-width:760px){.djv-tbts{flex-wrap:wrap;justify-content:flex-end;gap:6px}.djv-top{flex-wrap:wrap}.djv-tb[data-x="conversa"],.djv-tb[data-x="voz"],.djv-tb[data-x="painel"]{font-size:0;padding:0 11px}.djv-tb[data-x="conversa"]::before{content:"🗣";font-size:16px}.djv-tb[data-x="voz"]::before{content:"🔈";font-size:16px}.djv-tb[data-x="voz"].on::before{content:"🔊"}.djv-tb[data-x="painel"]::before{content:"🗂";font-size:16px}.djv-input{padding:10px 10px 12px;gap:8px}.djv-mic,.djv-enviar{width:46px;height:46px}.djv-input textarea{font-size:16px}.djv-conf>button{flex:1 1 140px}}'
+    + '#djv.mini{height:auto!important;max-height:170px;width:min(420px,calc(100vw - 28px));inset:auto auto 16px 16px;display:flex}#djv.mini .djv-corpo{flex:0 1 auto;min-height:0}#djv.mini .djv-chat{min-height:0}#djv.mini .djv-msgs{max-height:118px;padding:8px 12px;overflow:hidden}'
+    + '#djv.mini .djv-m{display:none!important}#djv.mini .djv-m.ia:last-of-type,#djv.mini .djv-m:last-child{display:flex!important}#djv.mini .djv-b{max-height:96px;overflow:auto;font-size:14px}#djv.mini .djv-bv{display:none}'
+    + '#djv.mini .djv-minibar .djv-mic.on{background:#dc2626;border-color:#dc2626;color:#fff;animation:djvPulse 1.1s infinite}#djv.mini.falando .djv-minibar b::after{content:" 🔊"}'
+    + '@media (max-width:760px){#djv.mini{inset:calc(env(safe-area-inset-top,0px) + 6px) 6px auto 6px!important;width:auto!important;max-height:150px!important;border-radius:14px}#djv.mini .djv-msgs{max-height:92px}#djv.mini .djv-b{max-height:74px;font-size:13.5px}}'
     + 'html[data-theme="light"] #djv.mini{background:#fff}html[data-theme="light"] .djv-mic{background:#fff}'
     + '@media (max-width:600px){.djv-top{padding:10px 12px}.djv-tb{padding:0 10px;font-size:13px}.djv-tb[data-x="limpar"]{font-size:0}.djv-tb[data-x="limpar"]::before{content:"🧹";font-size:16px}.djv-b{font-size:14px}.djv-m.eu .djv-b{max-width:88%}.djv-bv h2{font-size:21px}}'
     + 'html[data-theme="light"] #djv{background:#f4f6fb}html[data-theme="light"] .djv-li{background:#f1f5f9}html[data-theme="light"] .djv-chip.w{color:#b91c1c}html[data-theme="light"] .djv-chip.u{color:#b45309}';
