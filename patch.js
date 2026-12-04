@@ -88406,7 +88406,7 @@ window.__perTxt = function (p) {
     for (;;) {
       w.i++;
       var p = w.def.passos[w.i];
-      if (!p) { S.wiz = null; return; }
+      if (!p) { S.wiz = null; if (prefixo) narrar(prefixo); return; }
       if (p.goto) { var k = w.def.passos.findIndex(function (x) { return x.id === p.goto(w); }); if (k >= 0) { w.i = k - 1; continue; } }
       if (p.se && !p.se(w)) continue;
       if (p.auto) { var r = p.auto(w); if (r && typeof r.then === 'function') { r.then(function (fala) { wizProximo([prefixo, fala].filter(Boolean).join(' ')); }).catch(wizFalha); return; } if (r === false) continue; prefixo = [prefixo, r].filter(Boolean).join(' '); continue; }
@@ -88505,7 +88505,7 @@ window.__perTxt = function (p) {
       aplicar: function (v, w) { var el = cmpRow(w.item).querySelector('[data-field*="valor"],[data-field*="preco"]'); setVal(el, String(v).replace('.', ',')); return 'Valor ' + v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) + '.'; } },
     { id: 'mais', pergunta: 'Mais algum item nessa compra?', ler: function (t) { if (sim(t) || /\b(mais|outro)\b/.test(nrm(t))) return { v: true }; if (nao(t)) return { v: false }; return { erro: 'Sim ou não?' }; },
       aplicar: function (v, w) { if (!v) return ''; var sh = cmpShell(), add = sh.querySelector('#ccpx-add-item') || document.getElementById('ccpx-add-item'); add.click(); w.item++; return esperar(function () { return cmpRow(w.item); }, 4000).then(function () { var k = w.def.passos.findIndex(function (x) { return x.id === 'item'; }); w.i = k - 1; return ''; }); } },
-    { id: 'fim', pergunta: function () { var t = document.getElementById('ccpx-total-geral'); return 'Pronto, a compra está montada' + (t && /\d/.test(t.textContent) ? ', total ' + t.textContent.trim() : '') + '. Quer que eu salve, abra para imprimir em PDF, ou salve e envie por e-mail ao fornecedor? Ou diga não para deixar sem salvar.'; },
+    { id: 'fim', pergunta: function () { var t = document.getElementById('ccpx-total-geral'); return 'Pronto, a compra está montada' + (t && /[1-9]/.test(t.textContent) ? ', total ' + t.textContent.trim() : '') + '. Quer que eu salve, abra para imprimir em PDF, ou salve e envie por e-mail ao fornecedor? Ou diga não para deixar sem salvar.'; },
       ler: function (t) { var s = nrm(t); if (/e-?mail|email|manda/.test(s)) return { v: 'email' }; if (/pdf|imprim/.test(s)) return { v: 'pdf' }; if (/salv|grava|sim|pode/.test(s)) return { v: 'salvar' }; if (nao(t)) return { v: 'ver' }; return { erro: 'Salvar, PDF, e-mail ou não?' }; },
       aplicar: function (o) { return finalizar('cmp|' + o).then(function () { return ''; }); } }
   ] };
