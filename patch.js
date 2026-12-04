@@ -88118,7 +88118,8 @@ window.__perTxt = function (p) {
       if (!x) return { m: i, fut: true, c: c };
       var t = x.v[0] + x.v[1] + x.v[2]; x.v.forEach(function (v, q) { tot[q] += v; });
       var cp = c.prod[0] + c.prod[1] + c.prod[2]; totC += cp; totO += c.outros;
-      if (t > 0) { nM++; if (!melhor || t > melhor.t) melhor = { m: i, t: t }; if (!pior || t < pior.t) pior = { m: i, t: t }; }
+      var aberto = ano === new Date().getFullYear() && i === new Date().getMonth(); // mês corrente ainda não fechou
+      if (t > 0 && !aberto) { nM++; if (!melhor || t > melhor.t) melhor = { m: i, t: t }; if (!pior || t < pior.t) pior = { m: i, t: t }; }
       return { m: i, v: x.v, t: t, fonte: x.fonte, c: c, cp: cp };
     });
     var T = tot[0] + tot[1] + tot[2], tAnt = 0, tComp = 0, mAte = linhas.filter(function (l) { return !l.fut; }).length;
@@ -88132,7 +88133,7 @@ window.__perTxt = function (p) {
       ins.push('<b>' + EMP[lider][1] + '</b> foi a que mais vendeu em ' + ano + ': ' + curto(tot[lider]) + ' (' + pct(tot[lider], T) + ' do total).');
       if (melhor) ins.push('Melhor mês: <b>' + MESL[melhor.m] + '</b> com ' + curto(melhor.t) + (pior && pior.m !== melhor.m ? '; o mais fraco foi ' + MESL[pior.m] + ' (' + curto(pior.t) + ').' : '.'));
       if (tAnt > 0 && mComp > 0) ins.push((tComp >= tAnt ? '📈 De janeiro a ' + MESL[mComp - 1].toLowerCase() + ' vendeu <b>' + pct(tComp - tAnt, tAnt) + ' a mais</b>' : '📉 De janeiro a ' + MESL[mComp - 1].toLowerCase() + ' vendeu <b>' + pct(tAnt - tComp, tAnt) + ' a menos</b>') + ' que no mesmo período de ' + (ano - 1) + ' (' + curto(tComp) + ' contra ' + curto(tAnt) + ').');
-      if (nM) ins.push('Média por mês: ' + curto(T / nM) + '.');
+      if (nM) ins.push('Média por mês fechado: ' + curto(linhas.reduce(function (s2, l, i) { return s2 + (!l.fut && !(ano === new Date().getFullYear() && i === new Date().getMonth()) ? l.t : 0); }, 0) / nM) + '.');
       if (custoTot > 0) ins.push('Os custos lançados (' + curto(custoTot) + ') equivalem a <b>' + pct(custoTot, T) + '</b> do que foi vendido; sobra ' + curto(margem) + '.');
       else ins.push('Ainda não há custos lançados para ' + ano + ' — lance em "Lançar custo" aqui embaixo para ver a sobra de cada mês.');
     } else ins.push('Sem vendas registradas em ' + ano + '.');
