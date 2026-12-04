@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204115711';
-const SW_RUNTIME_VERSION = '20261204115711';
+const PATCH_RUNTIME_VERSION = '20261204115850';
+const SW_RUNTIME_VERSION = '20261204115850';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36026,12 +36026,12 @@ async function _jarvisCerebro({ pergunta, historico, user, fin, contexto }) {
     if (!fin) { c.precisa_senha = true; return fim('🔒 Faturamento e desempenho financeiro são do Financeiro. Digite a senha do Financeiro e eu te respondo na hora.'); }
     ctx.tema = 'fat'; const ym = hoje.slice(0, 7), ano = Number(hoje.slice(0, 4));
     if (/\bano passado\b|\beste ano\b|\bdeste ano\b|\bnesse ano\b/.test(nn) && ehComp) {
-      const mesAte = Number(hoje.slice(5, 7)); const ms = []; for (let m = 1; m <= mesAte; m++) ms.push(String(m).padStart(2, '0'));
+      const mesAte = Math.max(1, Number(hoje.slice(5, 7)) - 1); const ms = []; for (let m = 1; m <= mesAte; m++) ms.push(String(m).padStart(2, '0'));
       const at = await Promise.all(ms.map((m) => _jvVendasMes(ano + '-' + m))), an = await Promise.all(ms.map((m) => _jvVendasMes((ano - 1) + '-' + m)));
       c.usadas.push('vendas_mes_a_mes');
       const soma = (l, i) => l.reduce((s, x) => s + (i == null ? x.total : x.por_empresa[i].valor), 0);
-      const t = `📊 ${ano} x ${ano - 1} (jan até ${_JV_MESES_TXT[mesAte - 1]}${mesAte === Number(hoje.slice(5, 7)) ? ', mês atual ainda aberto' : ''}):\n` + [0, 1, 2].map((i) => `• ${at[0].por_empresa[i].empresa} · ${_jlRs(soma(at, i))} x ${_jlRs(soma(an, i))} (${_jvPct(soma(at, i), soma(an, i))})`).join('\n') + `\n• Total · ${_jlRs(soma(at))} x ${_jlRs(soma(an))} (${_jvPct(soma(at), soma(an))})`;
-      const melhorMes = at.slice(0, -1).sort((a, b) => b.total - a.total)[0];
+      const t = `📊 ${ano} x ${ano - 1} (janeiro até ${_JV_MESES_TXT[mesAte - 1]}${mesAte === Number(hoje.slice(5, 7)) ? ', mês atual ainda aberto' : ' — só meses fechados, para comparar igual com igual'}):\n` + [0, 1, 2].map((i) => `• ${at[0].por_empresa[i].empresa} · ${_jlRs(soma(at, i))} x ${_jlRs(soma(an, i))} (${_jvPct(soma(at, i), soma(an, i))})`).join('\n') + `\n• Total · ${_jlRs(soma(at))} x ${_jlRs(soma(an))} (${_jvPct(soma(at), soma(an))})`;
+      const melhorMes = at.slice().sort((a, b) => b.total - a.total)[0];
       return fim(t + (melhorMes ? `\n💡 Melhor mês fechado de ${ano}: ${_jvMesTxt(melhorMes.ym)} (${_jlRs(melhorMes.total)}).` : '') + '\nO gráfico completo está em Central de Custos › Vendas e Custos.', { acoes: [{ tipo: 'abrir_tela', pagina: 'central-custos' }] });
     }
     const f = _jvLerFiltros(nn, hoje); const mes = f.mes || (/\bano\b/.test(nn) || /\b20[1-3]\d\b/.test(nn) ? null : ym);

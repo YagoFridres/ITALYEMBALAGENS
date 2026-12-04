@@ -88309,6 +88309,8 @@ window.__perTxt = function (p) {
   function fechar() { var d = document.getElementById('djv'); if (d) d.classList.remove('aberto', 'ver-painel', 'mini'); document.documentElement.classList.remove('djv-on'); window.__djvAberto = false; if (S.conversa) modoVoz(false); S.conversa = false; S.fin = false; pararOuvir(); try { speechSynthesis.cancel(); } catch (_) {} }
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && window.__djvAberto && !document.querySelector('.dsc-menu,.dlq-ov,.dfo-menu,#ds-fin-senha') && !(document.getElementById('djv') || {}).classList.contains('mini')) { e.stopPropagation(); fechar(); } }, true);
   window.dsJarvisAbrir = abrir;
+  // outras telas podem pedir para o Jarvis fazer uma ação (ele mostra o passo a passo e pede confirmação)
+  window.dsJarvisPropor = function (acao, texto) { abrir(); S.acoes.push(acao); S.hist.push({ de: 'ia', t: texto || 'Posso fazer isso para você?', acaoIdx: S.acoes.length - 1 }); render(); };
   // todos os jeitos de abrir o Jarvis antigo abrem este
   function trocar() {
     ['abrirPainelJarvis', 'abrirJarvis', '_jarvisAbrir', 'fabAbrirJarvis'].forEach(function (k) {
