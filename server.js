@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204190146';
-const SW_RUNTIME_VERSION = '20261204190146';
+const PATCH_RUNTIME_VERSION = '20261204190335';
+const SW_RUNTIME_VERSION = '20261204190335';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36048,18 +36048,21 @@ async function _jvProducao(a, hoje) {
   }
   const porMes = {}; alvo.forEach((o) => { const m = String(o.data_conclusao || o.dia).slice(0, 7); const r = porMes[m] || (porMes[m] = { ofs: 0, caixas: 0 }); r.ofs++; r.caixas += qtdDe(o); });
   const top = (campo) => { const g = {}; alvo.forEach((o) => { const k = String(campo(o) || '—').trim(); g[k] = (g[k] || 0) + qtdDe(o); }); return Object.entries(g).sort((x, y) => y[1] - x[1]).slice(0, 5); };
-  return { de, ate, concluidas: alvo.length, caixas: alvo.reduce((s, o) => s + qtdDe(o), 0), maquina: maqRes, ranking_maquinas: Object.entries(porMaq).sort((x, y) => y[1].caixas - x[1].caixas).map(([k, v]) => ({ maquina: k, ...v })),
+  const primeira = alvo.map((o) => String(o.data_conclusao || o.dia).slice(0, 10)).sort()[0] || null;
+  return { de, ate, primeira, concluidas: alvo.length, caixas: alvo.reduce((s, o) => s + qtdDe(o), 0), maquina: maqRes, ranking_maquinas: Object.entries(porMaq).sort((x, y) => y[1].caixas - x[1].caixas).map(([k, v]) => ({ maquina: k, ...v })),
     fonte_maquinas: temPass ? 'passagens' : 'ofs', por_mes: Object.entries(porMes).sort().map(([m, v]) => ({ mes: m, ...v })), top_clientes: top((o) => o.cliNome || o.cliente_nome), top_produtos: top((o) => o.descricao || o.prodDesc || o.produto) };
 }
 function _jvTxtProducao(r, a, rot) {
-  const dias = Math.max(1, Math.round((new Date(r.ate + 'T12:00:00') - new Date(r.de + 'T12:00:00')) / 86400000) + 1);
+  const ini = r.primeira && r.primeira > r.de ? r.primeira : r.de; // média só a partir do primeiro registro
+  const dias = Math.max(1, Math.round((new Date(r.ate + 'T12:00:00') - new Date(ini + 'T12:00:00')) / 86400000) + 1);
   let t;
   if (a.maquina) {
     const m = r.maquina || { ofs: 0, caixas: 0 };
     t = `🏭 ${m.nome || a.maquina} ${rot}: ${_jlN(m.caixas)} caixas em ${_jlN(m.ofs)} OFs concluídas`;
     if (!m.ofs && !r.concluidas) t = `🏭 Não achei produção registrada na ${a.maquina} ${rot}. Pode ser que as passagens dessa máquina não estejam sendo marcadas no sistema.`;
   } else t = `🏭 Produção ${rot}${a.empresa ? ' da ' + a.empresa : ''}${a.cliente ? ' do cliente ' + a.cliente.toUpperCase() : ''}: ${_jlN(r.caixas)} caixas em ${_jlN(r.concluidas)} OFs concluídas`;
-  if (r.concluidas && dias > 6) t += `\n• Média · ${_jlN(Math.round(r.caixas / dias))} caixas por dia corrido`;
+  if (r.concluidas && dias > 6) t += `\n• Média · ${_jlN(Math.round(r.caixas / dias))} caixas por dia corrido` + (ini !== r.de ? ` (desde ${_jlData(ini)}, primeiro registro no sistema)` : '');
+  if (!a.maquina && a.mais && r.ranking_maquinas.length) t = `🏆 Quem mais produziu ${rot}: ${r.ranking_maquinas[0].maquina}, com ${_jlN(r.ranking_maquinas[0].caixas)} caixas.\n` + t;
   if (r.por_mes.length > 1) t += '\n• Por mês · ' + r.por_mes.map((x) => _jvMesTxt(x.mes).split('/')[0] + ' ' + _jlN(x.caixas)).join(' · ');
   if (!a.maquina && r.ranking_maquinas.length) t += '\nMáquinas (' + (r.fonte_maquinas === 'passagens' ? 'passagens registradas' : 'OFs concluídas') + '):\n' + r.ranking_maquinas.slice(0, 6).map((x, i) => `${i + 1}. ${x.maquina} · ${_jlN(x.caixas)} caixas · ${_jlN(x.ofs)} OFs`).join('\n');
   if (r.top_clientes.length && r.concluidas) t += '\n💡 Quem mais recebeu: ' + r.top_clientes.slice(0, 3).map(([k, v]) => k + ' (' + _jlN(v) + ' cx)').join(', ') + '.';
@@ -36125,7 +36128,7 @@ async function _jarvisCerebro({ pergunta, historico, user, fin, contexto, semIA 
   // 04/12: produção (caixas feitas / por máquina / por período)
   if ((/\b(feit[ao]s?|fizemos|fez|produz\w*|produc\w*|fabricad\w*|fabricamos|fabricou|rodou|rodaram|rodamos|passaram|concluiu|concluimos|concluiram)\b/.test(nn) || (ctx.tema === 'producao' && segue)) && /\b(caixas?|quant\w*|quanto|total|mais|menos|ranking|maquinas?|imp|cv|cola|corte|vinco|ofs?)\b/.test(nn) && !/\b(em aberto|abertas?|pendentes?|atrasad\w*|vend\w*|fatur\w*|perd\w*)\b/.test(nn)) {
     const f = _jvLerFiltros(nn, hoje); const per = _jvPeriodoTxt(nn, hoje) || (ctx.tema === 'producao' && ctx.per) || { de: hoje.slice(0, 7) + '-01', ate: hoje, rot: 'neste mês' };
-    const a = { de: per.de, ate: per.ate, maquina: f.maquina || (segue && ctx.tema === 'producao' && ctx.prodMaq) || null, empresa: f.empresa, cliente: f.cliente };
+    const a = { de: per.de, ate: per.ate, maquina: f.maquina || (segue && ctx.tema === 'producao' && ctx.prodMaq) || null, empresa: f.empresa, cliente: f.cliente, mais: /\b(mais|melhor|maior)\b/.test(nn) && /\bmaquina\b/.test(nn) };
     c.usadas.push('producao'); const r = await _jvProducao(a, hoje); ctx.tema = 'producao'; ctx.per = per; ctx.prodMaq = a.maquina;
     return fim(_jvTxtProducao(r, a, per.rot), { acoes: [{ tipo: 'abrir_tela', pagina: 'ofmaq' }] });
   }
