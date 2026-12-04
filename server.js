@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204100444';
-const SW_RUNTIME_VERSION = '20261204100444';
+const PATCH_RUNTIME_VERSION = '20261204104502';
+const SW_RUNTIME_VERSION = '20261204104502';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -17173,6 +17173,31 @@ app.get('/api/relatorios/clientes-mais-compraram', authMiddleware, async (req, r
     ));
     const clientesMap = cliIds.length ? await _assistLoadClientesByIds(cliIds) : new Map();
 
+    // 04/12: custo do papelão de cada OF (mesma conta do Custo por OF: área da chapa × R$/m² da gramatura × caixas)
+    const custoPorOf = new Map();
+    try {
+      const ofIds = Array.from(new Set(elegiveis.map((of) => String(of?.id || '').trim()).filter(_isUuid)));
+      const extras = [];
+      for (let i = 0; i < ofIds.length; i += 200) {
+        const { data, error } = await supabase.from('ofs').select('id,gramatura_id,dim_comprimento,dim_largura,caixa_comprimento,caixa_largura,qtd_produzida,qtd,quantidade,qtd_pedida').in('id', ofIds.slice(i, i + 200));
+        if (!error && Array.isArray(data)) extras.push(...data);
+      }
+      const gIds = Array.from(new Set(extras.map((x) => String(x?.gramatura_id || '').trim()).filter(_isUuid)));
+      const gMap = new Map();
+      for (let i = 0; i < gIds.length; i += 200) {
+        const { data, error } = await supabase.from('gramaturas').select('id,valor_unitario').in('id', gIds.slice(i, i + 200));
+        if (!error && Array.isArray(data)) data.forEach((g) => gMap.set(String(g.id), Number(g.valor_unitario || 0) || 0));
+      }
+      extras.forEach((x) => {
+        const comp = Number(x?.dim_comprimento ?? x?.caixa_comprimento ?? 0) || 0;
+        const larg = Number(x?.dim_largura ?? x?.caixa_largura ?? 0) || 0;
+        const vm2 = gMap.get(String(x?.gramatura_id || '')) || 0;
+        const qtd = Math.max(0, Math.trunc(Number(x?.qtd_produzida ?? x?.qtd ?? x?.quantidade ?? x?.qtd_pedida ?? 0) || 0));
+        const temCusto = comp > 0 && larg > 0 && vm2 > 0;
+        custoPorOf.set(String(x.id), { custo: temCusto ? (comp / 1000) * (larg / 1000) * vm2 * qtd : 0, tem: temCusto });
+      });
+    } catch (e) { console.error('[RELATORIOS][CLIENTES-MAIS][CUSTO]', e?.message || e); }
+
     const grupos = new Map();
     // Ranking oficial: soma de valor_total apenas para OFs concluídas, não deletadas,
     // dentro do período canônico via COALESCE(data_faturamento, data_conclusao, dia, created_at),
@@ -17188,10 +17213,15 @@ app.get('/api/relatorios/clientes-mais-compraram', authMiddleware, async (req, r
           cliente_nome: clienteNome,
           valor_total: 0,
           caixas_compradas: 0,
-          total_ofs: 0
+          total_ofs: 0,
+          custo: 0,
+          venda_com_custo: 0,
+          ofs_sem_custo: 0
         });
       }
       const atual = grupos.get(key);
+      const cst = custoPorOf.get(String(of?.id || ''));
+      if (cst && cst.tem) { atual.custo += cst.custo; atual.venda_com_custo += _assistPickOfValor(of); } else atual.ofs_sem_custo += 1;
       if (cliId) atual.cli_ids.add(cliId);
       if (_clienteNomeValido(clienteNome) && (!_clienteNomeValido(atual.cliente_nome) || String(clienteNome).length > String(atual.cliente_nome || '').length)) {
         atual.cliente_nome = clienteNome;
@@ -17210,7 +17240,13 @@ app.get('/api/relatorios/clientes-mais-compraram', authMiddleware, async (req, r
         valor_total: Number(item.valor_total || 0),
         caixas_compradas: Math.max(0, Math.trunc(Number(item.caixas_compradas || 0) || 0)),
         total_ofs: Math.max(0, Math.trunc(Number(item.total_ofs || 0) || 0)),
-        ticket_medio: Number(ticketMedio || 0)
+        ticket_medio: Number(ticketMedio || 0),
+        // lucro só das OFs que têm custo (tamanho da chapa + gramatura com R$/m²)
+        custo_papelao: Number(item.custo || 0),
+        venda_com_custo: Number(item.venda_com_custo || 0),
+        lucro: Number((item.venda_com_custo || 0) - (item.custo || 0)),
+        lucro_pct: item.venda_com_custo > 0 ? Number((((item.venda_com_custo - item.custo) / item.venda_com_custo) * 100).toFixed(2)) : null,
+        ofs_sem_custo: Number(item.ofs_sem_custo || 0)
       };
     }).sort((a, b) => {
       if (ordem === 'asc') {

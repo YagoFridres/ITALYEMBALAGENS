@@ -1815,39 +1815,45 @@ try {
     var json = await rrFetchJson('/api/relatorios/clientes-mais-compraram?' + qs.join('&'));
     var resumo = json && json.resumo || {};
     var rows = rrList(json, ['rows', 'data', 'clientes']);
+    // 04/12: lucro de cada cliente = venda − custo do papelão (só das OFs que têm tamanho da chapa e gramatura com R$/m²)
+    function pctTxt(r) { return r && r.lucro_pct != null ? rrFmtNum(r.lucro_pct, 1) + '%' : '—'; }
+    function corPct(r) { var v = r && r.lucro_pct; if (v == null) return rrEsc('—'); return '<b style="color:' + (v < 0 ? '#dc2626' : v < 15 ? '#d97706' : '#16a34a') + '">' + rrEsc(pctTxt(r)) + '</b>'; }
+    function lucroTxt(r) { if (!r || r.lucro_pct == null) return '—'; var v = Number(r.lucro || 0); return '<span style="color:' + (v < 0 ? '#dc2626' : '#16a34a') + '">' + rrEsc(rrFmtMoney(v)) + '</span>'; }
+    var comLucro = rows.filter(function (r) { return r && r.lucro_pct != null && Number(r.venda_com_custo || 0) > 0; });
+    var maisLucro = comLucro.slice().sort(function (a, b) { return Number(b.lucro || 0) - Number(a.lucro || 0); })[0];
+    var maisPrej = comLucro.slice().sort(function (a, b) { return Number(a.lucro || 0) - Number(b.lucro || 0); })[0];
+    var vendaC = comLucro.reduce(function (s, r) { return s + Number(r.venda_com_custo || 0); }, 0), custoC = comLucro.reduce(function (s, r) { return s + Number(r.custo_papelao || 0); }, 0);
+    var porPct = comLucro.slice().sort(function (a, b) { return Number(b.lucro_pct) - Number(a.lucro_pct); });
+    function linha(row) {
+      return [
+        rrEsc(String(row && row.cliente_nome || '—')),
+        rrEsc(rrFmtMoney(row && row.valor_total || 0)),
+        rrEsc(rrFmtNum(row && row.caixas_compradas || 0, 0)),
+        rrEsc(rrFmtNum(row && row.total_ofs || 0, 0)),
+        rrEsc(rrFmtMoney(row && row.ticket_medio || 0)),
+        lucroTxt(row),
+        corPct(row)
+      ];
+    }
     return rrOpenPrint({
       title: 'Relatório de Clientes que Mais Compraram',
       periodo: ref.titulo,
       cards: [
         { label: 'Clientes', value: rrFmtNum(resumo.total_clientes || rows.length, 0), sub: 'Clientes com compras no período' },
         { label: 'Valor Total', value: rrFmtMoney(resumo.valor_total || rows.reduce(function(s, r) { return s + rrNum(r && r.valor_total); }, 0)), sub: 'Faturamento consolidado' },
-        { label: 'Ticket Médio Geral', value: rrFmtMoney(resumo.ticket_medio_geral || 0), sub: 'Valor total dividido por pedidos' },
-        { label: 'Caixas Compradas', value: rrFmtNum(resumo.total_caixas || rows.reduce(function(s, r) { return s + rrInt(r && r.caixas_compradas); }, 0), 0), sub: 'Total vendido no período' }
+        { label: 'Lucro médio', value: vendaC > 0 ? rrFmtNum((vendaC - custoC) / vendaC * 100, 1) + '%' : '—', sub: 'Venda − papelão, nas OFs com custo' },
+        { label: 'Deu mais lucro', value: maisLucro ? String(maisLucro.cliente_nome || '—') : '—', sub: maisLucro ? rrFmtMoney(maisLucro.lucro) + ' · ' + pctTxt(maisLucro) : '' },
+        { label: maisPrej && Number(maisPrej.lucro) < 0 ? 'Deu mais prejuízo' : 'Menor lucro', value: maisPrej ? String(maisPrej.cliente_nome || '—') : '—', sub: maisPrej ? rrFmtMoney(maisPrej.lucro) + ' · ' + pctTxt(maisPrej) : '' }
       ],
       summaryTitle: 'Top clientes',
-      summaryHeaders: ['Cliente', 'Valor Total', 'Caixas Compradas', 'Nº Pedidos', 'Ticket Médio'],
-      summaryRows: rows.map(function(row) {
-        return [
-          rrEsc(String(row && row.cliente_nome || '—')),
-          rrEsc(rrFmtMoney(row && row.valor_total || 0)),
-          rrEsc(rrFmtNum(row && row.caixas_compradas || 0, 0)),
-          rrEsc(rrFmtNum(row && row.total_ofs || 0, 0)),
-          rrEsc(rrFmtMoney(row && row.ticket_medio || 0))
-        ];
-      }),
-      detailTitle: 'Ranking completo',
-      detailHeaders: ['Cliente', 'Valor total', 'Caixas compradas', 'Nº pedidos', 'Ticket médio'],
-      detailRows: rows.map(function(row) {
-        return [
-          rrEsc(String(row && row.cliente_nome || '—')),
-          rrEsc(rrFmtMoney(row && row.valor_total || 0)),
-          rrEsc(rrFmtNum(row && row.caixas_compradas || 0, 0)),
-          rrEsc(rrFmtNum(row && row.total_ofs || 0, 0)),
-          rrEsc(rrFmtMoney(row && row.ticket_medio || 0))
-        ];
-      }),
-      emptySummaryCols: 5,
-      emptyDetailCols: 5
+      summaryHeaders: ['Cliente', 'Valor Total', 'Caixas Compradas', 'Nº Pedidos', 'Ticket Médio', 'Lucro (R$)', 'Lucro %'],
+      summaryRows: rows.map(linha),
+      emptySummaryCols: 7,
+      detailSections: [
+        { title: 'Do maior para o menor lucro (%) — em vermelho os que deram prejuízo', headers: ['Cliente', 'Venda (OFs com custo)', 'Custo do papelão', 'Lucro (R$)', 'Lucro %', 'OFs sem custo'],
+          rows: porPct.map(function (r) { return [rrEsc(String(r.cliente_nome || '—')), rrEsc(rrFmtMoney(r.venda_com_custo)), rrEsc(rrFmtMoney(r.custo_papelao)), lucroTxt(r), corPct(r), r.ofs_sem_custo ? rrEsc(rrFmtNum(r.ofs_sem_custo, 0) + ' (fora da conta)') : '—']; }), emptyCols: 6 },
+        { title: 'Como o lucro é calculado', headers: ['Explicação'], rows: [[rrEsc('Lucro = valor vendido − custo do papelão (área da chapa × R$/m² da gramatura × caixas), o mesmo cálculo do Custo por OF. OFs sem tamanho da chapa ou sem valor na gramatura ficam fora da conta e aparecem em "OFs sem custo". Custo fixo, folha, frete e impostos não entram.')]], emptyCols: 1 }
+      ]
     });
   }
 
