@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204115448';
-const SW_RUNTIME_VERSION = '20261204115448';
+const PATCH_RUNTIME_VERSION = '20261204115542';
+const SW_RUNTIME_VERSION = '20261204115542';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36021,7 +36021,7 @@ async function _jarvisCerebro({ pergunta, historico, user, fin, contexto }) {
   }
   // 3) financeiro: faturamento por empresa, melhor empresa, comparação de anos/meses
   const ehFat = /\b(faturamento|faturou|faturamos|faturado|vendemos|vendas|vendeu|receita|desempenho|melhor empresa|qual empresa)\b/.test(nn) && !/\b(como|onde)\b/.test(nn);
-  const ehComp = /\b(compar|versus|vs|contra o|em relacao)\b/.test(nn) || /\bano passado\b/.test(nn);
+  const ehComp = /\b(compar\w*|versus|vs|contra o|em relacao)\b/.test(nn) || /\bano passado\b/.test(nn);
   if (ehFat || (ehComp && ctx.tema === 'fat')) {
     if (!fin) { c.precisa_senha = true; return fim('🔒 Faturamento e desempenho financeiro são do Financeiro. Digite a senha do Financeiro e eu te respondo na hora.'); }
     ctx.tema = 'fat'; const ym = hoje.slice(0, 7), ano = Number(hoje.slice(0, 4));
@@ -36057,7 +36057,7 @@ async function _jarvisCerebro({ pergunta, historico, user, fin, contexto }) {
     const temFiltroNovo = Object.keys(f0).length > 0;
     const usaCtx = (segue || ehComp || !f0.situacao) && ctx.tema === 'ofs' && ctx.f;
     if (!falaOf && !usaCtx) return null;
-    if (falaOf && !usaCtx && !(f0.empresa || /\b(quant|quais|lista|mostra)\b/.test(nn))) { ctx.tema = 'ofs'; ctx.f = Object.assign({ situacao: 'aberta' }, f0); return null; }
+    if (falaOf && !usaCtx && !(f0.empresa || /\b(quant\w*|quais|lista\w*|mostr\w*)\b/.test(nn))) { ctx.tema = 'ofs'; ctx.f = Object.assign({ situacao: 'aberta' }, f0); return null; }
     const f = Object.assign({ situacao: 'aberta' }, usaCtx ? ctx.f : {}, f0);
     if (f0.situacao === 'atrasada' && usaCtx && ctx.f.situacao === 'aberta') f.situacao = 'atrasada';
     if (ehComp && /\bmes passado\b|\bmes anterior\b/.test(nn)) {
