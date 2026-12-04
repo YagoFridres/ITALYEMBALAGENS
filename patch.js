@@ -88072,6 +88072,7 @@ window.__perTxt = function (p) {
       + '<div class="djv-vz-bts"><button type="button" class="djv-tb" data-x="vz-mudo" title="Silenciar o microfone">🔇 Silenciar</button><button type="button" class="djv-tb" data-x="vz-parar" title="Parar de falar">✋ Interromper</button><button type="button" class="djv-tb" data-x="vz-texto" title="Voltar a escrever">⌨️ Texto</button><button type="button" class="djv-tb vz-fim" data-x="vz-fim" title="Encerrar a conversa">⏹ Encerrar</button></div></div>'
       + '<div class="djv-minibar"><span class="djv-ava sm">🤖</span><b data-minitit>Jarvis fazendo para você…</b><button type="button" class="djv-tb" data-x="maxi" title="Abrir o Jarvis inteiro">⤢ Abrir</button><button type="button" class="djv-tb fechar" data-x="fechar" title="Fechar">✕</button></div>'
       + '<div class="djv-corpo"><aside class="djv-areas"><h4>O que eu sei fazer</h4>' + AREAS.map(function (a) { return '<section><h5>' + a[0] + ' ' + a[1] + '</h5>' + a[2].map(function (q) { return '<button type="button" class="djv-ex" data-q="' + esc(q) + '">' + esc(q) + '</button>'; }).join('') + '</section>'; }).join('')
+      + '<button type="button" class="djv-ex djv-ia-bt" data-x="ia">🧠 Conectar IA local (gratuita)</button>'
       + '<p class="djv-dica">Dica: escreva do seu jeito — "onde fica…", "como faço…", "tem…", "OF 1234", "procura…". Eu abro a tela certa para você.</p></aside>'
       + '<main class="djv-chat"><div class="djv-msgs" data-msgs></div><form class="djv-input" data-form><button type="button" class="djv-mic" data-mic title="Falar com o Jarvis">🎤</button><textarea rows="1" placeholder="Pergunte ou peça ao Jarvis…  (ex.: resumo de hoje, OFs atrasadas, fazer orçamento…)" data-txt></textarea><button type="submit" class="djv-enviar" title="Enviar">➤</button></form></main>'
       + '<aside class="djv-painel" data-painel><div class="djv-ph"><b>📋 Painel</b><small>o resultado das perguntas aparece aqui organizado</small></div><div class="djv-pc" data-pc></div></aside></div>';
@@ -88093,6 +88094,7 @@ window.__perTxt = function (p) {
       if (x === 'maxi') { d.classList.remove('mini'); document.documentElement.classList.add('djv-on'); render(); return; }
       if (x === 'voz') { S.voz = !S.voz; try { localStorage.setItem(VK, S.voz ? '1' : '0'); } catch (_) {} if (!S.voz) { try { speechSynthesis.cancel(); } catch (_) {} } else falar('Certo, vou responder falando também.'); atualizarVoz(); return; }
       if (x === 'conversa') return modoVoz(!S.conversa);
+      if (x === 'ia') return telaIA();
       if (x === 'vz-mudo') { S.mudo = !S.mudo; if (S.mudo) { pararOuvir(); estadoVoz('mudo'); } else { estadoVoz('aguardando'); ouvir(); } b.classList.toggle('on', S.mudo); b.textContent = S.mudo ? '🎙 Ligar microfone' : '🔇 Silenciar'; return; }
       if (x === 'vz-fim') return modoVoz(false);
       if (x === 'vz-texto') { modoVoz(false); setTimeout(function () { var t3 = d.querySelector('[data-txt]'); if (t3) t3.focus(); }, 60); return; }
@@ -88192,6 +88194,26 @@ window.__perTxt = function (p) {
       narrar('🔓 Senha certa! Já vou te responder.', { mudo: true });
       enviar(q, { reenvio: true });
     });
+  }
+  // ---------- 04/12: conectar a IA local gratuita (Ollama no computador da empresa) — só administrador ----------
+  function telaIA() {
+    var old = document.getElementById('djv-ia'); if (old) old.remove();
+    var o = document.createElement('div'); o.id = 'djv-ia';
+    o.innerHTML = '<form class="djv-ia-box"><h3>🧠 IA local do Jarvis</h3><p>Com a IA local ligada o Jarvis entende qualquer pergunta, cruza os dados e conversa melhor — usando as mesmas ferramentas do sistema. Roda de graça num computador da empresa (Ollama + modelo aberto).</p><div data-st class="djv-ia-st">Verificando…</div>'
+      + '<label>Chave da ponte <small>(aparece no fim do instalador no computador da IA)</small><input data-ch type="password" autocomplete="off" placeholder="Cole a chave aqui"></label>'
+      + '<label>Modelo<input data-md placeholder="qwen3:8b"></label><label class="djv-ia-ck"><input type="checkbox" data-lg checked> Usar a IA local quando estiver ligada</label>'
+      + '<div class="djv-conf"><button type="button" class="djv-mini" data-ia-x>Fechar</button><button type="submit" class="djv-ok">Salvar</button></div></form>';
+    document.getElementById('djv').appendChild(o);
+    var st = o.querySelector('[data-st]'), cfg = {};
+    window.apiFetch('/api/configuracoes/jarvis_ia').then(function (r) { return r.json(); }).then(function (j) { cfg = (j && j.data) || {}; o.querySelector('[data-md]').value = cfg.modelo || 'qwen3:8b'; o.querySelector('[data-lg]').checked = cfg.ligado !== false; }).catch(function () {});
+    window.apiFetch('/api/jarvis/status').then(function (r) { return r.json(); }).then(function (j) { st.innerHTML = j.ia_conectada ? '✅ Conectada · modelo ' + esc(j.modelo) + (j.modelos && j.modelos.length ? ' · instalados: ' + esc(j.modelos.join(', ')) : '') : (j.ia_configurada ? '⚠️ Configurada mas o computador da IA não respondeu (desligado ou sem internet). Enquanto isso uso o motor do sistema.' : 'Ainda não conectada — uso o motor do sistema (funciona, mas entende menos variações de pergunta).'); }).catch(function () { st.textContent = 'Não consegui verificar.'; });
+    o.addEventListener('click', function (e) { if (e.target === o || e.target.closest('[data-ia-x]')) o.remove(); });
+    o.querySelector('form').onsubmit = function (e) {
+      e.preventDefault();
+      var v = Object.assign({}, cfg, { modelo: o.querySelector('[data-md]').value.trim() || 'qwen3:8b', ligado: o.querySelector('[data-lg]').checked }), ch = o.querySelector('[data-ch]').value.trim();
+      v.chave = ch || '••••••';
+      window.apiFetch('/api/configuracoes/jarvis_ia', { method: 'PUT', body: { valor: v } }).then(function (r) { if (!r.ok) throw new Error(r.status === 403 ? 'só administrador pode mudar' : 'erro ' + r.status); o.remove(); narrar(ch ? '🧠 Chave salva! Assim que o computador da IA abrir o túnel ele se conecta sozinho.' : '🧠 Configuração da IA salva.', { mudo: true }); }).catch(function (er) { st.textContent = 'Não salvou: ' + er.message; });
+    };
   }
   // ---------- 04/12: o Jarvis FAZ as coisas — sempre depois do "Fazer agora", contando cada passo ----------
   function miniModo(on, tit) {
@@ -88370,6 +88392,7 @@ window.__perTxt = function (p) {
     + '.djv-vz-est{font-size:17px;font-weight:800;min-height:24px}.djv-vz-txt{max-width:720px;width:100%;max-height:28vh;overflow:auto;white-space:pre-line;font-size:15.5px;line-height:1.45;color:var(--text,#e2e8f0);padding:12px 16px;border-radius:14px;background:color-mix(in srgb,var(--s1,#111827) 85%,transparent);border:1px solid var(--border,#253045)}.djv-vz-txt:empty{display:none}.djv-vz-txt.eu{color:#86efac;font-style:italic}'
     + '.djv-vz-bts{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.djv-vz-bts .djv-tb{min-height:46px;padding:0 16px}.djv-vz-bts .vz-fim{background:#dc2626;border-color:#dc2626;color:#fff}.djv-vz-bts .djv-tb.on{background:#f59e0b;border-color:#f59e0b;color:#111}'
     + '#djv.voz-on .djv-corpo{position:relative}#djv .djv-corpo{position:relative}html[data-theme="light"] #djv.voz-on .djv-voz{background:radial-gradient(circle at 50% 42%,#e0f2fe,#f4f6fb 62%)}'
+    + '#djv-ia{position:fixed;inset:0;z-index:30;background:rgba(2,6,23,.6);display:flex;align-items:center;justify-content:center;padding:16px}.djv-ia-box{width:min(480px,100%);max-height:92vh;overflow:auto;background:var(--s1,#111827);color:inherit;border:1px solid var(--border,#334155);border-radius:16px;padding:18px;display:grid;gap:10px}.djv-ia-box h3{margin:0}.djv-ia-box p{margin:0;color:var(--text2,#94a3b8);font-size:13.5px}.djv-ia-box label{display:grid;gap:4px;font-size:13px;font-weight:700}.djv-ia-box small{font-weight:400;color:var(--text3,#94a3b8)}.djv-ia-box input:not([type=checkbox]){min-height:44px;border-radius:10px;border:1px solid var(--border,#334155);background:var(--bg,#0b0f17);color:inherit;padding:0 12px;font:inherit;font-size:16px}.djv-ia-ck{display:flex!important;align-items:center;gap:8px}.djv-ia-st{font-size:13px;padding:10px;border-radius:10px;background:color-mix(in srgb,#7c3aed 12%,transparent)}.djv-ia-bt{margin-top:8px;border:1px dashed #7c3aed!important}'
     + '.djv-conf{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.djv-ok{min-height:40px;padding:0 14px;border-radius:11px;border:0;background:linear-gradient(135deg,#16a34a,#15803d);color:#fff;font:inherit;font-weight:800;cursor:pointer;width:auto}.djv-ok:hover{filter:brightness(1.08)}.djv-conf .djv-mini{min-height:40px}'
     + '.djv-m.narr .djv-b{border-color:color-mix(in srgb,#7c3aed 45%,var(--border,#253045))}'
     + '.djv-mic{width:50px;height:50px;border-radius:50%;border:1px solid var(--border,#334155);background:var(--s1,#111827);color:inherit;font-size:20px;cursor:pointer;flex:0 0 auto}.djv-mic.on{background:#dc2626;border-color:#dc2626;color:#fff;animation:djvPulse 1.1s infinite}@keyframes djvPulse{0%{box-shadow:0 0 0 0 rgba(220,38,38,.55)}70%{box-shadow:0 0 0 14px rgba(220,38,38,0)}100%{box-shadow:0 0 0 0 rgba(220,38,38,0)}}'

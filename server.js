@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204120109';
-const SW_RUNTIME_VERSION = '20261204120109';
+const PATCH_RUNTIME_VERSION = '20261204120313';
+const SW_RUNTIME_VERSION = '20261204120313';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -3951,6 +3951,9 @@ app.get('/api/configuracoes/:chave', authMiddleware, async (req, res) => {
       if (m.includes('does not exist') || m.includes('relation') || m.includes('schema cache')) return ok(res, null);
       throw error;
     }
+    // 04/12: a chave secreta da IA local do Jarvis e a auditoria nunca saem por aqui
+    if (chave === 'jarvis_auditoria' && !/admin/i.test(String(req.usuario?.perfil || ''))) return ok(res, null);
+    if (chave === 'jarvis_ia' && data && data.valor && typeof data.valor === 'object') { const v = Object.assign({}, data.valor); if (v.chave) v.chave = '••••••'; return ok(res, v); }
     return ok(res, data ? (data.valor ?? null) : null);
   } catch (e) { return err(res, e); }
 });
@@ -3960,7 +3963,10 @@ app.put('/api/configuracoes/:chave', authMiddleware, requireAdmin, async (req, r
     const chave = String(req.params.chave || '').trim();
     if (!chave) return res.status(400).json({ ok: false, error: 'chave obrigatória' });
     const body = req.body || {};
-    const valor = (body && Object.prototype.hasOwnProperty.call(body, 'valor')) ? body.valor : body;
+    let valor = (body && Object.prototype.hasOwnProperty.call(body, 'valor')) ? body.valor : body;
+    if (chave === 'jarvis_ia' && valor && typeof valor === 'object' && (!valor.chave || valor.chave === '••••••')) {
+      try { const { data: old } = await supabase.from('configuracoes').select('valor').eq('chave', 'jarvis_ia').maybeSingle(); valor = Object.assign({}, valor, { chave: (old && old.valor && old.valor.chave) || '' }); } catch (_) {}
+    }
     const payload = {
       chave,
       valor,
@@ -35793,7 +35799,7 @@ async function _jvAuditar(user, tipo, detalhe) {
 async function _jvConfigIA() {
   return _jvCache('cfg_ia', 30000, async () => {
     let c = {}; try { const { data } = await supabase.from('configuracoes').select('valor').eq('chave', 'jarvis_ia').maybeSingle(); c = (data && data.valor) || {}; } catch (_) {}
-    return { url: String(process.env.JARVIS_LLM_URL || c.url || '').replace(/\/+$/, ''), modelo: process.env.JARVIS_LLM_MODEL || c.modelo || 'qwen2.5:7b-instruct', chave: process.env.JARVIS_LLM_KEY || '', limiteMin: Number(c.limite_por_minuto || 30) || 30, ligado: c.ligado !== false };
+    return { url: String(process.env.JARVIS_LLM_URL || c.url || '').replace(/\/+$/, ''), modelo: process.env.JARVIS_LLM_MODEL || c.modelo || 'qwen3:8b', chave: process.env.JARVIS_LLM_KEY || c.chave || '', limiteMin: Number(c.limite_por_minuto || 30) || 30, ligado: c.ligado !== false };
   });
 }
 // ---------- vendas (faturamento) de um período, pelas MESMAS regras dos relatórios ----------
@@ -35932,7 +35938,7 @@ Regras: responda em português do Brasil, curto, claro e humano. NUNCA invente n
       }
       continue;
     }
-    return String(m.content || '').trim();
+    return String(m.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
   }
   return null;
 }
@@ -36085,6 +36091,20 @@ app.get('/api/jarvis/status', authMiddleware, async (req, res) => {
     if (cfg.url) { try { const ctrl = new AbortController(); const to = setTimeout(() => ctrl.abort(), 4000); const r = await fetch(cfg.url + '/v1/models', { signal: ctrl.signal, headers: cfg.chave ? { Authorization: 'Bearer ' + cfg.chave } : {} }); clearTimeout(to); if (r.ok) { ia = true; const j = await r.json(); modelos = (j.data || []).map((m) => m.id); } } catch (_) {} }
     res.json({ ok: true, ia_configurada: !!cfg.url, ia_conectada: ia, modelo: cfg.modelo, modelos, limite_por_minuto: cfg.limiteMin, ferramentas: JARVIS_FERRAMENTAS.map((f) => ({ nome: f.nome, modulo: f.modulo, financeiro: f.financeiro, descricao: f.descricao })) });
   } catch (e) { res.status(500).json({ ok: false, error: String(e && e.message || e) }); }
+});
+// o computador da empresa (ponte da IA local) avisa o endereço novo do túnel — protegido pela chave secreta
+app.post('/api/jarvis/ponte', async (req, res) => {
+  try {
+    const url = String(req.body?.url || '').trim().replace(/\/+$/, ''), tok = String(req.body?.token || '');
+    if (!/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(url) || tok.length < 24) return res.status(400).json({ ok: false });
+    const { data } = await supabase.from('configuracoes').select('valor').eq('chave', 'jarvis_ia').maybeSingle();
+    const v = (data && data.valor) || {}; const k = String(v.chave || process.env.JARVIS_LLM_KEY || '');
+    const a = Buffer.from(k), b = Buffer.from(tok);
+    if (!k || a.length !== b.length || !require('crypto').timingSafeEqual(a, b)) return res.status(403).json({ ok: false });
+    await supabase.from('configuracoes').upsert({ chave: 'jarvis_ia', valor: Object.assign({}, v, { url, modelo: String(req.body?.modelo || v.modelo || 'qwen3:8b').slice(0, 60), ponte_em: new Date().toISOString() }) }, { onConflict: 'chave' });
+    _JV_CACHE.delete('cfg_ia');
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ ok: false }); }
 });
 app.post('/api/jarvis/auditoria', authMiddleware, async (req, res) => {
   try { const u = await _assistUser(req); await _jvAuditar({ uid: req.usuario && req.usuario.id, nome: u.nome }, String(req.body?.tipo || 'acao').slice(0, 40), req.body?.detalhe || {}); res.json({ ok: true }); } catch (e) { res.json({ ok: false }); }
