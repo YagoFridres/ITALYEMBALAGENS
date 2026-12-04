@@ -43,6 +43,7 @@ function tunel() {
   let avisado = false;
   const ler = (b) => { const m = String(b).match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/); if (m && !avisado) { avisado = true; log('Túnel aberto:', m[0]); avisarErp(m[0]); } };
   cf.stdout.on('data', ler); cf.stderr.on('data', ler);
+  cf.on('error', (e) => { log('cloudflared não encontrado/erro:', e.message, '— tento de novo em 30 s'); setTimeout(tunel, 30000); });
   cf.on('exit', (c) => { log('Túnel caiu (' + c + '). Reabrindo em 10 s…'); setTimeout(tunel, 10000); });
 }
 tunel();
