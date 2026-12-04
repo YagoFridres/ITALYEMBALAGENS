@@ -2142,12 +2142,12 @@ try {
     if (RR_HIST) return Promise.resolve(RR_HIST);
     return rrFetchJson('/api/configuracoes/vendas_historico').then(function (j) {
       var d = j && j.data !== undefined ? j.data : j; d = d && typeof d === 'object' ? d : {};
-      var H = { v: {}, c: {}, roni: {}, notas: Array.isArray(d.notas) ? d.notas : [], tem: {}, desde: String(d.sistema_desde || '2026-04') };
+      var H = { v: {}, c: {}, roni: {}, notas: Array.isArray(d.notas) ? d.notas : [], tem: {}, desde: String(d.sistema_desde || '2026-05') };
       (d.vendas || []).forEach(function (x) { H.v[x.ano + '-' + x.mes + '-' + x.emp] = Number(x.valor) || 0; H.tem[x.ano + '-' + x.mes] = 1; });
       (d.custos || []).forEach(function (x) { if (x.tipo && x.tipo !== 'producao') return; var kc = x.ano + '-' + x.mes + '-' + x.emp; H.c[kc] = (H.c[kc] || 0) + (Number(x.valor) || 0); });
       (d.roni || []).forEach(function (x) { H.roni[x.ano + '-' + x.mes] = Number(x.valor) || 0; });
       RR_HIST = H; return H;
-    }).catch(function () { return { v: {}, c: {}, roni: {}, notas: [], tem: {}, desde: '2026-04' }; });
+    }).catch(function () { return { v: {}, c: {}, roni: {}, notas: [], tem: {}, desde: '2026-05' }; });
   }
   var RR_EMP3 = [['E1', 'Italy Embalagens', /ITALY/i], ['E2', 'Cartoeste', /CARTOESTE/i], ['E3', 'Oestepack', /OESTEPACK/i]];
   var RR_MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
@@ -88053,7 +88053,7 @@ window.__perTxt = function (p) {
     return window.apiFetch('/api/configuracoes/' + CH).then(j).then(function (d) {
       d = d && typeof d === 'object' ? d : {};
       ['vendas', 'custos', 'roni', 'notas'].forEach(function (k) { if (!Array.isArray(d[k])) d[k] = []; });
-      d.sistema_desde = String(d.sistema_desde || '2026-04');
+      d.sistema_desde = String(d.sistema_desde || '2026-05'); // abril/2026 ficou incompleto no sistema (começou no meio do mês)
       CACHE = d; return d;
     });
   }
@@ -88121,15 +88121,17 @@ window.__perTxt = function (p) {
       if (t > 0) { nM++; if (!melhor || t > melhor.t) melhor = { m: i, t: t }; if (!pior || t < pior.t) pior = { m: i, t: t }; }
       return { m: i, v: x.v, t: t, fonte: x.fonte, c: c, cp: cp };
     });
-    var T = tot[0] + tot[1] + tot[2], tAnt = 0, mAte = linhas.filter(function (l) { return !l.fut; }).length;
-    (ant || []).forEach(function (x, i) { if (x && i < mAte) tAnt += x.v[0] + x.v[1] + x.v[2]; });
+    var T = tot[0] + tot[1] + tot[2], tAnt = 0, tComp = 0, mAte = linhas.filter(function (l) { return !l.fut; }).length;
+    var mComp = ano === new Date().getFullYear() ? new Date().getMonth() : 12; // ano atual: compara só os meses já fechados
+    (ant || []).forEach(function (x, i) { if (x && i < mComp) tAnt += x.v[0] + x.v[1] + x.v[2]; });
+    linhas.forEach(function (l, i) { if (!l.fut && i < mComp) tComp += l.t; });
     var custoTot = totC + totO, margem = T - custoTot;
     var ins = [];
     if (T > 0) {
       var lider = tot.indexOf(Math.max.apply(null, tot));
       ins.push('<b>' + EMP[lider][1] + '</b> foi a que mais vendeu em ' + ano + ': ' + curto(tot[lider]) + ' (' + pct(tot[lider], T) + ' do total).');
       if (melhor) ins.push('Melhor mês: <b>' + MESL[melhor.m] + '</b> com ' + curto(melhor.t) + (pior && pior.m !== melhor.m ? '; o mais fraco foi ' + MESL[pior.m] + ' (' + curto(pior.t) + ').' : '.'));
-      if (tAnt > 0) ins.push((T >= tAnt ? '📈 Vendeu <b>' + pct(T - tAnt, tAnt) + ' a mais</b>' : '📉 Vendeu <b>' + pct(tAnt - T, tAnt) + ' a menos</b>') + ' que nos mesmos ' + mAte + ' meses de ' + (ano - 1) + ' (' + curto(tAnt) + ').');
+      if (tAnt > 0 && mComp > 0) ins.push((tComp >= tAnt ? '📈 De janeiro a ' + MESL[mComp - 1].toLowerCase() + ' vendeu <b>' + pct(tComp - tAnt, tAnt) + ' a mais</b>' : '📉 De janeiro a ' + MESL[mComp - 1].toLowerCase() + ' vendeu <b>' + pct(tAnt - tComp, tAnt) + ' a menos</b>') + ' que no mesmo período de ' + (ano - 1) + ' (' + curto(tComp) + ' contra ' + curto(tAnt) + ').');
       if (nM) ins.push('Média por mês: ' + curto(T / nM) + '.');
       if (custoTot > 0) ins.push('Os custos lançados (' + curto(custoTot) + ') equivalem a <b>' + pct(custoTot, T) + '</b> do que foi vendido; sobra ' + curto(margem) + '.');
       else ins.push('Ainda não há custos lançados para ' + ano + ' — lance em "Lançar custo" aqui embaixo para ver a sobra de cada mês.');
