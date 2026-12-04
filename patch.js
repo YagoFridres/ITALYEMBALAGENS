@@ -88517,7 +88517,7 @@ window.__perTxt = function (p) {
         Promise.resolve(ap).then(function (fala2) { wizProximo([prefixo, fala2].filter(Boolean).join(' ')); }).catch(wizFalha); return;
       }
       var perg = typeof p.pergunta === 'function' ? p.pergunta(w) : p.pergunta;
-      var sg = p.sug ? p.sug(w) : null; if (sg && sg.fala) perg += ' Da última vez foi ' + sg.fala + '. Diga sim para repetir, ou fale outro.';
+      var sg = p.sug ? p.sug(w) : null; if (sg && sg.frase) perg += ' ' + sg.frase; else if (sg && sg.fala) perg += ' Da última vez foi ' + sg.fala + '. Diga sim para repetir, ou fale outro.';
       narrar([prefixo, perg].filter(Boolean).join(' '), { wizq: true });
       return;
     }
@@ -88767,7 +88767,7 @@ window.__perTxt = function (p) {
     },
     passos: [
     { id: 'resumo', auto: function (w) { var o = w.d.of; w.d.prod0 = Number(dccF('prod').value) || Number(o.qtd) || 0; var q = [w.d.prod0 + ' caixas', dccTxt('vu') ? 'a R$ ' + dccTxt('vu') : '', dccTxt('emp'), dccTxt('tipo') ? 'tipo ' + dccTxt('tipo').toLowerCase() : '', dccTxt('gram') ? 'papel ' + dccTxt('gram') : '', dccTxt('maq') ? 'na ' + dccTxt('maq') : ''].filter(Boolean); return 'Abri a conclusão da OF ' + o.of + ' do cliente ' + o.cliente + '. Está assim: ' + q.join(', ') + '.'; } },
-    { id: 'prod', sug: function (w) { return w.d.prod0 ? { v: w.d.prod0, fala: w.d.prod0 + ' caixas' } : null; }, pergunta: 'Quantas caixas foram produzidas?',
+    { id: 'prod', sug: function (w) { return w.d.prod0 ? { v: w.d.prod0, frase: 'Se foram ' + w.d.prod0 + ', é só dizer sim.' } : null; }, pergunta: 'Quantas caixas foram produzidas?',
       ler: function (t) { var n = numero(t); return n ? { v: n } : { erro: 'Fala quantas caixas foram produzidas, ou sim se foi o mesmo.' }; },
       aplicar: function (n) { setVal(dccF('prod'), String(n)); return dormir(400).then(function () { var q = dccF('q'); if (q) setVal(q, String(n)); return dormir(300); }).then(function () { return n + ' caixas produzidas.'; }); } },
     { id: 'tipo', se: function () { return !dccF('tipo').value; }, pergunta: 'Qual o tipo de caixa?', ler: function (t) { var o = escolherOpcao(dccF('tipo'), t); return o ? { v: o } : { erro: 'Não achei esse tipo. Fala de novo.' }; }, aplicar: function (o) { setVal(dccF('tipo'), o.v); return dormir(400).then(function () { return 'Tipo ' + o.t + '.'; }); } },
