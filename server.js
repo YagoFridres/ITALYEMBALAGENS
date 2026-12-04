@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204190006';
-const SW_RUNTIME_VERSION = '20261204190006';
+const PATCH_RUNTIME_VERSION = '20261204190146';
+const SW_RUNTIME_VERSION = '20261204190146';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36033,17 +36033,18 @@ async function _jvProducao(a, hoje) {
     }
   } catch (_) {}
   const porId = new Map(l.map((o) => [String(o.id), o]));
-  const porMaq = {}; const vistos = new Set();
-  pass.forEach((p) => { const o = porId.get(String(p.of_id)); const k = String(p.maquina || '—').trim(); const kk = k + '|' + p.of_id; if (vistos.has(kk)) return; vistos.add(kk); if (emp && o && _jvEmpDeOf(o) !== emp.id) return; const r = porMaq[k] || (porMaq[k] = { ofs: 0, caixas: 0, fonte: 'passagens' }); r.ofs++; r.caixas += o ? qtdDe(o) : 0; });
-  const temPass = Object.keys(porMaq).length > 0;
-  if (!temPass) conc.forEach((o) => { maqDe(o).forEach((k) => { const r = porMaq[k] || (porMaq[k] = { ofs: 0, caixas: 0, fonte: 'ofs' }); r.ofs++; r.caixas += qtdDe(o); }); });
-  let alvo = conc;
-  let maqRes = null;
+  // passagens só valem como fonte se forem marcadas de verdade (cobrem pelo menos metade das OFs concluídas)
+  const pMaq = {}, vistos = new Set();
+  pass.forEach((p) => { const o = porId.get(String(p.of_id)); const k = String(p.maquina || '—').trim(); const kk = k + '|' + p.of_id; if (vistos.has(kk)) return; vistos.add(kk); if (emp && o && _jvEmpDeOf(o) !== emp.id) return; const r = pMaq[k] || (pMaq[k] = { ofs: 0, caixas: 0 }); r.ofs++; r.caixas += o ? qtdDe(o) : 0; });
+  const oMaq = {}; conc.forEach((o) => { maqDe(o).forEach((k) => { const r = oMaq[k] || (oMaq[k] = { ofs: 0, caixas: 0 }); r.ofs++; r.caixas += qtdDe(o); }); });
+  const temPass = vistos.size > 0 && vistos.size >= conc.length * 0.5;
+  const porMaq = temPass ? pMaq : oMaq;
+  let alvo = conc, maqRes = null;
   if (mq) {
-    const ks = Object.keys(porMaq).filter((k) => _jvMaqChave(k) === mq);
-    maqRes = ks.reduce((s, k) => ({ ofs: s.ofs + porMaq[k].ofs, caixas: s.caixas + porMaq[k].caixas, nome: k }), { ofs: 0, caixas: 0, nome: a.maquina });
     const idsPass = new Set(pass.filter((p) => _jvMaqChave(p.maquina || '') === mq).map((p) => String(p.of_id)));
     alvo = conc.filter((o) => idsPass.has(String(o.id)) || maqDe(o).some((k) => _jvMaqChave(k) === mq));
+    const nome = Object.keys(porMaq).concat(Object.keys(oMaq)).find((k) => _jvMaqChave(k) === mq) || a.maquina;
+    maqRes = { ofs: alvo.length, caixas: alvo.reduce((s2, o) => s2 + qtdDe(o), 0), nome };
   }
   const porMes = {}; alvo.forEach((o) => { const m = String(o.data_conclusao || o.dia).slice(0, 7); const r = porMes[m] || (porMes[m] = { ofs: 0, caixas: 0 }); r.ofs++; r.caixas += qtdDe(o); });
   const top = (campo) => { const g = {}; alvo.forEach((o) => { const k = String(campo(o) || '—').trim(); g[k] = (g[k] || 0) + qtdDe(o); }); return Object.entries(g).sort((x, y) => y[1] - x[1]).slice(0, 5); };
@@ -36055,7 +36056,7 @@ function _jvTxtProducao(r, a, rot) {
   let t;
   if (a.maquina) {
     const m = r.maquina || { ofs: 0, caixas: 0 };
-    t = `🏭 ${a.maquina} ${rot}: ${_jlN(m.caixas || r.caixas)} caixas em ${_jlN(m.ofs || r.concluidas)} OFs` + (r.fonte_maquinas === 'passagens' ? ' (pelas passagens registradas na máquina)' : ' (OFs concluídas com essa máquina)');
+    t = `🏭 ${m.nome || a.maquina} ${rot}: ${_jlN(m.caixas)} caixas em ${_jlN(m.ofs)} OFs concluídas`;
     if (!m.ofs && !r.concluidas) t = `🏭 Não achei produção registrada na ${a.maquina} ${rot}. Pode ser que as passagens dessa máquina não estejam sendo marcadas no sistema.`;
   } else t = `🏭 Produção ${rot}${a.empresa ? ' da ' + a.empresa : ''}${a.cliente ? ' do cliente ' + a.cliente.toUpperCase() : ''}: ${_jlN(r.caixas)} caixas em ${_jlN(r.concluidas)} OFs concluídas`;
   if (r.concluidas && dias > 6) t += `\n• Média · ${_jlN(Math.round(r.caixas / dias))} caixas por dia corrido`;
