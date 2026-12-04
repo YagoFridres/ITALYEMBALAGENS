@@ -5,7 +5,7 @@
 <style id="ds-boot-css0">html:not(.ds-pronto) body>*:not(#ds-boot){visibility:hidden!important}html:not(.ds-pronto),html:not(.ds-pronto) body{background:#0E0F11}html[data-theme="light"]:not(.ds-pronto),html[data-theme="light"]:not(.ds-pronto) body{background:#F7F7F8}#ds-boot{position:fixed;inset:0;z-index:2147483646;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;background:#0E0F11;color:#ECEDEE;font-family:Arial,Helvetica,sans-serif;text-align:center;padding:20px}html[data-theme="light"] #ds-boot{background:#F7F7F8;color:#18181B}html.ds-pronto #ds-boot{display:none!important}#ds-boot .rd{width:38px;height:38px;border:4px solid rgba(62,123,250,.25);border-top-color:#3E7BFA;border-radius:50%;animation:dsgira .9s linear infinite}@keyframes dsgira{to{transform:rotate(360deg)}}#ds-boot b{font-size:18px}#ds-boot small{font-size:13.5px;opacity:.75;max-width:460px}#ds-boot button{min-height:46px;padding:0 22px;border:0;border-radius:10px;background:#2563EB;color:#fff;font-size:15px;font-weight:700;cursor:pointer}@media (min-width:769px){body:not([data-device="mobile"]) #mobile-bottom-nav{display:none!important}}</style>
 <script>/* 09/11/2026: vigia de versão — o app (principalmente no celular, que fica aberto em segundo plano por dias) nunca fica numa versão antiga */
 (function(){try{
-var V=('/patch.js?v=20261204184018'.split('=')[1]||'');window.__DS_VERSAO=V;
+var V=('/patch.js?v=20261204184142'.split('=')[1]||'');window.__DS_VERSAO=V;
 var ult=0,banner=null;
 function visivel(e){try{if(!e||!e.getClientRects().length)return false;var cs=getComputedStyle(e);return cs.display!=='none'&&cs.visibility!=='hidden';}catch(x){return false;}}
 function editando(){try{var a=document.activeElement;if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))return true;
@@ -34009,7 +34009,7 @@ try{
 try{
   if('serviceWorker' in navigator){
     window.addEventListener('load', async ()=>{
-      const swVersion = '20261204184018';
+      const swVersion = '20261204184142';
       const swPath = '/sw.js?v=' + swVersion;
       const swUrl = new URL(swPath, window.location.origin).href;
       function isNotFoundSwError(err){
@@ -52586,12 +52586,7 @@ console.log('✅ PCP Pro — Integração API ativa. Backend:', API_BASE);
       }
     }
     toRemove.forEach(n=>{ try{ n.parentNode && n.parentNode.removeChild(n); }catch(e){} });
-    [...document.body.children].forEach(el=>{
-      const tx=(el.innerText||'').trim();
-      if(tx.length>200 && badSnippets.some(s=>tx.includes(s))){
-        try{ el.remove(); }catch(e){}
-      }
-    });
+    // 04/12: sem innerText aqui (forçava o navegador a recalcular a tela inteira a cada mudança — lento no celular)
   }
 
   function ensureCompraSizing(){
@@ -52615,7 +52610,9 @@ console.log('✅ PCP Pro — Integração API ativa. Backend:', API_BASE);
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', initV13);
   else initV13();
 
-  const mo = new MutationObserver(()=>{ cleanupInjectedText(); bindOrcInputs(); bindOrcButtons(); ensureCompraSizing(); });
+  // 04/12: rodava a CADA mudança na tela (centenas por segundo ao abrir o sistema); agora junta tudo e roda 1 vez
+  let _v13t = null;
+  const mo = new MutationObserver(()=>{ if(_v13t) return; _v13t = setTimeout(()=>{ _v13t = null; try{ cleanupInjectedText(); bindOrcInputs(); bindOrcButtons(); ensureCompraSizing(); }catch(e){} }, 400); });
   mo.observe(document.documentElement,{childList:true,subtree:true});
 })();
 </script>
@@ -61492,7 +61489,7 @@ try{
 <style id="ds-boot-css">html:not(.ds-pronto) body>*:not(#ds-boot){visibility:hidden!important}#ds-boot{position:fixed;inset:0;z-index:2147483646;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;background:#0E0F11;color:#ECEDEE;font-family:Arial,Helvetica,sans-serif;text-align:center;padding:20px}html[data-theme="light"] #ds-boot{background:#F7F7F8;color:#18181B}html.ds-pronto #ds-boot{display:none!important}#ds-boot .rd{width:38px;height:38px;border:4px solid rgba(62,123,250,.25);border-top-color:#3E7BFA;border-radius:50%;animation:dsgira .9s linear infinite}@keyframes dsgira{to{transform:rotate(360deg)}}#ds-boot b{font-size:18px}#ds-boot small{font-size:13.5px;opacity:.75;max-width:460px}#ds-boot button{min-height:46px;padding:0 22px;border:0;border-radius:10px;background:#2563EB;color:#fff;font-size:15px;font-weight:700;cursor:pointer}</style>
 <script>
 (function(){
-  var SRC='/patch.js?v=20261204184018', tent=1, fim=false, erroJs='';
+  var SRC='/patch.js?v=20261204184142', tent=1, fim=false, erroJs='';
   var html=document.documentElement;
   function msg(t,botao){var m=document.getElementById('ds-boot-msg');if(m)m.textContent=t;var b=document.getElementById('ds-boot-btn');if(b)b.hidden=!botao;}
   function ok(){return !!(window.__DS_PATCH_FIM||html.getAttribute('data-ds')==='3');}
@@ -61516,7 +61513,7 @@ try{
   setTimeout(function(){if(!fim)msg('A internet está lenta, ainda carregando…',true);},40000);
 })();
 </script>
-<script src="/patch.js?v=20261204184018" onerror="window.__dsBootErroRede=true;window.__dsBootFalhou&&window.__dsBootFalhou()"></script>
+<script src="/patch.js?v=20261204184142" onerror="window.__dsBootErroRede=true;window.__dsBootFalhou&&window.__dsBootFalhou()"></script>
 <script>window.__dsBootConferir&&window.__dsBootConferir();</script>
 <script src="/mobile.js?v=2"></script>
 </body></html>

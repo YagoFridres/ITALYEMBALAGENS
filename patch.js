@@ -20002,7 +20002,7 @@ window.NOTIFICACOES = window.NOTIFICACOES || [];
       'hub-inteligencia-wrap-overlay': true
     };
     try {
-      document.querySelectorAll('div').forEach(function(el) {
+      document.querySelectorAll('body > div').forEach(function(el) { // 04/12 desempenho: só as camadas soltas no body
         try {
           var s = el && el.style ? el.style : {};
           var computed = window.getComputedStyle ? window.getComputedStyle(el) : null;
@@ -33622,21 +33622,18 @@ console.log('[PATCH] versão ' + Date.now() + ' carregado');
     try { _removerRelatorioMensalAgressivo(); } catch (_) {}
     try { _ocultarPapelaoItensV3(); } catch (_) {}
     try { _removerPapelaoItensV3(); } catch (_) {}
-    try { [100, 500, 1000, 2000, 5000].forEach(function(t) { setTimeout(_ocultarRelatorioMensal, t); }); } catch (_) {}
-    try { [500, 1500, 3000].forEach(function(t) { setTimeout(_removerRelatorioMensalAgressivo, t); }); } catch (_) {}
-    try { [0, 120, 320, 640, 1200, 2000, 3000].forEach(function(t) { setTimeout(function() { try { tickMenus(); } catch (_) {} }, t); }); } catch (_) {}
-    try { [120, 620, 1200, 2400, 5200].forEach(function(t) { setTimeout(_ocultarPapelaoItensV3, t); }); } catch (_) {}
-    try { [800, 1800, 3600].forEach(function(t) { setTimeout(_removerPapelaoItensV3, t); }); } catch (_) {}
+    // 04/12 desempenho: antes eram ~20 varreduras da página inteira nos 5 primeiros segundos; tickMenus já faz tudo
+    try { [1200, 3500].forEach(function(t) { setTimeout(function() { try { tickMenus(); } catch (_) {} }, t); }); } catch (_) {}
     try {
       if (!window.__papelaoMenuGuardTimerV4) {
         var startedAt = Date.now();
         window.__papelaoMenuGuardTimerV4 = setInterval(function() {
           try { tickMenus(); } catch (_) {}
-          if ((Date.now() - startedAt) >= 3000) {
+          if ((Date.now() - startedAt) >= 2500) {
             try { clearInterval(window.__papelaoMenuGuardTimerV4); } catch (_) {}
             window.__papelaoMenuGuardTimerV4 = null;
           }
-        }, 250);
+        }, 1250);
       }
     } catch (_) {}
     try {
@@ -37988,9 +37985,10 @@ console.log('[PATCH] versão ' + Date.now() + ' carregado');
       try { _kbLeakSanitizeRoot(document.body || document.documentElement); } catch (_) {}
     }
     _kbLeakSanitizeNow();
-    [0, 50, 200, 800, 2000, 5000].forEach(function(d) { setTimeout(_kbLeakSanitizeNow, d); });
+    [800, 3000].forEach(function(d) { setTimeout(_kbLeakSanitizeNow, d); });
     try {
-      var _leakObs = new MutationObserver(function() { _kbLeakSanitizeNow(); });
+      var _leakT = null; // 04/12 desempenho: junta as mudanças e varre no máximo 1x a cada 500 ms
+      var _leakObs = new MutationObserver(function() { if (_leakT) return; _leakT = setTimeout(function () { _leakT = null; _kbLeakSanitizeNow(); }, 500); });
       _leakObs.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
     } catch (_) {}
   } catch (_) {}
@@ -87925,7 +87923,7 @@ window.__perTxt = function (p) {
 (function () {
   if (window.__dsJarvis2) return; window.__dsJarvis2 = true;
   var HK = 'ds_jarvis2_hist', VK = 'ds_jarvis2_voz', S = { hist: [], enviando: false, res: [], fin: false, voz: false, conversa: false, ouvindo: false };
-  try { S.voz = localStorage.getItem(VK) !== '0'; } catch (_) { S.voz = true; }
+  S.voz = false; // 04/12: o Jarvis só responde falando depois que o usuário toca no microfone
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function nomeUser() {
     var nm = '';
@@ -88091,7 +88089,7 @@ window.__perTxt = function (p) {
     op = op || {}; var d = document.getElementById('djv'); if (!d) return;
     S.conversa = !!on; d.classList.toggle('voz-on', !!on && !op.semTela);
     if (on) { S.voz = true; S.mudo = false; try { localStorage.setItem(VK, '1'); } catch (_) {} abrirMic(); estadoVoz('aguardando'); if (!S.mudo) ouvir(); if (op.fala !== '') falar(op.fala || (S.hist.length ? 'Pode falar.' : frasesAbertura()), function () { if (S.conversa && !S.mudo) ouvir(); }); }
-    else { pararOuvir(); try { speechSynthesis.cancel(); } catch (_) {} fecharMic(); }
+    else { S.voz = false; pararOuvir(); try { speechSynthesis.cancel(); } catch (_) {} try { calarFala(); } catch (_) {} fecharMic(); }
     atualizarVoz(); render();
   }
   window.addEventListener('offline', function () { if (S.conversa) { pararOuvir(); estadoVoz('desconectado'); } });
@@ -89158,10 +89156,10 @@ window.__perTxt = function (p) {
       var n1 = nomeUser(), ap = jaSessao ? '' : (jaViu ? saudacao() + (n1 ? ', ' + n1 : '') + '! O que vamos fazer?' : apresentacao());
       try { localStorage.setItem('ds_jarvis_apresentado', '1'); sessionStorage.setItem('ds_jarvis_oi', '1'); if (ap) localStorage.setItem('ds_jarvis_oi_em', String(Date.now())); } catch (_) {}
       if (ap && S.hist.length) { S.hist = S.hist.filter(function (m) { return !m.efemero; }); S.hist.push({ de: 'ia', t: ap, efemero: true }); render(); }
-      if (S.voz) { if (SR || MODO_OUVIR === 'gravador') modoVoz(true, { fala: ap || '' }); else if (ap) falar(ap); }
+      // sem voz automática ao abrir: só depois do toque no microfone
     }
   }
-  function fechar() { var d = document.getElementById('djv'); if (d) d.classList.remove('aberto', 'ver-painel', 'mini'); document.documentElement.classList.remove('djv-on'); window.__djvAberto = false; if (S.conversa) modoVoz(false); S.conversa = false; S.fin = false; pararOuvir(); try { speechSynthesis.cancel(); } catch (_) {} }
+  function fechar() { var d = document.getElementById('djv'); if (d) d.classList.remove('aberto', 'ver-painel', 'mini'); document.documentElement.classList.remove('djv-on'); window.__djvAberto = false; if (S.conversa) modoVoz(false); S.conversa = false; S.voz = false; S.fin = false; pararOuvir(); try { speechSynthesis.cancel(); } catch (_) {} }
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && window.__djvAberto && !document.querySelector('.dsc-menu,.dlq-ov,.dfo-menu,#ds-fin-senha') && !(document.getElementById('djv') || {}).classList.contains('mini')) { e.stopPropagation(); fechar(); } }, true);
   window.dsJarvisAbrir = abrir;
   // outras telas podem pedir para o Jarvis fazer uma ação (ele mostra o passo a passo e pede confirmação)
