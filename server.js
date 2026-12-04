@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204132106';
-const SW_RUNTIME_VERSION = '20261204132106';
+const PATCH_RUNTIME_VERSION = '20261204132250';
+const SW_RUNTIME_VERSION = '20261204132250';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36151,6 +36151,15 @@ app.get('/api/jarvis/ultima-of', authMiddleware, async (req, res) => {
 // 04/12: OUVIR em qualquer aparelho (iPhone/app instalado): o áudio gravado vira texto no servidor (whisper.cpp, grátis)
 const _JV_WHISPER = { dir: '/opt/pcp-pro/whisper', rodando: 0, fila: [] };
 function _jvWhisperOk() { try { return fs.existsSync(_JV_WHISPER.dir + '/whisper.cpp/build/bin/whisper-cli') && (fs.existsSync(_JV_WHISPER.dir + '/ggml-small-q5_1.bin') || fs.existsSync(_JV_WHISPER.dir + '/ggml-base-q5_1.bin')); } catch (_) { return false; } }
+// correções de palavras do sistema que o reconhecimento costuma errar
+function _jvCorrigirFala(t) {
+  return String(t || '')
+    .replace(/(?<![\wÀ-ú])(?:o|ô|ó|uma|a)\s*(?:mal\s*)?(?:é|e)?f(?:e|f)?(?=\s|[.,!?]|$)/gi, (m) => /^uma/i.test(m) ? 'uma OF' : (/^a\b/i.test(m) ? 'a OF' : 'OF'))
+    .replace(/\boff\b/gi, 'OF').replace(/\bo\s*efes\b/gi, 'OFs')
+    .replace(/\bcart\s*(?:west|oeste|oueste)\b/gi, 'Cartoeste').replace(/\boeste\s*pack\b/gi, 'Oestepack')
+    .replace(/\bum da\s+([bc])\b/gi, 'onda $1').replace(/\bonda\s+(?:bê|be)\b/gi, 'onda B').replace(/\bonda\s+(?:cê|ce|se)\b/gi, 'onda C')
+    .replace(/(\d)\s*%\s*por cento/gi, '$1 por cento');
+}
 function _jvTranscrever(arq) {
   return new Promise((ok, no) => {
     const exec = () => {
@@ -36163,12 +36172,12 @@ function _jvTranscrever(arq) {
       ff.on('close', (c) => {
         if (c !== 0) return fim(new Error('ffmpeg ' + c));
         const mdl = process.env.JARVIS_WHISPER_MODELO || (fs.existsSync(_JV_WHISPER.dir + '/ggml-base-q5_1.bin') ? 'base' : 'small'); // base: ~2 s por frase neste servidor (small leva ~7 s)
-        const prompt = 'Jarvis, OF, ordem de fabricação, orçamento, compra de papelão, chapa, caixas, onda B, onda C, BC, Italy, Cartoeste, Oestepack, IMP 01, margem, comissão, frete.';
+        const prompt = 'Jarvis, quero lançar uma OF. Faz um orçamento. Nova compra de papelão. Cliente Cartoeste, Oestepack, Italy. Onda B, onda C, onda BC. Mil caixas, 300 por 200 por 150. Margem, comissão, frete, IMP 03.';
         const w = spawn(_JV_WHISPER.dir + '/whisper.cpp/build/bin/whisper-cli', ['-m', `${_JV_WHISPER.dir}/ggml-${mdl}-q5_1.bin`, '-l', 'pt', '-t', String(Math.max(1, require('os').cpus().length)), '-nt', '-np', '-bs', '1', '-bo', '1', '-fa', '--prompt', prompt, '-f', wav]);
         let out = ''; w.stdout.on('data', (b) => { out += b; });
         const to = setTimeout(() => { try { w.kill('SIGKILL'); } catch (_) {} }, 45000);
         w.on('error', (e) => { clearTimeout(to); fim(e); });
-        w.on('close', () => { clearTimeout(to); try { fs.unlinkSync(wav); } catch (_) {} fim(null, out.replace(/\[[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim()); });
+        w.on('close', () => { clearTimeout(to); try { fs.unlinkSync(wav); } catch (_) {} fim(null, _jvCorrigirFala(out.replace(/\[[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim())); });
       });
     };
     if (_JV_WHISPER.rodando < 1) exec(); else _JV_WHISPER.fila.push(exec);
