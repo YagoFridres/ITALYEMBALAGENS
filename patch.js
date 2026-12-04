@@ -88184,14 +88184,14 @@ window.__perTxt = function (p) {
     if (document.getElementById('djv')) return;
     var d = document.createElement('div'); d.id = 'djv'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Jarvis');
     d.innerHTML = '<div class="djv-top"><div class="djv-marca"><button type="button" class="djv-ic" data-x="hist" title="Atalhos"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg></button><b>Jarvis<i>.</i></b><small></small></div>'
-      + '<div class="djv-tbts"><button type="button" class="djv-ic" data-x="conversa" title="Conversa por voz"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg></button><button type="button" class="djv-ic" data-x="ativ" title="Atividade — o que o Jarvis está fazendo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></button><button type="button" class="djv-ic" data-x="painel" title="Painel de resultados"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg></button><button type="button" class="djv-ic" data-x="limpar" title="Limpar conversa"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button><button type="button" class="djv-ic fechar" data-x="fechar" title="Fechar (Esc)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div></div>'
+      + '<div class="djv-tbts"><button type="button" class="djv-ic djv-sino" data-x="notif" title="Avisos do Jarvis"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><i data-nb hidden></i></button><button type="button" class="djv-ic" data-x="conversa" title="Conversa por voz"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg></button><button type="button" class="djv-ic" data-x="ativ" title="Atividade — o que o Jarvis está fazendo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></button><button type="button" class="djv-ic" data-x="painel" title="Painel de resultados"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg></button><button type="button" class="djv-ic" data-x="limpar" title="Limpar conversa"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button><button type="button" class="djv-ic fechar" data-x="fechar" title="Fechar (Esc)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div></div>'
       + '<div class="djv-voz" data-estado="aguardando"><div class="djv-vz-top"><b>Jarvis<i>.</i></b><small data-vz-est aria-live="polite">Pode falar…</small></div>'
       + '<button type="button" class="djv-orbe" data-x="vz-parar" title="Toque para interromper" aria-label="Esfera de voz"><span></span></button>'
       + '<div class="djv-vz-txt" data-vz-txt aria-live="polite"></div>'
       + '<div class="djv-vz-bts"><button type="button" class="djv-ic g" data-x="vz-mudo" title="Silenciar o microfone"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg></button><button type="button" class="djv-ic g" data-x="vz-transc" title="Mostrar a transcrição"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button><button type="button" class="djv-ic g" data-x="vz-texto" title="Escrever"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"/></svg></button><button type="button" class="djv-ic g vz-fim" data-x="vz-fim" title="Encerrar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div></div>'
       + '<div class="djv-minibar"><b data-minitit>Jarvis</b><button type="button" class="djv-ic djv-mic" data-mic title="Falar / interromper"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg></button><button type="button" class="djv-ic" data-x="maxi" title="Abrir"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button><button type="button" class="djv-ic fechar" data-x="fechar" title="Fechar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>'
       + '<div class="djv-corpo"><aside class="djv-areas"><h4>Atalhos</h4>' + AREAS.map(function (a) { return '<section><h5>' + esc(a[1]) + '</h5>' + a[2].map(function (q) { return '<button type="button" class="djv-ex" data-q="' + esc(q) + '">' + esc(q) + '</button>'; }).join('') + '</section>'; }).join('')
-      + '<button type="button" class="djv-ex djv-ia-bt" data-x="ia">Configurar inteligência</button></aside>'
+      + '<button type="button" class="djv-ex djv-ia-bt" data-x="mem">Memória e automações</button><button type="button" class="djv-ex djv-ia-bt" data-x="lab">Laboratório de inteligência</button><button type="button" class="djv-ex djv-ia-bt" data-x="ia">Configurar inteligência</button></aside>'
       + '<main class="djv-chat"><div class="djv-msgs" data-msgs></div><form class="djv-input" data-form><textarea rows="1" placeholder="Pergunte ou peça qualquer coisa…" data-txt></textarea><button type="button" class="djv-mic" data-mic title="Falar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg></button><button type="submit" class="djv-enviar" title="Enviar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></form></main>'
       + '<aside class="djv-painel" data-painel><div class="djv-ph"><b>Resultados</b></div><div class="djv-pc" data-pc></div></aside>'
       + '<aside class="djv-ativ" data-ativ><div class="djv-ph"><b>Atividade</b><small>o que o Jarvis fez de verdade</small></div><ol class="djv-al" data-al></ol></aside></div>'
@@ -88204,7 +88204,8 @@ window.__perTxt = function (p) {
     d.querySelector('[data-form]').addEventListener('submit', function (e) { e.preventDefault(); enviar(txt.value); });
     d.addEventListener('click', function (e) {
       if (d.classList.contains('mini') && e.target.closest('.djv-msgs') && !e.target.closest('button')) { d.classList.remove('mini'); document.documentElement.classList.add('djv-on'); render(); return; }
-      var b = e.target.closest('[data-q],[data-x],[data-acao],[data-copiar],[data-imprimir],[data-ver],[data-mic],[data-exec],[data-senha],[data-fim]'); if (!b) return;
+      var b = e.target.closest('[data-q],[data-x],[data-acao],[data-copiar],[data-imprimir],[data-ver],[data-mic],[data-exec],[data-senha],[data-fim],[data-fb]'); if (!b) return;
+      if (b.hasAttribute('data-fb')) { var fb = b.getAttribute('data-fb').split('|'); return enviarFeedback(+fb[0], +fb[1]); }
       if (b.hasAttribute('data-mic')) { if (S.falando) return interromper(); if (S.ouvindo && !S.conversa) return pararOuvir(); if (!S.conversa) { S.conversa = true; S.voz = true; atualizarVoz(); } return ouvir(); }
       if (b.hasAttribute('data-exec')) return executar(+b.getAttribute('data-exec'), b.getAttribute('data-exec-ok') === '1');
       if (b.hasAttribute('data-senha')) return pedirSenha(b.getAttribute('data-senha'));
@@ -88217,6 +88218,9 @@ window.__perTxt = function (p) {
       if (x === 'voz') { S.voz = !S.voz; try { localStorage.setItem(VK, S.voz ? '1' : '0'); } catch (_) {} if (!S.voz) { try { speechSynthesis.cancel(); } catch (_) {} if (S.conversa) modoVoz(false); } else falar('Certo, vou responder falando também.'); atualizarVoz(); return; }
       if (x === 'conversa') { if (S.conversa) { S.voz = false; try { localStorage.setItem(VK, '0'); calarFala(); } catch (_) {} return modoVoz(false); } return modoVoz(true, { fala: '' }); }
       if (x === 'ia') return telaIA();
+      if (x === 'mem') return telaMemoria();
+      if (x === 'lab') return telaLab();
+      if (x === 'notif') { if (S.notif) mostrarNotif(false); else { checarNotif(false); setTimeout(function () { mostrarNotif(false); }, 700); } return; }
       if (x === 'vz-mudo') { S.mudo = !S.mudo; if (S.mudo) { pararOuvir(); estadoVoz('mudo'); } else { estadoVoz('aguardando'); ouvir(); } b.classList.toggle('on', S.mudo); b.title = S.mudo ? 'Ligar o microfone' : 'Silenciar o microfone'; return; }
       if (x === 'vz-fim') return modoVoz(false);
       if (x === 'vz-texto') { d.classList.remove('voz-on'); d.querySelectorAll('.djv-tabs button').forEach(function (t) { t.classList.toggle('on', t.getAttribute('data-x') === 'tab-chat'); }); setTimeout(function () { var t3 = d.querySelector('[data-txt]'); if (t3) t3.focus(); }, 60); return; }
@@ -88260,7 +88264,8 @@ window.__perTxt = function (p) {
       if (m.senha && !m.feito) corpo += '<div class="djv-conf"><button type="button" class="djv-ok" data-senha="' + esc(m.senha) + '">🔒 Digitar a senha do Financeiro</button></div>';
       if (m.fim && !m.feito) corpo += '<div class="djv-conf">' + (m.fim === 'orc' || m.fim === 'cmp' ? '<button type="button" class="djv-ok" data-fim="' + m.fim + '|salvar">💾 Salvar</button><button type="button" class="djv-ok" data-fim="' + m.fim + '|pdf">📄 Salvar e gerar PDF</button><button type="button" class="djv-ok" data-fim="' + m.fim + '|email">📧 Salvar e enviar e-mail</button>' : '') + '<button type="button" class="djv-mini" data-fim="' + m.fim + '|ver">✋ Deixa que eu termino</button></div>';
       return '<div class="djv-m ia' + (m.narr ? ' narr' : '') + '"><span class="djv-mava">🤖</span><div class="djv-b">' + corpo + (longo ? '<button type="button" class="djv-vertudo" data-ver="' + res + '">Ver os ' + p.itens.length + ' no painel →</button>' : '')
-        + (res >= 0 && S.res[res] ? '<div class="djv-bacoes">' + botoesAcao(S.res[res].acoes).replace(/data-acao="/g, 'data-res="' + res + '" data-acao="') + '</div>' : '') + '</div></div>';
+        + (res >= 0 && S.res[res] ? '<div class="djv-bacoes">' + botoesAcao(S.res[res].acoes).replace(/data-acao="/g, 'data-res="' + res + '" data-acao="') + '</div>' : '')
+        + (res >= 0 && !m.narr ? '<div class="djv-fb">' + (m.fb ? '<small>' + (m.fb === 'up' ? '👍 obrigado' : '👎 anotado') + '</small>' : '<button type="button" data-fb="' + i + '|1" title="Resposta boa">👍</button><button type="button" data-fb="' + i + '|-1" title="Resposta ruim">👎</button>') + '</div>' : '') + '</div></div>';
     }).join('') + (S.enviando ? '<div class="djv-m ia"><span class="djv-mava">🤖</span><div class="djv-b djv-dig"><i></i><i></i><i></i></div></div>' : '');
     box.scrollTop = box.scrollHeight;
     if (!S._painelFixo) mostrarPainel(S.res.length - 1);
@@ -88294,9 +88299,10 @@ window.__perTxt = function (p) {
     op = op || {};
     q = String(q || '').trim(); if (!q) return;
     if (S.enviando) { S.fila = { q: q, op: op }; return; }
+    var qDito = q; if (!op.reenvio) q = aplicarMem(q);
     if (!op.reenvio && !op.daFila && !S.wiz) { var pp = separarPedidos(q); if (pp.length > 1) { S.hist.push({ de: 'eu', t: q }); S.filaCmd = pp.slice(1); narrar('Certo, são ' + pp.length + ' pedidos. Vou fazer um de cada vez.', { mudo: true }); return enviar(pp[0], { daFila: true, porVoz: op.porVoz }); } }
     var txt = document.querySelector('#djv [data-txt]'); if (txt) { txt.value = ''; txt.style.height = 'auto'; }
-    if (!op.reenvio && !op.daFila) S.hist.push({ de: 'eu', t: q }); else if (op.daFila && S.filaCmd) S.hist.push({ de: 'eu', t: '↳ ' + q, sub: true });
+    if (!op.reenvio && !op.daFila) S.hist.push({ de: 'eu', t: qDito }); else if (op.daFila && S.filaCmd) S.hist.push({ de: 'eu', t: '↳ ' + q, sub: true });
     // 1) no meio de uma conversa guiada (orçamento/compra/OF): a resposta vai para o campo
     if (S.wiz && !op.reenvio) { render(); if (wizResponder(q)) return; }
     // 2) "sim"/"não" para uma ação proposta
@@ -88312,7 +88318,9 @@ window.__perTxt = function (p) {
         var t = String((j && (j.resposta || j.texto)) || 'Não consegui responder agora. Tente de outro jeito.');
         var acoes = (j && j.acoes_tela) || (j && j.navegar ? [j.navegar] : []);
         S.res.push({ pergunta: q, texto: t, acoes: acoes });
-        var msg = { de: 'ia', t: t, res: S.res.length - 1 };
+        var msg = { de: 'ia', t: t, res: S.res.length - 1, origem: (j && j.origem_ia) || '' };
+        if (j && j.origem_ia === 'memoria') carregarMem();
+        if (j && j.origem_ia === 'automacao') setTimeout(function () { checarNotif(false); }, 500);
         if (j && j.precisa_senha) { msg.senha = q; S.res[S.res.length - 1].acoes = []; }
         if (j && j.acao && j.acao.tipo) { S.acoes.push(j.acao); msg.acaoIdx = S.acoes.length - 1; }
         S.hist.push(msg); ultima = t;
@@ -88340,6 +88348,99 @@ window.__perTxt = function (p) {
       narrar('🔓 Senha certa! Já vou te responder.', { mudo: true });
       enviar(q, { reenvio: true });
     });
+  }
+  // ---------- 04/12 ETAPA 1: memória (apelidos/pronúncias), avisos, feedback e laboratório ----------
+  S.mem = []; S.notif = null;
+  function semAc(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+  function carregarMem() { try { window.apiFetch('/api/jarvis/memoria').then(function (r) { return r.json(); }).then(function (j) { if (j && j.ok) S.mem = (j.itens || []).filter(function (m) { return m.status === 'ativo' && (m.meu || m.escopo === 'empresa'); }); }).catch(function () {}); } catch (_) {} }
+  // troca apelido/pronúncia/comando ensinado pelo termo oficial (mesma regra do servidor)
+  function aplicarMem(q) {
+    var subs = (S.mem || []).filter(function (m) { return m.tipo === 'termo' && m.de && m.para; }).sort(function (a, b) { return b.de.length - a.de.length; });
+    if (!subs.length) return q; var t = semAc(q), mudou = false;
+    subs.forEach(function (m) { if (t.indexOf(semAc(m.para)) >= 0) return; var re = new RegExp('(^|[^a-z0-9])' + semAc(m.de).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?=$|[^a-z0-9])', 'g'); if (re.test(t)) { t = t.replace(re, '$1' + m.para); mudou = true; ativ('Memória: “' + m.de + '” = ' + m.para, 'campo'); } });
+    return mudou ? t : q;
+  }
+  function marcarBadge(n) {
+    var b = document.querySelector('#djv [data-nb]'); if (b) { b.hidden = !n; b.textContent = n > 9 ? '9+' : String(n || ''); }
+    var f = document.getElementById('fab-principal'); if (f) f.classList.toggle('djv-tem-aviso', !!n);
+  }
+  function checarNotif(mostrar) {
+    if (!window.apiFetch) return;
+    try { window.apiFetch('/api/jarvis/notificacoes').then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { if (!j || !j.ok) return; S.notif = j; marcarBadge(j.nao_lidas); if (mostrar && j.nao_lidas && window.__djvAberto) mostrarNotif(true); }).catch(function () {}); } catch (_) {}
+  }
+  function mostrarNotif(soNovas) {
+    var j = S.notif || {}, l = (j.itens || []).filter(function (x) { return !soNovas || !x.lida; }).slice(0, 8), al = (j.alertas && j.alertas.itens) || [];
+    var t = l.length ? '🔔 ' + (soNovas ? l.length + ' aviso' + (l.length > 1 ? 's' : '') + ' novo' + (l.length > 1 ? 's' : '') : 'Seus avisos') + ':\n' + l.map(function (x) { var h = new Date(x.em); return '• ' + x.titulo + ' · ' + String(h.getDate()).padStart(2, '0') + '/' + String(h.getMonth() + 1).padStart(2, '0') + ' ' + String(h.getHours()).padStart(2, '0') + ':' + String(h.getMinutes()).padStart(2, '0') + '\n' + String(x.texto || '').split('\n').slice(0, 4).join('\n'); }).join('\n') : '🔔 Nenhum aviso seu ainda.';
+    if (!soNovas && al.length) t += '\n\nAlertas do sistema' + (j.alertas.gerado ? ' (conferidos às ' + new Date(j.alertas.gerado).toTimeString().slice(0, 5) + ')' : '') + ':\n' + al.map(function (a) { return '• ' + (a.nivel === 'alto' ? '🔴 ' : a.nivel === 'medio' ? '🟠 ' : '') + a.texto + (a.ex && a.ex.length ? ' · ' + a.ex.join(' · ') : ''); }).join('\n');
+    if (!soNovas && !l.length) t += '\n💡 Crie avisos falando, por exemplo: "me manda todo dia às 8h as OFs atrasadas" ou "me avisa quando a OF 4706 for concluída".';
+    S.hist.push({ de: 'ia', t: t, narr: true }); salvarHist(); render();
+    if (j.nao_lidas) { window.apiFetch('/api/jarvis/notificacoes/lidas', { method: 'POST', body: {} }).then(function () { if (S.notif) { S.notif.nao_lidas = 0; (S.notif.itens || []).forEach(function (x) { x.lida = true; }); } marcarBadge(0); }).catch(function () {}); }
+    if (S.conversa && soNovas) falar(l.map(function (x) { return x.titulo.replace(/^[^\wÀ-ú]+/, ''); }).join('. '));
+  }
+  setInterval(function () { if (document.visibilityState === 'visible' && logado()) checarNotif(false); }, 5 * 60000);
+  setTimeout(function () { if (logado()) checarNotif(false); }, 20000);
+  function logado() { try { return !!(localStorage.getItem('access_token') || localStorage.getItem('token') || sessionStorage.getItem('token')); } catch (_) { return false; } }
+  function enviarFeedback(i, nota) {
+    var m = S.hist[i]; if (!m || m.fb) return; m.fb = nota > 0 ? 'up' : 'down'; var prev = S.hist[i - 1];
+    var r = m.res != null && S.res[m.res];
+    window.apiFetch('/api/jarvis/feedback', { method: 'POST', body: { nota: nota, pergunta: r ? r.pergunta : (prev && prev.t) || '', resposta: m.t, origem: m.origem || '' } }).catch(function () {});
+    ativ(nota > 0 ? 'Feedback: resposta boa 👍' : 'Feedback: resposta ruim 👎', nota > 0 ? 'ok' : 'aviso');
+    salvarHist(); render();
+    if (nota < 0) narrar('Obrigado, anotei para melhorar. Se quiser me corrigir, diga o certo — por exemplo "lembra que …" ou "quando eu falar X é Y".', { mudo: true });
+  }
+  function modalJv(id, titulo, html) {
+    var old = document.getElementById('djv-ia'); if (old) old.remove();
+    var o = document.createElement('div'); o.id = 'djv-ia'; o.setAttribute('data-tela', id);
+    o.innerHTML = '<div class="djv-ia-box djv-lab"><div class="djv-lab-h"><h3>' + esc(titulo) + '</h3><button type="button" class="djv-mini" data-ia-x>Fechar</button></div><div data-lab-c>' + (html || 'Carregando…') + '</div></div>';
+    document.getElementById('djv').appendChild(o);
+    o.addEventListener('click', function (e) { if (e.target === o || e.target.closest('[data-ia-x]')) o.remove(); });
+    return o;
+  }
+  function telaMemoria() {
+    var o = modalJv('mem', 'Memória e automações'), c = o.querySelector('[data-lab-c]');
+    function carregar() {
+      Promise.all([window.apiFetch('/api/jarvis/memoria').then(function (r) { return r.json(); }), window.apiFetch('/api/jarvis/automacoes').then(function (r) { return r.json(); })]).then(function (rs) {
+        var m = rs[0] || {}, a = rs[1] || {}, it = m.itens || [], au = (a.itens || []);
+        S.mem = it.filter(function (x) { return x.status === 'ativo' && (x.meu || x.escopo === 'empresa'); });
+        c.innerHTML = '<p>O que o Jarvis aprendeu. Tudo complementa o sistema — nunca muda regras ou dados oficiais. Ensine falando: “quando eu falar Ripke é o cliente Móveis Ripke”, “lembra que …”. Para valer para todos, diga “… para todos” (o administrador aprova).</p>'
+          + '<h4>Memória (' + it.length + ')</h4>' + (it.length ? it.map(function (x) {
+            var pode = x.meu || m.admin, tag = (x.escopo === 'empresa' ? (x.status === 'pendente' ? '<span class="pend">empresa · aguardando aprovação</span>' : '<span>empresa</span>') : '<span>só você</span>') + (x.autor ? '<span>' + esc(x.autor) + '</span>' : '');
+            return '<div class="djv-lab-it" data-mid="' + esc(x.id) + '">' + (x.tipo === 'termo' ? '<div class="djv-lab-ed"><input data-ed="de" value="' + esc(x.de) + '"' + (pode ? '' : ' disabled') + '><b>=</b><input data-ed="para" value="' + esc(x.para) + '"' + (pode ? '' : ' disabled') + '></div>' : '<div class="djv-lab-ed"><input data-ed="texto" value="' + esc(x.texto) + '"' + (pode ? '' : ' disabled') + '></div>')
+              + '<div class="djv-lab-tg">' + tag + (pode ? '<button type="button" class="djv-mini" data-m="editar">Salvar</button><button type="button" class="djv-mini" data-m="apagar">Apagar</button>' : '') + (m.admin && x.status === 'pendente' ? '<button type="button" class="djv-mini ok" data-m="aprovar">Aprovar</button><button type="button" class="djv-mini" data-m="recusar">Só para quem ensinou</button>' : '') + '</div></div>';
+          }).join('') : '<p class="vz">Nada ainda.</p>')
+          + '<h4>Automações (' + au.length + ')</h4>' + (au.length ? au.map(function (x) { return '<div class="djv-lab-it" data-aid="' + esc(x.id) + '"><div><b>' + esc(x.descricao) + '</b>' + (m.admin && x.nome ? ' <small>· ' + esc(x.nome) + '</small>' : '') + (x.erro ? '<small class="er"> · erro: ' + esc(x.erro) + '</small>' : '') + '</div><div class="djv-lab-tg"><span>' + (x.ativo ? 'ativa' : 'pausada') + (x.ult ? ' · última ' + esc(x.ult.split('-').reverse().join('/')) : '') + '</span><button type="button" class="djv-mini" data-a="' + (x.ativo ? 'pausar' : 'ligar') + '">' + (x.ativo ? 'Pausar' : 'Ligar') + '</button><button type="button" class="djv-mini" data-a="apagar">Apagar</button></div></div>'; }).join('') : '<p class="vz">Nenhuma. Ex.: “me manda todo dia às 8h as OFs atrasadas”.</p>');
+      }).catch(function () { c.textContent = 'Não consegui carregar.'; });
+    }
+    carregar();
+    c.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-m],[data-a]'); if (!b) return;
+      var it = b.closest('[data-mid],[data-aid]'); b.disabled = true;
+      if (b.hasAttribute('data-m')) {
+        var ac = b.getAttribute('data-m'), body = { acao: ac }; if (ac === 'apagar' && !confirm('Apagar este item da memória do Jarvis?')) { b.disabled = false; return; }
+        it.querySelectorAll('[data-ed]').forEach(function (i) { body[i.getAttribute('data-ed')] = i.value.trim(); });
+        window.apiFetch('/api/jarvis/memoria/' + encodeURIComponent(it.getAttribute('data-mid')), { method: 'POST', body: body }).then(function (r) { return r.json(); }).then(function (j) { ativ(j.ok ? 'Memória: ' + ac : 'Memória: falhou (' + (j.error || '') + ')', j.ok ? 'ok' : 'erro'); carregar(); }).catch(function () { b.disabled = false; });
+      } else {
+        var aa = b.getAttribute('data-a'); if (aa === 'apagar' && !confirm('Apagar esta automação?')) { b.disabled = false; return; }
+        window.apiFetch('/api/jarvis/automacoes/' + encodeURIComponent(it.getAttribute('data-aid')), { method: 'POST', body: { acao: aa } }).then(function (r) { return r.json(); }).then(function (j) { ativ(j.ok ? 'Automação: ' + aa : 'Automação: falhou', j.ok ? 'ok' : 'erro'); carregar(); }).catch(function () { b.disabled = false; });
+      }
+    });
+  }
+  function telaLab() {
+    var o = modalJv('lab', 'Laboratório de inteligência'), c = o.querySelector('[data-lab-c]');
+    window.apiFetch('/api/jarvis/lab').then(function (r) { return r.json().then(function (j) { return { st: r.status, j: j }; }); }).then(function (x) {
+      var j = x.j; if (!j || !j.ok) { c.textContent = x.st === 403 ? 'Só o administrador vê o laboratório.' : 'Não consegui carregar.'; return; }
+      var h = j.hoje || {}, top = function (ob, n) { return Object.keys(ob || {}).sort(function (a, b) { return ob[b] - ob[a]; }).slice(0, n || 8).map(function (k) { return esc(k) + ' <b>' + ob[k] + '</b>'; }).join(' · ') || '—'; };
+      var dias = Object.keys(j.dias || {}).sort().reverse().slice(0, 7);
+      c.innerHTML = '<p>Só dados reais deste servidor. Custo: <b>' + esc(j.custo) + '</b>. Servidor: ' + j.servidor.memoria_mb + ' MB de memória · no ar há ' + String(j.servidor.no_ar_h).replace('.', ',') + ' h.</p>'
+        + '<div class="djv-lab-k"><div><small>Perguntas hoje</small><b>' + (h.perguntas || 0) + '</b></div><div><small>Tempo médio</small><b>' + (h.latencia_media_ms != null ? h.latencia_media_ms + ' ms' : '—') + '</b></div><div><small>Lentas (&gt;3 s)</small><b>' + (h.lentas || 0) + '</b></div><div><small>Sem resposta</small><b>' + (h.erros || 0) + '</b></div><div><small>👍 / 👎</small><b>' + j.feedback.positivos + ' / ' + j.feedback.negativos + '</b></div><div><small>Memória usada</small><b>' + (h.memoria_usada || 0) + '</b></div></div>'
+        + '<h4>Quem respondeu hoje</h4><p>' + top(h.origens) + '</p><h4>Ferramentas mais usadas</h4><p>' + top(h.ferramentas) + '</p><h4>Voz → texto hoje</h4><p>' + top(h.stt) + '</p>'
+        + (dias.length ? '<h4>Últimos dias</h4><table class="djv-lab-t"><tr><th>Dia</th><th>Perguntas</th><th>Tempo médio</th><th>Lentas</th><th>Sem resp.</th></tr>' + dias.map(function (d) { var v = j.dias[d]; return '<tr><td>' + d.split('-').reverse().slice(0, 2).join('/') + '</td><td>' + v.perguntas + '</td><td>' + (v.perguntas ? Math.round(v.latSoma / v.perguntas) + ' ms' : '—') + '</td><td>' + (v.lentas || 0) + '</td><td>' + (v.erros || 0) + '</td></tr>'; }).join('') + '</table>' : '')
+        + '<h4>Respostas marcadas como ruins</h4>' + (j.feedback.ultimos_negativos.length ? j.feedback.ultimos_negativos.map(function (f) { return '<div class="djv-lab-it"><div><b>' + esc(f.pergunta) + '</b><small> · ' + esc(f.nome || '') + ' · ' + esc(String(f.em).slice(0, 10).split('-').reverse().join('/')) + '</small></div><small>' + esc(String(f.resposta).slice(0, 220)) + '</small></div>'; }).join('') : '<p class="vz">Nenhuma.</p>')
+        + '<h4>Memória</h4><p>' + j.memoria.total + ' itens (' + j.memoria.termos + ' apelidos/pronúncias, ' + j.memoria.fatos + ' fatos/preferências) · ' + j.memoria.pendentes.length + ' aguardando aprovação <button type="button" class="djv-mini" data-x2="mem">Revisar</button></p>'
+        + '<h4>Automações</h4><p>' + (j.automacoes.length ? j.automacoes.map(function (a) { return esc(a.descricao) + ' <small>(' + esc(a.nome || '') + (a.ativo ? '' : ', pausada') + ')</small>'; }).join('<br>') : 'Nenhuma.') + '</p>'
+        + '<h4>Alertas automáticos</h4><p>' + (((j.alertas || {}).itens || []).map(function (a) { return esc(a.texto); }).join('<br>') || 'Ainda não gerados (rodam a cada 30 min, das 6h às 21h).') + '</p>';
+      c.addEventListener('click', function (e) { if (e.target.closest('[data-x2="mem"]')) telaMemoria(); });
+    }).catch(function () { c.textContent = 'Não consegui carregar.'; });
   }
   // ---------- 04/12: conectar a IA local gratuita (Ollama no computador da empresa) — só administrador ----------
   function telaIA() {
@@ -89046,6 +89147,7 @@ window.__perTxt = function (p) {
     if (!S.res.length && S.hist.length) S.hist.forEach(function (m, i) { if (m.de === 'ia') { var prev = S.hist[i - 1]; S.res.push({ pergunta: prev ? prev.t : '', texto: m.t, acoes: [] }); m.res = S.res.length - 1; } });
     d.classList.remove('mini');
     render(); atualizarVoz();
+    carregarMem(); checarNotif(true);
     diag('abrir'); if (!S.__st) { S.__st = 1; window.apiFetch('/api/jarvis/status').then(function (r) { return r.json(); }).then(function (j) { if (j && j.ok) S.vozServ = j.voz_servidor ? true : false; var sm = d.querySelector('.djv-marca small'); if (sm && j && j.ok) sm.textContent = (j.ia_conectada ? '🧠 IA local conectada (' + j.modelo + ')' : '⚙️ Motor do sistema') + ' · ' + j.ferramentas.length + ' ferramentas · OFs, estoque, compras, clientes, qualidade, financeiro (com senha)'; }).catch(function () {}); }
     setTimeout(function () { var t = d.querySelector('[data-txt]'); if (t && window.innerWidth >= 900) t.focus(); }, 60);
     if (typeof q === 'string' && q.trim()) enviar(q);
@@ -89145,6 +89247,11 @@ window.__perTxt = function (p) {
     + '#djv .djv-painel,#djv .djv-ativ{background:var(--js);border-left:1px solid var(--jl)}#djv .djv-ph{border-bottom:1px solid var(--jl);padding:14px 16px}#djv .djv-ph b{font-weight:600;font-size:14px}#djv .djv-ph small{display:block;color:var(--jt2);font-size:12px}'
     + '#djv .djv-ativ{display:none;width:340px;flex:0 0 340px;overflow:auto}#djv.ver-ativ .djv-ativ{display:block}#djv.ver-ativ .djv-painel{display:none}#djv .djv-al{list-style:none;margin:0;padding:10px 14px 30px}#djv .djv-al li{display:grid;grid-template-columns:62px 1fr;gap:8px;padding:8px 0;border-bottom:1px solid var(--jl);font-size:13px;line-height:1.45}#djv .djv-al time{color:var(--jt2);font-variant-numeric:tabular-nums;font-size:12px}#djv .djv-al li.run span::before{content:"●";color:var(--ja);margin-right:6px;font-size:9px;vertical-align:middle}#djv .djv-al li.erro span{color:#ef4444}#djv .djv-al li.aviso span{color:#f59e0b}#djv .djv-al li.campo span{color:var(--jt2)}#djv .djv-al li.vazio{display:block;color:var(--jt2)}'
     + '#djv-ia .djv-ia-box{background:var(--jb,#111);font-family:inherit}#djv-ia .djv-ia-provs{display:grid;gap:10px;max-height:52vh;overflow:auto}#djv-ia .djv-ia-p{border:1px solid var(--jl,#333);border-radius:12px;padding:10px 12px;display:grid;gap:4px}#djv-ia .djv-ia-ph{display:flex;justify-content:space-between;gap:8px}#djv-ia .djv-ia-ph span{font-size:12px;color:var(--jt2,#999)}#djv-ia .djv-ia-ph span.ok{color:#22c55e}#djv-ia small{color:var(--jt2,#999);font-size:12px;line-height:1.4}#djv-ia small.er{color:#ef4444}#djv-ia .djv-ia-in{display:flex;gap:6px;flex-wrap:wrap}#djv-ia .djv-ia-in input{flex:1 1 180px}#djv-ia .djv-ia-ck{display:flex!important;align-items:flex-start;gap:10px;text-align:left;font-weight:500!important;grid-template-columns:none!important}#djv-ia .djv-ia-ck input{width:18px!important;height:18px!important;min-height:0!important;flex:0 0 18px;margin:2px 0 0;accent-color:#3b82f6}'
+    + '#djv .djv-sino{position:relative}#djv .djv-sino i{position:absolute;top:4px;right:3px;min-width:15px;height:15px;border-radius:999px;background:var(--ja);color:#fff;font:600 10px/15px Inter,sans-serif;font-style:normal;padding:0 3px}#fab-principal.djv-tem-aviso{position:relative}#fab-principal.djv-tem-aviso::after{content:"";position:absolute;top:4px;right:4px;width:11px;height:11px;border-radius:50%;background:#3b82f6;border:2px solid var(--bg,#0b0f17)}'
+    + '#djv .djv-fb{display:flex;gap:2px;margin-top:6px;opacity:.55}#djv .djv-m.ia:hover .djv-fb{opacity:1}#djv .djv-fb button{width:30px;height:28px;min-height:0;border:0;border-radius:8px;background:transparent;cursor:pointer;font-size:14px;padding:0;filter:grayscale(1)}#djv .djv-fb button:hover{background:var(--js2);filter:none}#djv .djv-fb small{color:var(--jt2);font-size:12px}'
+    + '#djv-ia .djv-lab{width:min(720px,100%)}#djv-ia .djv-lab-h{display:flex;justify-content:space-between;align-items:center;gap:10px}#djv-ia .djv-lab h4{margin:14px 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--jt2,#999)}#djv-ia .djv-lab p{font-size:13.5px;margin:0;line-height:1.5}#djv-ia .djv-lab p.vz{color:var(--jt2,#999)}'
+    + '#djv-ia .djv-lab-it{border:1px solid var(--jl,#333);border-radius:12px;padding:8px 10px;margin:6px 0;display:grid;gap:6px;font-size:13.5px}#djv-ia .djv-lab-ed{display:flex;gap:6px;align-items:center}#djv-ia .djv-lab-ed input{flex:1;min-width:0;min-height:38px!important;font-size:15px!important}#djv-ia .djv-lab-tg{display:flex;flex-wrap:wrap;gap:6px;align-items:center}#djv-ia .djv-lab-tg span{font-size:12px;color:var(--jt2,#999);padding:2px 8px;border-radius:999px;background:var(--js2,#222)}#djv-ia .djv-lab-tg span.pend{color:#f59e0b}#djv-ia .djv-lab-tg .djv-mini{min-height:32px;padding:0 10px;border-radius:999px}#djv-ia .djv-lab-tg .djv-mini.ok{color:#22c55e}'
+    + '#djv-ia .djv-lab-k{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-top:10px}#djv-ia .djv-lab-k div{border:1px solid var(--jl,#333);border-radius:12px;padding:10px}#djv-ia .djv-lab-k small{display:block}#djv-ia .djv-lab-k b{font-size:20px;font-weight:600}#djv-ia .djv-lab-t{width:100%;border-collapse:collapse;font-size:13px}#djv-ia .djv-lab-t th,#djv-ia .djv-lab-t td{text-align:left;padding:6px;border-bottom:1px solid var(--jl,#333)}#djv-ia .djv-lab-t th{color:var(--jt2,#999);font-weight:500}'
     + '#djv .djv-conf .djv-ok{background:var(--jt);color:var(--jb);border-radius:999px;min-height:38px}#djv .djv-conf .djv-mini{border-radius:999px}'
     // voz: esfera minimalista que reage ao áudio
     + '#djv.voz-on .djv-voz{background:var(--jb)!important;gap:22px}#djv .djv-vz-top{text-align:center}#djv .djv-vz-top b{font-size:22px;font-weight:650;letter-spacing:-.02em;display:block}#djv .djv-vz-top small{color:var(--jt2);font-size:14px}#djv .djv-vz-est{display:none}'

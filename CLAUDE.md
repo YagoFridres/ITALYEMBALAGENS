@@ -37,6 +37,26 @@ com **custo adicional obrigatório de R$ 0,00**. Vale para todas as atualizaçõ
 - Voz: Piper (fala) e whisper.cpp (ouvir) no próprio VPS; Groq Whisper só com autorização do administrador.
 - Documentação: `docs/JARVIS.md`.
 
+## DIRETRIZES — EVOLUÇÃO MÁXIMA DE INTELIGÊNCIA (permanentes)
+
+- Um único Jarvis por fora; por dentro, especialistas (produção, comercial, financeiro, estoque, compras) usando os
+  mesmos modelos gratuitos. Roteamento por complexidade: regra/consulta primeiro, IA só quando precisa (não gastar tokens).
+- Nunca inventar clientes, OFs, máquinas, números, valores ou datas; nunca alterar números/datas em silêncio.
+  Na dúvida, perguntar. Mostrar valor atual × valor proposto antes de mudar algo.
+- Memória e aprendizado (apelidos, pronúncias, fatos, comandos, correções) ficam no banco; o usuário pode ver,
+  editar e apagar. Conhecimento da empresa ensinado por um usuário só vale para todos depois de aprovado pelo admin.
+  A memória nunca substitui regras oficiais do ERP.
+- Inteligência proativa (alertas, previsões, briefings, automações) por regras e estatística no servidor, leve,
+  só leitura, sem tokens de IA.
+- Modo simulação nunca grava nada.
+- Desempenho do ERP é prioridade absoluta: medir antes e depois de cada etapa; nada pesado no VPS.
+- O Jarvis nunca altera código-fonte nem infraestrutura por conta própria.
+- Autonomia para decisões técnicas reversíveis. **Pedir autorização** para: criar contas externas, configurar
+  credenciais, enviar dados da empresa a terceiros, alterar regras de negócio, operações irreversíveis, mudanças
+  relevantes de infraestrutura, publicar em produção.
+- Trabalho em etapas, com ponto de restauração (commit) e testes reais. Relatório por etapa: implementado, testado,
+  resultados, problemas, correções, impacto no desempenho, recursos usados, custo (R$ 0,00), limitações, próxima etapa.
+
 ## Outras regras do projeto
 - Repositório público: nada de segredos ou dados de negócio em commits (dados vão para o banco via `/api/configuracoes`).
 - Não mexer em produção nem fazer merge sem aprovação. Testar no servidor de teste sem salvar dados de teste.
