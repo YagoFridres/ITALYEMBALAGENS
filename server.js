@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204134142';
-const SW_RUNTIME_VERSION = '20261204134142';
+const PATCH_RUNTIME_VERSION = '20261204134320';
+const SW_RUNTIME_VERSION = '20261204134320';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -35716,7 +35716,7 @@ async function _jarvisLocal({ pergunta, nome, admin, fin }) {
   if ((temQualquer('chapa', 'chapas', 'retalho', 'retalhos') || (mMed && temQualquer('estoque', 'tem'))) && !temQualquer('compra', 'comprar')) {
     let l = await _jlTabela('chapas_estoque_v2').catch(() => []);
     if (mMed) { const a1 = mMed[1], b1 = mMed[2]; l = l.filter((c) => { const t = _jlNorm(c.tamanho).replace(/\s/g, ''); return t.includes(a1 + 'x' + b1) || t.includes(b1 + 'x' + a1); }); }
-    const resto = _jlTermos(n.replace(/\b\d{2,4}\s*x\s*\d{2,4}\b/, '')).filter((w) => !/^(chapa|chapas|retalho|retalhos|estoque|tem|medida|tamanho|quantas|quantos|qtd|quantidade|ainda)$/.test(w));
+    const resto = _jlTermos(n.replace(/\b\d{2,4}\s*x\s*\d{2,4}\b/, '')).filter((w) => !/^(chapa|chapas|retalho|retalhos|estoque|tem|tende|temos|tenho|medida|tamanho|quantas|quantos|qtd|quantidade|ainda|nao|sim|eu|quero|queria|saber|sabe|me|fala|diz|mostra|existe|ha|essa|esta|dessa|desta|da|do|de|das|dos|no|na|em|uma|um|ver|preciso|jarvis|ai|ae|ok|entao)$/.test(w));
     if (resto.length) { const f2 = l.filter((c) => _jvMatchTexto([c.fornecedor, c.nomenclatura, c.nome, c.categoria, c.tamanho, c.cliente, c.gramatura], resto.join(' '))); if (f2.length) l = f2; }
     if (temQualquer('retalho', 'retalhos')) { const f3 = l.filter((c) => /retalho/i.test(String(c.categoria || c.nome || ''))); if (f3.length) l = f3; }
     const comSaldo = l.filter((c) => Number(c.quantidade_atual ?? c.quantidade) > 0).sort((a, b) => Number(b.quantidade_atual ?? b.quantidade) - Number(a.quantidade_atual ?? a.quantidade));

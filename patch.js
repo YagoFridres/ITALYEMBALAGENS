@@ -88296,7 +88296,7 @@ window.__perTxt = function (p) {
       .then(function () {
         S.enviando = false; salvarHist(); render(); var t2 = document.querySelector('#djv [data-txt]'); if (t2 && window.innerWidth >= 900 && !S.conversa) t2.focus();
         if (S.fila) { var fq = S.fila; S.fila = null; setTimeout(function () { enviar(fq.q, fq.op); }, 30); return; }
-        if (S.wiz && S.wiz.pausado) { S.wiz.pausado = false; var pw = wizPasso(); if (pw) setTimeout(function () { narrar('Voltando: ' + (typeof pw.pergunta === 'function' ? pw.pergunta(S.wiz) : pw.pergunta) + ' Ou diga cancelar para sair.', { wizq: true }); }, falarDepois ? 2500 : 300); }
+        if (S.wiz && S.wiz.pausado) { S.wiz.pausado = false; var pw = wizPasso(); if (pw) setTimeout(function () { narrar('Voltando: ' + String(typeof pw.pergunta === 'function' ? pw.pergunta(S.wiz) : pw.pergunta).replace(/^(Abri[^.]*\.|Vamos lá!)\s*/, '') + ' Ou diga cancelar para sair.', { wizq: true }); }, falarDepois ? 2500 : 300); }
         var vtx = document.querySelector('#djv [data-vz-txt]'); if (vtx && ultima) { vtx.textContent = ultima.split('\n').slice(0, 8).join('\n'); vtx.classList.remove('eu'); }
         if (falarDepois && ultima) falar(ultima.split('\n').slice(0, 6).join('. '), function () { if (S.conversa && window.__djvAberto && !document.getElementById('ds-fin-senha')) ouvir(); });
       });
@@ -88478,7 +88478,7 @@ window.__perTxt = function (p) {
     var q = nrm(txt).replace(/[^a-z0-9 ]/g, '').replace(/\b(o|a|do|da|de|e|cliente|fornecedor|empresa)\b/g, ' ').replace(/\s+/g, ' ').trim(); if (q.length < 3) return [];
     var qs = q.replace(/\s/g, '');
     return lista.map(function (x) { var n = nrm(campo ? x[campo] : x).replace(/[^a-z0-9 ]/g, ''), best = 0; [n.replace(/\s/g, '')].concat(n.split(' ').filter(function (w) { return w.length > 2; })).forEach(function (t) { var r = 1 - lev(qs, t) / Math.max(qs.length, t.length); if (r > best) best = r; }); return { x: x, r: best }; })
-      .filter(function (o) { return o.r >= 0.55; }).sort(function (a, b) { return b.r - a.r; }).map(function (o) { return o.x; });
+      .filter(function (o) { return o.r >= 0.55; }).sort(function (a, b) { return b.r - a.r; }).map(function (o) { o.x.__som = o.r; return o.x; });
   }
   var CACHE_CLI = null;
   function clientes() { if (CACHE_CLI) return Promise.resolve(CACHE_CLI); return window.apiFetch('/api/clientes').then(function (r) { return r.json(); }).then(function (j) { CACHE_CLI = (j && (j.data || j)) || []; return CACHE_CLI; }).catch(function () { return []; }); }
@@ -88547,7 +88547,7 @@ window.__perTxt = function (p) {
     { id: 'cliente', pergunta: 'Para qual cliente é o orçamento?', ja: function (w) { return w.d.cliente_nome && !w.d.__cliOk ? null : null; },
       ler: function (t, w) {
         if (w.d.__opcoes) { var s = nrm(t), ord = ['primeiro', 'segundo', 'terceiro'].findIndex(function (x) { return s.indexOf(x) >= 0; }); var esc0 = ord >= 0 ? w.d.__opcoes[ord] : parecidos(t, w.d.__opcoes, 'nome')[0]; if (sim(t) && w.d.__opcoes.length === 1) esc0 = w.d.__opcoes[0]; if (nao(t) && w.d.__opcoes.length === 1 && !w.d.__livre) { w.d.__opcoes = null; return { perguntar: 'Então me fala o nome do cliente de novo.' }; } if (w.d.__livre && sim(t)) { var lv = w.d.__livre; w.d.__opcoes = null; w.d.__livre = null; return { v: { nome: lv } }; } if (w.d.__livre && nao(t)) { w.d.__opcoes = null; w.d.__livre = null; return { perguntar: 'Então fala o nome do cliente de novo, devagar.' }; } if (esc0) { w.d.__opcoes = null; return { v: esc0 }; } }
-        return clientes().then(function (l) { var p = parecidos(t, l, 'nome').slice(0, 3); if (!p.length) p = parecidosSom(t, l, 'nome').slice(0, 3); w.d.__opcoes = p; w.d.__livre = null;
+        return clientes().then(function (l) { var p = parecidos(t, l, 'nome').slice(0, 3), ps = parecidosSom(t, l, 'nome').slice(0, 3); if (ps.length && ps[0].__som >= 0.72 && (!p.length || nrm(p[0].nome) !== nrm(t))) p = (ps.length > 1 && ps[1].__som >= 0.72) ? ps : [ps[0]]; else if (!p.length) p = ps; w.d.__opcoes = p; w.d.__livre = null;
           if (!p.length) { w.d.__livre = String(t).trim().toUpperCase(); w.d.__opcoes = []; return { perguntar: 'Não achei "' + w.d.__livre + '" no cadastro. Deixo esse nome escrito assim mesmo?' }; }
           if (p.length === 1 || nrm(p[0].nome) === nrm(t)) { w.d.__opcoes = [p[0]]; return { perguntar: 'Achei ' + p[0].nome + (p[0].cidade ? ', de ' + p[0].cidade : '') + '. É esse?' }; }
           return { perguntar: 'Achei ' + p.map(function (c, i) { return (['o primeiro, ', 'o segundo, ', 'o terceiro, '][i]) + c.nome; }).join('; ') + '. Qual deles?' }; });
