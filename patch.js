@@ -2142,12 +2142,12 @@ try {
     if (RR_HIST) return Promise.resolve(RR_HIST);
     return rrFetchJson('/api/configuracoes/vendas_historico').then(function (j) {
       var d = j && j.data !== undefined ? j.data : j; d = d && typeof d === 'object' ? d : {};
-      var H = { v: {}, c: {}, roni: {}, notas: Array.isArray(d.notas) ? d.notas : [], tem: {} };
+      var H = { v: {}, c: {}, roni: {}, notas: Array.isArray(d.notas) ? d.notas : [], tem: {}, desde: String(d.sistema_desde || '2026-04') };
       (d.vendas || []).forEach(function (x) { H.v[x.ano + '-' + x.mes + '-' + x.emp] = Number(x.valor) || 0; H.tem[x.ano + '-' + x.mes] = 1; });
-      (d.custos || []).forEach(function (x) { H.c[x.ano + '-' + x.mes + '-' + x.emp] = Number(x.valor) || 0; });
+      (d.custos || []).forEach(function (x) { if (x.tipo && x.tipo !== 'producao') return; var kc = x.ano + '-' + x.mes + '-' + x.emp; H.c[kc] = (H.c[kc] || 0) + (Number(x.valor) || 0); });
       (d.roni || []).forEach(function (x) { H.roni[x.ano + '-' + x.mes] = Number(x.valor) || 0; });
       RR_HIST = H; return H;
-    }).catch(function () { return { v: {}, c: {}, roni: {}, notas: [], tem: {} }; });
+    }).catch(function () { return { v: {}, c: {}, roni: {}, notas: [], tem: {}, desde: '2026-04' }; });
   }
   var RR_EMP3 = [['E1', 'Italy Embalagens', /ITALY/i], ['E2', 'Cartoeste', /CARTOESTE/i], ['E3', 'Oestepack', /OESTEPACK/i]];
   var RR_MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
@@ -2158,9 +2158,9 @@ try {
     for (var i = 0; i < meses.length; i += 4) {
       out = out.concat(await Promise.all(meses.slice(i, i + 4).map(function (mm) {
         var k = mm.a + '-' + mm.m, inteiro = mm.ini.slice(8) === '01' && mm.fim === rrFimMes(mm.a, mm.m);
-        if (H.tem[k] && inteiro) return Promise.resolve({ fonte: 'hist', v: RR_EMP3.map(function (e) { return H.v[k + '-' + e[0]] || 0; }) });
+        // meses antes do sistema começar: planilha; dali em diante: sempre o sistema
+        if (mm.ini.slice(0, 7) < H.desde) return Promise.resolve(inteiro || H.tem[k] ? { fonte: 'hist', v: RR_EMP3.map(function (e) { return H.v[k + '-' + e[0]] || 0; }) } : { fonte: 'hist', v: [0, 0, 0] });
         if (mm.ini > hoje) return Promise.resolve({ futuro: true });
-        if (mm.fim < '2026-01-01') return Promise.resolve({ fonte: 'hist', v: RR_EMP3.map(function (e) { return H.v[k + '-' + e[0]] || 0; }) }); // antes do sistema: só a planilha
         return rrFetchJson('/api/relatorios/vendas-por-empresa?data_inicio=' + encodeURIComponent(mm.ini) + '&data_fim=' + encodeURIComponent(mm.fim)).then(function (j) {
           return { fonte: 'sis', ofs: Number(j && j.resumo && j.resumo.total_ofs || 0) || 0, v: RR_EMP3.map(function (e) { var r = rrList(j, ['rows', 'data']).filter(function (x) { return e[2].test(String(x && (x.empresa_nome || x.empresa) || '')); })[0]; return Number(r && r.valor_vendido || 0) || 0; }) };
         }).catch(function () { return { erro: true }; });
@@ -69091,6 +69091,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       try { (function(){ var b=document.getElementById('cc-tab-3'); if(b) b.onclick=function(){ state.aba=3; render(); loadCentros(); }; })(); } catch(_){}
       try { (function(){ var b=document.getElementById('cc-tab-4'); if(b) b.onclick=function(){ state.aba=4; render(); loadCustoOFs(); }; })(); } catch(_){}
       try { (function(){ var b=document.getElementById('cc-tab-5'); if(b) b.onclick=function(){ state.aba=5; render(); loadHistorico(); }; })(); } catch(_){}
+      try { (function(){ var b=document.getElementById('cc-tab-6'); if(b) b.onclick=function(){ state.aba=6; render(); }; })(); } catch(_){}
       try { (function(){ var b=document.getElementById('cc-mes-ant'); if(b) b.onclick=function(){ state.competencia=mesAnterior(state.competencia)||state.competencia; render(); recarregarPorAba(); }; })(); } catch(_){}
       try { (function(){ var b=document.getElementById('cc-mes-seg'); if(b) b.onclick=function(){ state.competencia=mesSeguinte(state.competencia)||state.competencia; render(); recarregarPorAba(); }; })(); } catch(_){}
       try { (function(){ var b=document.getElementById('cc-mes-hoje'); if(b) b.onclick=function(){ state.competencia=(new Date()).toISOString().slice(0,7); render(); recarregarPorAba(); }; })(); } catch(_){}
@@ -69623,8 +69624,9 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
           + '  <div id="cc-tab-3" class="ccustos-tab ' + (state.aba===3?'is-active':'') + '">🏢 Centros de Custo</div>'
           + '  <div id="cc-tab-4" class="ccustos-tab ' + (state.aba===4?'is-active':'') + '">📦 Custo por OF</div>'
           + '  <div id="cc-tab-5" class="ccustos-tab ' + (state.aba===5?'is-active':'') + '">📈 Histórico Comparativo</div>'
+          + '  <div id="cc-tab-6" class="ccustos-tab ' + (state.aba===6?'is-active':'') + '">📚 Vendas e Custos (desde 2011)</div>'
           + '</div>'
-          + '<div class="ccustos-mes-carousel">'
+          + '<div class="ccustos-mes-carousel"' + (state.aba===6?' style="display:none"':'') + '>'
           + '  <button class="ccustos-mes-btn" id="cc-mes-ant">← Mês Anterior</button>'
           + '  <div class="ccustos-mes-label">' + esc(nomeComp(state.competencia)) + '</div>'
           + '  <button class="ccustos-mes-btn" id="cc-mes-seg">Próximo Mês →</button>'
@@ -69636,9 +69638,11 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
         else if (state.aba === 3) bodyHtml = htmlAba3();
         else if (state.aba === 4) bodyHtml = htmlAba4();
         else if (state.aba === 5) bodyHtml = htmlAba5();
+        else if (state.aba === 6) bodyHtml = '<div id="dvh-host"></div>';
         host.innerHTML = '<div id="page-central-custos" class="ccustos-wrap">' + abasHtml + bodyHtml + '</div>';
         try { bindEventos(host); } catch(e) { try { console.error('[CCUSTOS] bind:',e); } catch(_){} }
         if (state.aba === 1) try { setTimeout(renderGrafCategoria, 50); } catch(_){}
+        if (state.aba === 6) try { if (window.dsVendasCustosTela) window.dsVendasCustosTela(document.getElementById('dvh-host')); } catch(_){}
       } catch (e) {
         try { console.error('[CCUSTOS] render fatal:', e); } catch(_){}
         try {
@@ -88019,6 +88023,271 @@ window.__perTxt = function (p) {
     + '@media (max-width:1099px){.djv-corpo,#djv.sem-painel .djv-corpo{grid-template-columns:minmax(0,1fr)}.djv-areas{display:none}.djv-painel{position:absolute;inset:66px 0 0 0;z-index:3;display:none}#djv.ver-painel .djv-painel{display:flex}#djv.ver-painel .djv-ph::after{content:"toque em 🗂 Painel para voltar";display:block;font-size:12px;color:#a78bfa;margin-top:4px}.djv-bv-g{grid-template-columns:1fr 1fr}.djv-marca small{display:none}}'
     + '@media (max-width:600px){.djv-top{padding:10px 12px}.djv-tb{padding:0 10px;font-size:13px}.djv-tb[data-x="limpar"]{font-size:0}.djv-tb[data-x="limpar"]::before{content:"✨";font-size:16px}.djv-b{font-size:14px}.djv-m.eu .djv-b{max-width:88%}.djv-bv h2{font-size:21px}}'
     + 'html[data-theme="light"] #djv{background:#f4f6fb}html[data-theme="light"] .djv-li{background:#f1f5f9}html[data-theme="light"] .djv-chip.w{color:#b91c1c}html[data-theme="light"] .djv-chip.u{color:#b45309}';
+  document.head.appendChild(css);
+})();
+
+
+/* ===== 04/12: VENDAS E CUSTOS DESDE 2011 — planilha de vendas (meses antes do sistema) + sistema (dali em diante).
+ * Central de Custos › "📚 Vendas e Custos": gráfico explicativo, tabela, lançar outros custos. Comissões: mostra as
+ * vendas dos meses antigos (da planilha). Os dados ficam em /api/configuracoes/vendas_historico. ===== */
+(function () {
+  if (window.__dsVendasHist) return; window.__dsVendasHist = true;
+  var CH = 'vendas_historico';
+  var EMP = [['E1', 'Italy Embalagens', '#3b82f6', /ITALY/i], ['E2', 'Cartoeste', '#f59e0b', /CARTOESTE/i], ['E3', 'Oestepack', '#10b981', /OESTEPACK/i]];
+  var MES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+  var MESL = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+  var TIPOS = [['producao', 'Custo de produção'], ['folha', 'Folha de pagamento'], ['energia', 'Energia elétrica'], ['papel', 'Papel / chapas'], ['manutencao', 'Manutenção'], ['frete', 'Fretes / combustível'], ['impostos', 'Impostos'], ['outros', 'Outros']];
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function money(v) { return 'R$ ' + (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function curto(v) { v = Number(v) || 0; var a = Math.abs(v); return a >= 1e6 ? 'R$ ' + (v / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + ' mi' : a >= 1e3 ? 'R$ ' + (v / 1e3).toLocaleString('pt-BR', { maximumFractionDigits: 0 }) + ' mil' : money(v); }
+  function pct(a, b) { return b > 0 ? (a / b * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%' : '—'; }
+  function toast(m, c) { try { window.toast(m, c); } catch (_) {} }
+  function hojeYm() { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1); }
+  function fimMes(a, m) { return a + '-' + pad(m) + '-' + pad(new Date(a, m, 0).getDate()); }
+  function j(r) { return r.json().catch(function () { return {}; }).then(function (x) { if (!r.ok || (x && x.ok === false)) throw new Error((x && x.error) || ('Falha ' + r.status)); return x && x.data !== undefined ? x.data : x; }); }
+
+  var CACHE = null;
+  function carregar(forcar) {
+    if (CACHE && !forcar) return Promise.resolve(CACHE);
+    return window.apiFetch('/api/configuracoes/' + CH).then(j).then(function (d) {
+      d = d && typeof d === 'object' ? d : {};
+      ['vendas', 'custos', 'roni', 'notas'].forEach(function (k) { if (!Array.isArray(d[k])) d[k] = []; });
+      d.sistema_desde = String(d.sistema_desde || '2026-04');
+      CACHE = d; return d;
+    });
+  }
+  function salvar(d) { return window.apiFetch('/api/configuracoes/' + CH, { method: 'PUT', body: { valor: d } }).then(j).then(function () { CACHE = d; return d; }); }
+  var SIS = {};
+  function sistemaMes(a, m) {
+    var k = a + '-' + m; if (SIS[k]) return SIS[k];
+    SIS[k] = window.apiFetch('/api/relatorios/vendas-por-empresa?data_inicio=' + a + '-' + pad(m) + '-01&data_fim=' + fimMes(a, m)).then(j).then(function (x) {
+      var rows = (x && (x.rows || x.data)) || []; if (!Array.isArray(rows)) rows = [];
+      return EMP.map(function (e) { var r = rows.filter(function (y) { return e[3].test(String(y && (y.empresa_nome || y.empresa) || '')); })[0]; return Number(r && r.valor_vendido || 0) || 0; });
+    }).catch(function () { delete SIS[k]; return null; });
+    return SIS[k];
+  }
+  // 12 meses de um ano: [{v:[E1,E2,E3], fonte:'planilha'|'sistema'} | null (mês que ainda não chegou)]
+  function vendasAno(d, ano) {
+    var hj = hojeYm();
+    return Promise.all(MES.map(function (_, i) {
+      var m = i + 1, k = ano + '-' + pad(m);
+      if (k < d.sistema_desde) {
+        var v = EMP.map(function (e) { var x = d.vendas.filter(function (y) { return y.ano === ano && y.mes === m && y.emp === e[0]; })[0]; return x ? Number(x.valor) || 0 : 0; });
+        return { v: v, fonte: 'planilha' };
+      }
+      if (k > hj) return null;
+      return sistemaMes(ano, m).then(function (v) { return v ? { v: v, fonte: 'sistema' } : { v: [0, 0, 0], fonte: 'erro' }; });
+    }));
+  }
+  function custosMes(d, ano, m) {
+    var r = { prod: [0, 0, 0], outros: 0, total: 0, tem: false };
+    d.custos.forEach(function (c) {
+      if (c.ano !== ano || c.mes !== m) return; var v = Number(c.valor) || 0; r.tem = true; r.total += v;
+      var i = EMP.map(function (e) { return e[0]; }).indexOf(c.emp);
+      if ((!c.tipo || c.tipo === 'producao') && i >= 0) r.prod[i] += v; else r.outros += v;
+    });
+    return r;
+  }
+  function anosDisponiveis(d) { var a0 = 2011; d.vendas.forEach(function (x) { a0 = Math.min(a0, x.ano); }); var l = []; for (var a = new Date().getFullYear(); a >= a0; a--) l.push(a); return l; }
+  window.dsVendasHist = { carregar: carregar, vendasAno: vendasAno };
+
+  /* ---------- Central de Custos › Vendas e Custos ---------- */
+  var ST = { ano: new Date().getFullYear(), modo: 'ano' };
+  var GRAF = null;
+  function cor(v) { try { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); } catch (_) { return ''; } }
+  function tela(host) {
+    if (!host) return;
+    host.innerHTML = '<div class="dvh"><div class="dvh-load">Carregando vendas e custos…</div></div>';
+    carregar().then(function (d) {
+      if (ST.modo === 'anos') return telaAnos(host, d);
+      return Promise.all([vendasAno(d, ST.ano), ST.ano - 1 >= 2011 ? vendasAno(d, ST.ano - 1) : Promise.resolve([])]).then(function (r) { telaAno(host, d, r[0], r[1]); });
+    }).catch(function (e) { host.innerHTML = '<div class="dvh"><div class="dvh-load">Não carregou: ' + esc(e.message) + '</div></div>'; });
+  }
+  function topo(d) {
+    return '<div class="dvh-top"><div><h3>📚 Vendas e Custos</h3><p>Até ' + esc(MESL[Number(d.sistema_desde.slice(5)) - 1 - 1] || '') + '/' + esc(d.sistema_desde.slice(0, 4)) + ' os números vêm da planilha de vendas; a partir de ' + esc(MESL[Number(d.sistema_desde.slice(5)) - 1]) + '/' + esc(d.sistema_desde.slice(0, 4)) + ', das OFs concluídas do sistema.</p></div>'
+      + '<div class="dvh-ctl"><div class="dvh-seg"><button type="button" data-modo="ano" class="' + (ST.modo === 'ano' ? 'on' : '') + '">Mês a mês</button><button type="button" data-modo="anos" class="' + (ST.modo === 'anos' ? 'on' : '') + '">Todos os anos</button></div>'
+      + (ST.modo === 'ano' ? '<button type="button" class="dvh-b" data-ano="-1">←</button><select class="dvh-in" data-anosel>' + anosDisponiveis(d).map(function (a) { return '<option' + (a === ST.ano ? ' selected' : '') + '>' + a + '</option>'; }).join('') + '</select><button type="button" class="dvh-b" data-ano="1">→</button>' : '')
+      + '<button type="button" class="dvh-b" data-imprimir>🖨 Imprimir</button></div></div>';
+  }
+  function card(t, v, s, c) { return '<div class="dvh-card' + (c ? ' ' + c : '') + '"><span>' + esc(t) + '</span><b>' + esc(v) + '</b>' + (s ? '<small>' + s + '</small>' : '') + '</div>'; }
+  function telaAno(host, d, meses, ant) {
+    var ano = ST.ano, tot = [0, 0, 0], totC = 0, totO = 0, melhor = null, pior = null, nM = 0;
+    var linhas = meses.map(function (x, i) {
+      var c = custosMes(d, ano, i + 1);
+      if (!x) return { m: i, fut: true, c: c };
+      var t = x.v[0] + x.v[1] + x.v[2]; x.v.forEach(function (v, q) { tot[q] += v; });
+      var cp = c.prod[0] + c.prod[1] + c.prod[2]; totC += cp; totO += c.outros;
+      if (t > 0) { nM++; if (!melhor || t > melhor.t) melhor = { m: i, t: t }; if (!pior || t < pior.t) pior = { m: i, t: t }; }
+      return { m: i, v: x.v, t: t, fonte: x.fonte, c: c, cp: cp };
+    });
+    var T = tot[0] + tot[1] + tot[2], tAnt = 0, mAte = linhas.filter(function (l) { return !l.fut; }).length;
+    (ant || []).forEach(function (x, i) { if (x && i < mAte) tAnt += x.v[0] + x.v[1] + x.v[2]; });
+    var custoTot = totC + totO, margem = T - custoTot;
+    var ins = [];
+    if (T > 0) {
+      var lider = tot.indexOf(Math.max.apply(null, tot));
+      ins.push('<b>' + EMP[lider][1] + '</b> foi a que mais vendeu em ' + ano + ': ' + curto(tot[lider]) + ' (' + pct(tot[lider], T) + ' do total).');
+      if (melhor) ins.push('Melhor mês: <b>' + MESL[melhor.m] + '</b> com ' + curto(melhor.t) + (pior && pior.m !== melhor.m ? '; o mais fraco foi ' + MESL[pior.m] + ' (' + curto(pior.t) + ').' : '.'));
+      if (tAnt > 0) ins.push((T >= tAnt ? '📈 Vendeu <b>' + pct(T - tAnt, tAnt) + ' a mais</b>' : '📉 Vendeu <b>' + pct(tAnt - T, tAnt) + ' a menos</b>') + ' que nos mesmos ' + mAte + ' meses de ' + (ano - 1) + ' (' + curto(tAnt) + ').');
+      if (nM) ins.push('Média por mês: ' + curto(T / nM) + '.');
+      if (custoTot > 0) ins.push('Os custos lançados (' + curto(custoTot) + ') equivalem a <b>' + pct(custoTot, T) + '</b> do que foi vendido; sobra ' + curto(margem) + '.');
+      else ins.push('Ainda não há custos lançados para ' + ano + ' — lance em "Lançar custo" aqui embaixo para ver a sobra de cada mês.');
+    } else ins.push('Sem vendas registradas em ' + ano + '.');
+    var temOutros = linhas.some(function (l) { return l.c && l.c.outros > 0; });
+    var notas = d.notas.filter(function (n) { return n.ano === ano; }), roni = d.roni.filter(function (r) { return r.ano === ano; });
+    host.innerHTML = '<div class="dvh">' + topo(d)
+      + '<div class="dvh-cards">' + card('Vendido em ' + ano, money(T), mAte < 12 && ano === new Date().getFullYear() ? 'até ' + MESL[mAte - 1] : '', 'v')
+      + EMP.map(function (e, q) { return card(e[1], money(tot[q]), pct(tot[q], T) + ' do total'); }).join('')
+      + card('Custos lançados', money(custoTot), custoTot ? pct(custoTot, T) + ' da venda' : 'nenhum lançado', 'c')
+      + card('Sobra (venda − custos)', custoTot ? money(margem) : '—', custoTot ? pct(margem, T) + ' da venda' : '', 'm') + '</div>'
+      + '<div class="dvh-box"><div class="dvh-graf"><canvas id="dvh-canvas"></canvas></div><ul class="dvh-ins">' + ins.map(function (t) { return '<li>' + t + '</li>'; }).join('') + '</ul>'
+      + '<p class="dvh-leg">Barras = venda de cada empresa (empilhadas, a altura total é a venda do mês) · linha vermelha = custos lançados no mês · linha tracejada = venda total do mesmo mês em ' + (ano - 1) + '. Passe o mouse (ou toque) para ver os valores.</p></div>'
+      + '<div class="dvh-box"><h4>Mês a mês — ' + ano + '</h4><div class="dvh-tw"><table class="dvh-t"><thead><tr><th>Mês</th>' + EMP.map(function (e) { return '<th>' + e[1] + '</th>'; }).join('') + '<th>Total vendido</th><th>Custo produção</th>' + (temOutros ? '<th>Outros custos</th>' : '') + '<th>Custo / venda</th><th>Origem</th></tr></thead><tbody>'
+      + linhas.map(function (l) {
+        if (l.fut) return '<tr class="fut"><td>' + MESL[l.m] + '</td><td colspan="' + (6 + (temOutros ? 1 : 0)) + '">ainda não chegou</td><td></td></tr>';
+        var cc = l.cp + l.c.outros;
+        return '<tr><td>' + MESL[l.m] + '</td>' + l.v.map(function (v) { return '<td>' + (v ? money(v) : '—') + '</td>'; }).join('') + '<td><b>' + money(l.t) + '</b></td><td>' + (l.cp ? money(l.cp) : '—') + '</td>' + (temOutros ? '<td>' + (l.c.outros ? money(l.c.outros) : '—') + '</td>' : '') + '<td>' + (cc ? pct(cc, l.t) : '—') + '</td><td><span class="dvh-tag ' + l.fonte + '">' + l.fonte + '</span></td></tr>';
+      }).join('')
+      + '<tr class="tot"><td>Total ' + ano + '</td>' + tot.map(function (v) { return '<td>' + money(v) + '</td>'; }).join('') + '<td>' + money(T) + '</td><td>' + money(totC) + '</td>' + (temOutros ? '<td>' + money(totO) + '</td>' : '') + '<td>' + (custoTot ? pct(custoTot, T) : '—') + '</td><td></td></tr></tbody></table></div></div>'
+      + formCusto(d, ano)
+      + (notas.length || roni.length ? '<div class="dvh-box"><h4>Anotações da planilha — ' + ano + '</h4><ul class="dvh-notas">' + notas.map(function (n) { return '<li><b>' + (n.mes ? MESL[n.mes - 1] : 'Ano') + ':</b> ' + esc(n.texto) + '</li>'; }).join('') + roni.map(function (r) { return '<li><b>' + MESL[r.mes - 1] + ':</b> vendas do Roni ' + money(r.valor) + '</li>'; }).join('') + '</ul></div>' : '')
+      + '</div>';
+    ligar(host, d);
+    grafico({ labels: MES, series: EMP.map(function (e, q) { return { nome: e[1], cor: e[2], dados: linhas.map(function (l) { return l.fut ? null : l.v[q]; }) }; }),
+      custo: linhas.map(function (l) { return l.fut ? null : (l.cp + l.c.outros) || null; }),
+      anterior: (ant || []).length ? (ant || []).map(function (x) { return x ? x.v[0] + x.v[1] + x.v[2] : null; }) : null, nomeAnt: 'Venda total em ' + (ano - 1) });
+  }
+  function telaAnos(host, d) {
+    var anos = anosDisponiveis(d).slice().reverse();
+    host.querySelector('.dvh-load') && (host.querySelector('.dvh-load').textContent = 'Somando ' + anos.length + ' anos…');
+    return Promise.all(anos.map(function (a) { return vendasAno(d, a); })).then(function (res) {
+      var L = anos.map(function (a, i) {
+        var v = [0, 0, 0], c = 0, n = 0; res[i].forEach(function (x, m) { if (!x) return; n++; x.v.forEach(function (y, q) { v[q] += y; }); var cm = custosMes(d, a, m + 1); c += cm.total; });
+        return { a: a, v: v, t: v[0] + v[1] + v[2], c: c, n: n };
+      });
+      var melhor = L.reduce(function (b, x) { return !b || x.t > b.t ? x : b; }, null), ult = L[L.length - 1], pen = L[L.length - 2];
+      var ins = ['De ' + anos[0] + ' até hoje as três empresas venderam <b>' + curto(L.reduce(function (s, x) { return s + x.t; }, 0)) + '</b>.',
+        'Melhor ano: <b>' + melhor.a + '</b> com ' + curto(melhor.t) + '.',
+        pen && pen.t > 0 ? 'Em ' + pen.a + ' foram ' + curto(pen.t) + (L.length > 2 && L[L.length - 3].t > 0 ? ' (' + (pen.t >= L[L.length - 3].t ? '+' : '−') + pct(Math.abs(pen.t - L[L.length - 3].t), L[L.length - 3].t) + ' sobre ' + L[L.length - 3].a + ')' : '') + '; ' + ult.a + ' vai em ' + curto(ult.t) + ' até agora (' + ult.n + ' meses).' : ''];
+      host.innerHTML = '<div class="dvh">' + topo(d)
+        + '<div class="dvh-box"><div class="dvh-graf"><canvas id="dvh-canvas"></canvas></div><ul class="dvh-ins">' + ins.filter(Boolean).map(function (t) { return '<li>' + t + '</li>'; }).join('') + '</ul><p class="dvh-leg">Barras = venda de cada empresa no ano (empilhadas) · linha vermelha = custos lançados no ano. ' + ult.a + ' ainda está em andamento.</p></div>'
+        + '<div class="dvh-box"><h4>Ano a ano</h4><div class="dvh-tw"><table class="dvh-t"><thead><tr><th>Ano</th>' + EMP.map(function (e) { return '<th>' + e[1] + '</th>'; }).join('') + '<th>Total</th><th>vs ano anterior</th><th>Custos lançados</th><th>Custo / venda</th></tr></thead><tbody>'
+        + L.map(function (x, i) { var p = L[i - 1]; return '<tr><td><a href="#" data-irano="' + x.a + '">' + x.a + '</a>' + (x.a === new Date().getFullYear() ? ' <small>(até agora)</small>' : '') + '</td>' + x.v.map(function (v) { return '<td>' + (v ? money(v) : '—') + '</td>'; }).join('') + '<td><b>' + money(x.t) + '</b></td><td>' + (p && p.t > 0 && x.a !== new Date().getFullYear() ? (x.t >= p.t ? '<span class="up">+' : '<span class="dn">−') + pct(Math.abs(x.t - p.t), p.t) + '</span>' : '—') + '</td><td>' + (x.c ? money(x.c) : '—') + '</td><td>' + (x.c ? pct(x.c, x.t) : '—') + '</td></tr>'; }).join('')
+        + '</tbody></table></div><p class="dvh-leg">Clique num ano para ver mês a mês.</p></div></div>';
+      ligar(host, d);
+      grafico({ labels: L.map(function (x) { return String(x.a); }), series: EMP.map(function (e, q) { return { nome: e[1], cor: e[2], dados: L.map(function (x) { return x.v[q]; }) }; }), custo: L.map(function (x) { return x.c || null; }) });
+    });
+  }
+  function formCusto(d, ano) {
+    var lista = d.custos.map(function (c, i) { return { c: c, i: i }; }).filter(function (x) { return x.c.ano === ano; }).sort(function (a, b) { return a.c.mes - b.c.mes; });
+    var nomeT = {}; TIPOS.forEach(function (t) { nomeT[t[0]] = t[1]; });
+    var mAt = ano === new Date().getFullYear() ? new Date().getMonth() + 1 : 12;
+    return '<div class="dvh-box"><h4>➕ Lançar custo</h4><p class="dvh-leg">Custo de produção (CP I = Italy, CP C = Cartoeste, CP OesteP = Oestepack) ou qualquer outro tipo de custo do mês. Aparece no gráfico, na tabela e nos relatórios.</p>'
+      + '<form class="dvh-form" data-form autocomplete="off"><label>Mês<select class="dvh-in" name="mes">' + MESL.map(function (n, i) { return '<option value="' + (i + 1) + '"' + (i + 1 === mAt ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select></label>'
+      + '<label>Ano<input class="dvh-in" name="ano" type="number" min="2000" max="2100" value="' + ano + '"></label>'
+      + '<label>Empresa<select class="dvh-in" name="emp">' + EMP.map(function (e) { return '<option value="' + e[0] + '">' + e[1] + '</option>'; }).join('') + '<option value="G">Todas / geral</option></select></label>'
+      + '<label>Tipo de custo<select class="dvh-in" name="tipo">' + TIPOS.map(function (t) { return '<option value="' + t[0] + '">' + t[1] + '</option>'; }).join('') + '</select></label>'
+      + '<label>Valor (R$)<input class="dvh-in" name="valor" inputmode="decimal" placeholder="ex.: 145.134,35"></label>'
+      + '<label class="w2">Observação<input class="dvh-in" name="obs" placeholder="opcional"></label>'
+      + '<button type="submit" class="dvh-b pri">Lançar custo</button></form>'
+      + (lista.length ? '<div class="dvh-tw"><table class="dvh-t"><thead><tr><th>Mês</th><th>Empresa</th><th>Tipo</th><th>Valor</th><th>Obs.</th><th></th></tr></thead><tbody>' + lista.map(function (x) {
+        var e = EMP.filter(function (y) { return y[0] === x.c.emp; })[0];
+        return '<tr><td>' + MESL[x.c.mes - 1] + '</td><td>' + esc(e ? e[1] : 'Todas / geral') + '</td><td>' + esc(nomeT[x.c.tipo || 'producao'] || x.c.tipo) + '</td><td>' + money(x.c.valor) + '</td><td>' + esc(x.c.obs || (x.c.tipo ? '' : 'planilha')) + '</td><td><button type="button" class="dvh-x" data-delc="' + x.i + '" title="Apagar este lançamento">✕</button></td></tr>';
+      }).join('') + '</tbody></table></div>' : '<p class="dvh-leg">Nenhum custo lançado em ' + ano + '.</p>') + '</div>';
+  }
+  function numBR(s) { s = String(s || '').trim().replace(/[^\d,.-]/g, ''); if (/,\d{1,2}$/.test(s)) s = s.replace(/\./g, '').replace(',', '.'); else s = s.replace(/,/g, ''); return Number(s); }
+  function ligar(host, d) {
+    host.onclick = function (e) {
+      var b = e.target.closest('[data-modo]'); if (b) { ST.modo = b.getAttribute('data-modo'); return tela(host); }
+      b = e.target.closest('[data-ano]'); if (b) { var na = ST.ano + Number(b.getAttribute('data-ano')); if (na >= 2011 && na <= new Date().getFullYear()) { ST.ano = na; tela(host); } return; }
+      b = e.target.closest('[data-irano]'); if (b) { e.preventDefault(); ST.ano = Number(b.getAttribute('data-irano')); ST.modo = 'ano'; return tela(host); }
+      if (e.target.closest('[data-imprimir]')) return imprimir(host);
+      b = e.target.closest('[data-delc]');
+      if (b) {
+        var i = Number(b.getAttribute('data-delc')), c = d.custos[i]; if (!c) return;
+        if (!confirm('Apagar o custo de ' + MESL[c.mes - 1] + '/' + c.ano + ' (' + money(c.valor) + ')?')) return;
+        var nd = JSON.parse(JSON.stringify(d)); nd.custos.splice(i, 1);
+        b.disabled = true; salvar(nd).then(function () { toast('Custo apagado.', 'var(--green)'); tela(host); }, function (er) { b.disabled = false; toast('Não apagou: ' + er.message + ' (só administrador altera)', 'var(--red)'); });
+      }
+    };
+    var sel = host.querySelector('[data-anosel]'); if (sel) sel.onchange = function () { ST.ano = Number(sel.value); tela(host); };
+    var f = host.querySelector('[data-form]');
+    if (f) f.onsubmit = function (e) {
+      e.preventDefault();
+      var v = numBR(f.valor.value), a = Number(f.ano.value), m = Number(f.mes.value);
+      if (!(v > 0)) return toast('Digite o valor do custo.', 'var(--red)');
+      if (!(a >= 2000 && a <= 2100)) return toast('Ano inválido.', 'var(--red)');
+      var nd = JSON.parse(JSON.stringify(d)); nd.custos.push({ ano: a, mes: m, emp: f.emp.value, tipo: f.tipo.value, valor: Math.round(v * 100) / 100, obs: String(f.obs.value || '').trim(), em: new Date().toISOString().slice(0, 10) });
+      var bt = f.querySelector('button[type=submit]'); bt.disabled = true; bt.textContent = 'Salvando…';
+      salvar(nd).then(function () { toast('✓ Custo lançado.', 'var(--green)'); ST.ano = a; tela(host); }, function (er) { bt.disabled = false; bt.textContent = 'Lançar custo'; toast('Não salvou: ' + er.message + ' (só administrador lança)', 'var(--red)'); });
+    };
+  }
+  function grafico(o) {
+    var cv = document.getElementById('dvh-canvas'); if (!cv) return;
+    var carregaChart = typeof window.ensureChartJsLoaded === 'function' ? window.ensureChartJsLoaded() : Promise.resolve();
+    Promise.resolve(carregaChart).then(function () {
+      if (!window.Chart || !document.body.contains(cv)) return;
+      try { if (GRAF) GRAF.destroy(); } catch (_) {}
+      var txt = cor('--text2') || '#94a3b8', grid = 'rgba(148,163,184,.18)';
+      var ds = o.series.map(function (s) { return { type: 'bar', label: s.nome, data: s.dados, backgroundColor: s.cor, stack: 'v', borderRadius: 3, order: 3 }; });
+      if (o.custo && o.custo.some(function (x) { return x; })) ds.push({ type: 'line', label: 'Custos lançados', data: o.custo, borderColor: '#ef4444', backgroundColor: '#ef4444', pointRadius: 4, borderWidth: 2.5, tension: .25, spanGaps: true, order: 1 });
+      if (o.anterior) ds.push({ type: 'line', label: o.nomeAnt, data: o.anterior, borderColor: '#a78bfa', backgroundColor: '#a78bfa', borderDash: [6, 5], pointRadius: 2, borderWidth: 2, tension: .25, spanGaps: true, order: 2 });
+      GRAF = new window.Chart(cv.getContext('2d'), {
+        data: { labels: o.labels, datasets: ds },
+        options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+          plugins: { legend: { labels: { color: txt, boxWidth: 14, font: { weight: '700' } } },
+            tooltip: { callbacks: { label: function (c) { return ' ' + c.dataset.label + ': ' + money(c.raw); },
+              footer: function (it) { var t = 0; it.forEach(function (c) { if (c.dataset.stack === 'v') t += Number(c.raw) || 0; }); return 'Total vendido: ' + money(t); } } } },
+          scales: { x: { stacked: true, ticks: { color: txt }, grid: { display: false } }, y: { stacked: true, ticks: { color: txt, callback: function (v) { return curto(v).replace('R$ ', ''); } }, grid: { color: grid } } } }
+      });
+    }).catch(function () {});
+  }
+  function imprimir(host) {
+    var cv = document.getElementById('dvh-canvas'), img = ''; try { img = cv ? cv.toDataURL('image/png') : ''; } catch (_) {}
+    var c = host.cloneNode(true); c.querySelectorAll('.dvh-ctl,[data-form],.dvh-x').forEach(function (x) { x.remove(); });
+    var g = c.querySelector('.dvh-graf'); if (g) g.innerHTML = img ? '<img src="' + img + '" style="width:100%">' : '';
+    var w = window.open('', '_blank'); if (!w) return toast('Libere as janelas do navegador para imprimir.', 'var(--red)');
+    w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Vendas e Custos</title><style>body{font-family:Arial,sans-serif;color:#111;margin:18px}h3{margin:0 0 4px}p{color:#444;font-size:12px}.dvh-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}.dvh-card{border:1px solid #ccc;border-radius:8px;padding:8px}.dvh-card span{display:block;font-size:11px;color:#555}.dvh-card b{font-size:15px}.dvh-card small{display:block;font-size:11px;color:#555}table{width:100%;border-collapse:collapse;font-size:11px;margin:6px 0}th,td{border:1px solid #ccc;padding:4px 6px;text-align:right}th:first-child,td:first-child{text-align:left}.dvh-box{margin:12px 0;page-break-inside:avoid}.dvh-ins li{font-size:12px;margin:3px 0}.dvh-tag{font-size:10px}</style></head><body>' + c.innerHTML + '<script>setTimeout(function(){print()},400)<\/script></body></html>');
+    w.document.close();
+  }
+  window.dsVendasCustosTela = tela;
+
+  /* ---------- Comissões: vendas dos meses antes do sistema (da planilha) ---------- */
+  var ultimoCom = '';
+  setInterval(function () {
+    var pg = document.getElementById('page-comissoes'); if (!pg || !pg.offsetParent) return;
+    var a = 0, m = 0, el = pg.querySelector('#com-mes') || document.getElementById('com-mes');
+    if (el && /^\d{4}-\d{2}/.test(el.value)) { a = Number(el.value.slice(0, 4)); m = Number(el.value.slice(5, 7)); }
+    else { var ms = pg.querySelector('select[name="mes"], #com-mes'), an = pg.querySelector('#com-ano, select[name="ano"]'); if (ms && an) { m = Number(ms.value); a = Number(an.value); } }
+    var chave = a + '-' + m, box = document.getElementById('dvh-com');
+    if (!a || !m) return;
+    if (chave === ultimoCom && box) return; ultimoCom = chave;
+    carregar().then(function (d) {
+      var k = a + '-' + pad(m); box = document.getElementById('dvh-com');
+      if (k >= d.sistema_desde) { if (box) box.remove(); return; }
+      var v = EMP.map(function (e) { var x = d.vendas.filter(function (y) { return y.ano === a && y.mes === m && y.emp === e[0]; })[0]; return x ? Number(x.valor) || 0 : 0; }), t = v[0] + v[1] + v[2];
+      var anoT = 0; d.vendas.forEach(function (y) { if (y.ano === a) anoT += Number(y.valor) || 0; });
+      var r = d.roni.filter(function (y) { return y.ano === a && y.mes === m; })[0];
+      var html = '<div class="dvh-com-h">📚 Vendas de ' + MESL[m - 1] + '/' + a + ' <small>— da planilha de vendas (esse mês é de antes do sistema)</small></div>'
+        + (t > 0 ? '<div class="dvh-com-g">' + EMP.map(function (e, q) { return '<div><span>' + e[1] + '</span><b>' + money(v[q]) + '</b></div>'; }).join('') + '<div class="t"><span>Total do mês</span><b>' + money(t) + '</b></div>' + (r ? '<div><span>Vendas do Roni</span><b>' + money(r.valor) + '</b></div>' : '') + '</div><div class="dvh-com-p">Total de ' + a + ' na planilha: <b>' + money(anoT) + '</b>. A planilha não tem a comissão por vendedor — só o valor vendido.</div>'
+          : '<div class="dvh-com-p">A planilha não tem vendas nesse mês.</div>');
+      if (!box) { box = document.createElement('div'); box.id = 'dvh-com'; var alvo = pg.querySelector('#com-cards'); if (alvo && alvo.parentNode) alvo.parentNode.insertBefore(box, alvo); else pg.insertBefore(box, pg.firstChild); }
+      box.innerHTML = html;
+    }).catch(function () {});
+  }, 900);
+
+  var css = document.createElement('style');
+  css.textContent = '.dvh{display:grid;gap:14px}.dvh-load{padding:30px;text-align:center;color:var(--text2,#94a3b8);font-weight:700}.dvh-top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start}.dvh-top h3{margin:0;font-size:18px}.dvh-top p{margin:4px 0 0;font-size:12.5px;color:var(--text2,#94a3b8);max-width:620px}'
+    + '.dvh-ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.dvh-seg{display:inline-flex;border:1px solid var(--border,#334155);border-radius:11px;overflow:hidden}.dvh-seg button{min-height:40px;padding:0 14px;border:0;background:transparent;color:var(--text,#e2e8f0);font:inherit;font-weight:800;cursor:pointer}.dvh-seg button.on{background:#2563eb;color:#fff}'
+    + '.dvh-b{min-height:40px;padding:0 14px;border-radius:11px;border:1px solid var(--border,#334155);background:var(--s2,#1e293b);color:var(--text,#e2e8f0);font:inherit;font-weight:800;cursor:pointer}.dvh-b.pri{background:#2563eb;border-color:#2563eb;color:#fff}.dvh-b[disabled]{opacity:.6}.dvh-in{min-height:40px;padding:0 10px;border-radius:10px;border:1px solid var(--border,#334155);background:var(--s2,#0b1220);color:var(--text,#e2e8f0);font:inherit;box-sizing:border-box;width:100%}.dvh-ctl .dvh-in{width:auto}'
+    + '.dvh-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}.dvh-card{border:1px solid var(--border,#334155);border-radius:14px;padding:12px 14px;background:var(--s1,#0f172a);display:grid;gap:3px}.dvh-card span{font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--text2,#94a3b8)}.dvh-card b{font-size:19px}.dvh-card small{font-size:12px;color:var(--text2,#94a3b8)}.dvh-card.v{border-color:rgba(59,130,246,.55)}.dvh-card.c{border-color:rgba(239,68,68,.5)}.dvh-card.m{border-color:rgba(16,185,129,.5)}'
+    + '.dvh-box{border:1px solid var(--border,#334155);border-radius:16px;padding:14px 16px;background:var(--s1,#0f172a)}.dvh-box h4{margin:0 0 10px;font-size:15px}.dvh-graf{position:relative;height:340px}.dvh-ins{margin:12px 0 4px;padding-left:18px;display:grid;gap:5px;font-size:13.5px}.dvh-leg{margin:6px 0 0;font-size:12px;color:var(--text2,#94a3b8)}'
+    + '.dvh-tw{overflow:auto}.dvh-t{width:100%;border-collapse:collapse;font-size:13px;min-width:720px}.dvh-t th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--text2,#94a3b8);text-align:right;padding:8px;border-bottom:1px solid var(--border,#334155);white-space:nowrap}.dvh-t td{padding:8px;text-align:right;border-bottom:1px solid rgba(148,163,184,.12);white-space:nowrap}.dvh-t th:first-child,.dvh-t td:first-child{text-align:left}.dvh-t tr.tot td{font-weight:900;border-top:2px solid var(--border,#334155)}.dvh-t tr.fut td{color:var(--text2,#94a3b8);font-style:italic}.dvh-t a{color:#60a5fa;font-weight:800}.dvh-t .up{color:#10b981;font-weight:800}.dvh-t .dn{color:#ef4444;font-weight:800}'
+    + '.dvh-tag{font-size:11px;font-weight:800;padding:2px 8px;border-radius:999px;background:rgba(148,163,184,.15)}.dvh-tag.planilha{background:rgba(245,158,11,.18);color:#f59e0b}.dvh-tag.sistema{background:rgba(59,130,246,.18);color:#60a5fa}.dvh-notas{margin:0;padding-left:18px;display:grid;gap:4px;font-size:13px}'
+    + '.dvh-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end;margin:8px 0 12px}.dvh-form label{display:grid;gap:4px;font-size:12px;font-weight:800;color:var(--text2,#94a3b8)}.dvh-form .w2{grid-column:span 2}.dvh-x{width:34px;height:34px;border-radius:9px;border:1px solid rgba(239,68,68,.4);background:transparent;color:#ef4444;font-weight:900;cursor:pointer}'
+    + '#dvh-com{margin:0 0 14px;border:1px solid rgba(245,158,11,.5);border-radius:14px;padding:12px 14px;background:rgba(245,158,11,.07)}.dvh-com-h{font-weight:900;font-size:14px;margin-bottom:8px}.dvh-com-h small{font-weight:600;color:var(--text2,#94a3b8)}.dvh-com-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px}.dvh-com-g div{display:grid;gap:2px}.dvh-com-g span{font-size:11px;font-weight:800;text-transform:uppercase;color:var(--text2,#94a3b8)}.dvh-com-g b{font-size:17px}.dvh-com-g .t b{color:#f59e0b}.dvh-com-p{margin-top:8px;font-size:12.5px;color:var(--text2,#94a3b8)}'
+    + '@media (max-width:640px){.dvh-graf{height:260px}.dvh-form .w2{grid-column:auto}.dvh-card b{font-size:16px}}';
   document.head.appendChild(css);
 })();
 
