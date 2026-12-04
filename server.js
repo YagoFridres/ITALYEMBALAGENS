@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204133728';
-const SW_RUNTIME_VERSION = '20261204133728';
+const PATCH_RUNTIME_VERSION = '20261204133904';
+const SW_RUNTIME_VERSION = '20261204133904';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -35726,14 +35726,14 @@ async function _jarvisLocal({ pergunta, nome, admin, fin }) {
     if (mMed) {
       const a1 = mMed[1], b1 = mMed[2];
       try {
-        const { data: its } = await supabase.from('compras_chapas_itens').select('compra_id,largura,comprimento,quantidade,nomenclatura').or(`and(largura.eq.${a1},comprimento.eq.${b1}),and(largura.eq.${b1},comprimento.eq.${a1})`).limit(200);
+        const { data: its } = await supabase.from('compras_chapas_itens').select('*').or(`and(largura.eq.${a1},comprimento.eq.${b1}),and(largura.eq.${b1},comprimento.eq.${a1})`).limit(200);
         const ids = [...new Set((its || []).map((x) => x.compra_id).filter(Boolean))];
         if (ids.length) {
-          const { data: cps } = await supabase.from('compras_chapas').select('id,numero_compra,fornecedor,data_compra,created_at,status').in('id', ids.slice(0, 150));
+          const { data: cps } = await supabase.from('compras_chapas').select('*').in('id', ids.slice(0, 150));
           const ult = (cps || []).sort((x, y) => String(y.data_compra || y.created_at).localeCompare(String(x.data_compra || x.created_at)))[0];
           if (ult) { const q = (its || []).filter((x) => x.compra_id === ult.id).reduce((s2, x) => s2 + (Number(x.quantidade) || 0), 0); extra += `\n🛒 Última compra dessa medida: ${/^\d+$/.test(String(ult.numero_compra)) ? 'CMP-' + String(ult.numero_compra).padStart(3, '0') : (ult.numero_compra || '')} da ${ult.fornecedor || '—'} em ${_jlData(ult.data_compra || ult.created_at)} · ${_jlN(q)} chapas · ${ult.status || '—'}`; }
         } else extra += '\n🛒 Não achei compra dessa medida no sistema.';
-      } catch (_) {}
+      } catch (eC) { console.warn('[JARVIS] compra da medida:', eC && eC.message); }
       try {
         const idsCh = l.map((c) => c.id).filter(Boolean).slice(0, 100);
         if (idsCh.length) {
@@ -36195,7 +36195,7 @@ function _jvTranscrever(arq, promptExtra) {
       ff.on('close', (c) => {
         if (c !== 0) return fim(new Error('ffmpeg ' + c));
         const mdl = process.env.JARVIS_WHISPER_MODELO || (fs.existsSync(_JV_WHISPER.dir + '/ggml-small-q5_1.bin') ? 'small' : 'base'); // small com janela curta: ~1,7 s por frase
-        let seg = 5; try { seg = Math.max(1, (fs.statSync(wav).size - 44) / 32000); } catch (_) {} const actx = Math.min(1500, Math.ceil(seg * 50) + 64);
+        let seg = 5; try { seg = Math.max(1, (fs.statSync(wav).size - 44) / 32000); } catch (_) {} const actx = Math.min(1500, Math.max(512, Math.ceil(seg * 50) + 128));
         const prompt = (promptExtra ? promptExtra + ' ' : '') + 'Jarvis, quero lançar uma OF. Faz um orçamento. Nova compra de papelão. Cartoeste, Oestepack, Italy. Onda B, onda C. Mil caixas, 300 por 200 por 150.';
         const w = spawn(_JV_WHISPER.dir + '/whisper.cpp/build/bin/whisper-cli', ['-m', `${_JV_WHISPER.dir}/ggml-${mdl}-q5_1.bin`, '-l', 'pt', '-t', String(Math.max(1, require('os').cpus().length)), '-nt', '-np', '-bs', '1', '-bo', '1', '-fa', '-ac', String(actx), '--prompt', prompt.slice(0, 900), '-f', wav]);
         let out = ''; w.stdout.on('data', (b) => { out += b; });
