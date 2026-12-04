@@ -16,6 +16,22 @@ Gemini e OpenRouter (grátis) ficam fora das perguntas com dados da empresa. Cha
 | Gemini / OpenRouter grátis | R$ 0 | não | baixo | só perguntas gerais (privacidade) |
 | Oracle Always Free | R$ 0 | sim | Arm até 2 OCPU / 12 GB | não usado |
 
+## Etapa 1 — memória, automações, alertas, feedback e laboratório (04/12/2026, só regras, R$ 0,00)
+
+* **Memória** (`configuracoes.jarvis_memoria`): ensinar falando — "quando eu falar Ripke é o cliente Móveis Ripke"
+  (confere no cadastro; não inventa cliente), "lembra que …", "o que você aprendeu", "esquece 2 / esquece Ripke".
+  "… para todos" vale para a empresa depois que o admin aprova. Apelidos são trocados antes de entender a frase
+  (servidor `_jvMemAplicar` e navegador `aplicarMem`). Fatos vão para a IA como complemento (o sistema prevalece).
+  Tela: Jarvis › Atalhos › Memória e automações (ver, editar, apagar, aprovar).
+* **Automações** (`jarvis_automacoes`): "me manda todo dia às 8h as OFs atrasadas", "de segunda a sexta às 17h …",
+  "me avisa quando a OF 4706 for concluída" (confere a cada 30 min e avisa quando a resposta muda). Sempre pergunta
+  "posso criar?". Só consultas, sem IA (`semIA`), rodam no servidor 24 h (`_jvAgendaTick`, 1 checagem/min).
+* **Avisos** (`jarvis_notificacoes`): sino no topo do Jarvis e ponto no botão flutuante; "limpar avisos".
+* **Alertas proativos** (`jarvis_alertas`): a cada 30 min, das 6h às 21h, por regras (`_jvGerarAlertas`).
+* **Feedback** 👍/👎 em cada resposta (`jarvis_feedback`).
+* **Laboratório** (admin, `jarvis_lab`): perguntas, tempo médio, lentas, quem respondeu, ferramentas, voz,
+  feedback, memória, automações, alertas, memória do servidor. Só dados reais.
+
 ## Arquitetura (custo zero de API)
 
 ```

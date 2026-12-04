@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204182618';
-const SW_RUNTIME_VERSION = '20261204182618';
+const PATCH_RUNTIME_VERSION = '20261204182940';
+const SW_RUNTIME_VERSION = '20261204182940';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36438,7 +36438,11 @@ async function _jvLabSalvar(forcar) {
   try { const v = await _jvCfgLer('jarvis_lab', {}); const h = Object.assign({}, v.dias || {}); const { gravadoEm, sujo, ...m } = _JV_MET; h[_JV_MET.dia] = JSON.parse(JSON.stringify(m));
     const ks = Object.keys(h).sort().slice(-30); const h2 = {}; ks.forEach((k) => { h2[k] = h[k]; }); await _jvCfgGravar('jarvis_lab', { dias: h2 }); } catch (_) {}
 }
-setTimeout(() => { setInterval(() => { _jvAgendaTick().catch(() => {}); }, 60000).unref(); }, 45000).unref();
+setTimeout(async () => {
+  // continua a contagem do dia depois de reiniciar o servidor
+  try { const v = await _jvCfgLer('jarvis_lab', {}); const d = _assistTodayIso(), h = v.dias && v.dias[d]; if (h && !_JV_MET.dia) Object.assign(_JV_MET, h, { dia: d }); else if (h && _JV_MET.dia === d) { ['perguntas', 'latSoma', 'lentas', 'erros', 'memoria_usada'].forEach((k) => { _JV_MET[k] += Number(h[k] || 0); }); } } catch (_) {}
+  setInterval(() => { _jvAgendaTick().catch(() => {}); }, 60000).unref();
+}, 45000).unref();
 const _jvAdmin = (req) => /admin/i.test(String(req.usuario?.perfil || ''));
 // memória: ver / editar / apagar / aprovar
 app.get('/api/jarvis/memoria', authMiddleware, async (req, res) => {
@@ -36475,7 +36479,8 @@ app.get('/api/jarvis/notificacoes', authMiddleware, async (req, res) => {
   } catch (e) { res.status(500).json({ ok: false, error: String(e && e.message || e) }); }
 });
 app.post('/api/jarvis/notificacoes/lidas', authMiddleware, async (req, res) => {
-  try { const uid = String(req.usuario?.id || ''); const v = await _jvCfgLer('jarvis_notificacoes', {}); const l = Array.isArray(v.itens) ? v.itens : []; let k = 0; l.forEach((x) => { if (x.uid === uid && !x.lida) { x.lida = true; k++; } });
+  try { const uid = String(req.usuario?.id || ''); const v = await _jvCfgLer('jarvis_notificacoes', {}); let l = Array.isArray(v.itens) ? v.itens : []; let k = 0;
+    if (req.body && req.body.limpar === true) { const a = l.length; l = l.filter((x) => x.uid !== uid); k = a - l.length; } else l.forEach((x) => { if (x.uid === uid && !x.lida) { x.lida = true; k++; } });
     if (k) { await _jvCfgGravar('jarvis_notificacoes', { itens: l }); _JV_CACHE.delete('notif'); } res.json({ ok: true, marcadas: k });
   } catch (e) { res.status(500).json({ ok: false, error: String(e && e.message || e) }); }
 });

@@ -88300,6 +88300,7 @@ window.__perTxt = function (p) {
     q = String(q || '').trim(); if (!q) return;
     if (S.enviando) { S.fila = { q: q, op: op }; return; }
     var qDito = q; if (!op.reenvio) q = aplicarMem(q);
+    if (/^(limpar|limpa|apagar|apaga) (os |meus )?avisos$/i.test(q)) { S.hist.push({ de: 'eu', t: qDito }); window.apiFetch('/api/jarvis/notificacoes/lidas', { method: 'POST', body: { limpar: true } }).then(function () { S.notif = null; marcarBadge(0); narrar('🗑️ Apaguei seus avisos.'); }).catch(function () { narrar('Não consegui apagar agora.'); }); return; }
     if (!op.reenvio && !op.daFila && !S.wiz) { var pp = separarPedidos(q); if (pp.length > 1) { S.hist.push({ de: 'eu', t: q }); S.filaCmd = pp.slice(1); narrar('Certo, são ' + pp.length + ' pedidos. Vou fazer um de cada vez.', { mudo: true }); return enviar(pp[0], { daFila: true, porVoz: op.porVoz }); } }
     var txt = document.querySelector('#djv [data-txt]'); if (txt) { txt.value = ''; txt.style.height = 'auto'; }
     if (!op.reenvio && !op.daFila) S.hist.push({ de: 'eu', t: qDito }); else if (op.daFila && S.filaCmd) S.hist.push({ de: 'eu', t: '↳ ' + q, sub: true });
@@ -88372,6 +88373,7 @@ window.__perTxt = function (p) {
     var j = S.notif || {}, l = (j.itens || []).filter(function (x) { return !soNovas || !x.lida; }).slice(0, 8), al = (j.alertas && j.alertas.itens) || [];
     var t = l.length ? '🔔 ' + (soNovas ? l.length + ' aviso' + (l.length > 1 ? 's' : '') + ' novo' + (l.length > 1 ? 's' : '') : 'Seus avisos') + ':\n' + l.map(function (x) { var h = new Date(x.em); return '• ' + x.titulo + ' · ' + String(h.getDate()).padStart(2, '0') + '/' + String(h.getMonth() + 1).padStart(2, '0') + ' ' + String(h.getHours()).padStart(2, '0') + ':' + String(h.getMinutes()).padStart(2, '0') + '\n' + String(x.texto || '').split('\n').slice(0, 4).join('\n'); }).join('\n') : '🔔 Nenhum aviso seu ainda.';
     if (!soNovas && al.length) t += '\n\nAlertas do sistema' + (j.alertas.gerado ? ' (conferidos às ' + new Date(j.alertas.gerado).toTimeString().slice(0, 5) + ')' : '') + ':\n' + al.map(function (a) { return '• ' + (a.nivel === 'alto' ? '🔴 ' : a.nivel === 'medio' ? '🟠 ' : '') + a.texto + (a.ex && a.ex.length ? ' · ' + a.ex.join(' · ') : ''); }).join('\n');
+    if (!soNovas && l.length) t += '\n(Para apagar seus avisos, diga "limpar avisos".)';
     if (!soNovas && !l.length) t += '\n💡 Crie avisos falando, por exemplo: "me manda todo dia às 8h as OFs atrasadas" ou "me avisa quando a OF 4706 for concluída".';
     S.hist.push({ de: 'ia', t: t, narr: true }); salvarHist(); render();
     if (j.nao_lidas) { window.apiFetch('/api/jarvis/notificacoes/lidas', { method: 'POST', body: {} }).then(function () { if (S.notif) { S.notif.nao_lidas = 0; (S.notif.itens || []).forEach(function (x) { x.lida = true; }); } marcarBadge(0); }).catch(function () {}); }
