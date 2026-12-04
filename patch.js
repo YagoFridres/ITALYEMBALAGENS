@@ -87937,34 +87937,84 @@ window.__perTxt = function (p) {
   // ---------- 04/12: voz (grátis, do próprio navegador) ----------
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null;
   function textoFalado(t) { return String(t || '').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, '').replace(/[•·›]/g, ',').replace(/\bOFs\b/g, 'ó éfes').replace(/\bOF\b/g, 'ó éfe').replace(/\bcx\b/g, 'caixas').replace(/R\$\s?/g, '').replace(/\s+/g, ' ').trim().slice(0, 700); }
+  // voz masculina pt-BR quando o aparelho tiver (Edge: Antonio; Windows: Daniel); senão a pt-BR com tom mais grave
+  function vozJarvis() {
+    var vs = []; try { vs = speechSynthesis.getVoices().filter(function (v) { return /^pt(-|_)BR/i.test(v.lang); }); } catch (_) {}
+    var m = vs.filter(function (v) { return /antonio|ant[oô]nio|daniel|felipe|ricardo|thiago|fabio|donato|julio|humberto|male|masculin/i.test(v.name); });
+    m.sort(function (a, b) { return (/natural|online|neural/i.test(b.name) ? 1 : 0) - (/natural|online|neural/i.test(a.name) ? 1 : 0); });
+    return { voz: m[0] || vs.filter(function (v) { return /natural|online|neural|google/i.test(v.name); })[0] || vs[0] || null, masc: !!m[0] };
+  }
+  try { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = function () {}; } catch (_) {}
   function falar(t, depois) {
     if (!('speechSynthesis' in window)) { if (depois) depois(); return; }
     try {
       speechSynthesis.cancel();
-      var u = new SpeechSynthesisUtterance(textoFalado(t)); u.lang = 'pt-BR'; u.rate = 1.05;
-      var vs = speechSynthesis.getVoices().filter(function (v) { return /^pt(-|_)BR/i.test(v.lang); }); if (vs.length) u.voice = vs.filter(function (v) { return /google|luciana|francisca|natural/i.test(v.name); })[0] || vs[0];
-      u.onend = u.onerror = function () { if (depois) depois(); };
-      speechSynthesis.speak(u);
-    } catch (_) { if (depois) depois(); }
+      var u = new SpeechSynthesisUtterance(textoFalado(t)); u.lang = 'pt-BR'; u.rate = 1.06;
+      var vj = vozJarvis(); if (vj.voz) u.voice = vj.voz; u.pitch = vj.masc ? 0.95 : 0.7;
+      S.falando = true; estadoVoz('respondendo'); escutarInterrupcao(true);
+      u.onboundary = function () { pulsarOrbe(0.55 + Math.random() * 0.45); };
+      u.onend = u.onerror = function () { S.falando = false; escutarInterrupcao(false); if (S.conversa) estadoVoz('aguardando'); if (depois && !u.__cortada) depois(); };
+      S.__utt = u; speechSynthesis.speak(u);
+    } catch (_) { S.falando = false; if (depois) depois(); }
   }
+  // ---------- 04/12: MODO DE VOZ (conversa contínua, interrupção, estados) ----------
+  var MIC = null; // { stream, ctx, an, raf }
+  function estadoVoz(e) {
+    S.estado = e; var v = document.querySelector('#djv .djv-voz'); if (!v) return;
+    v.setAttribute('data-estado', e);
+    var L = { aguardando: 'Pode falar…', escutando: 'Escutando…', processando: 'Pensando…', consultando: 'Consultando o sistema…', respondendo: 'Respondendo — fale para interromper', mudo: 'Microfone silenciado', desconectado: 'Sem conexão — tentando de novo…' };
+    var s = v.querySelector('[data-vz-est]'); if (s) s.textContent = L[e] || e;
+  }
+  function pulsarOrbe(k) { var o = document.querySelector('#djv .djv-orbe'); if (o) o.style.setProperty('--nv', String(Math.max(0, Math.min(1, k)))); }
+  function abrirMic() {
+    if (MIC || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return Promise.resolve(MIC);
+    return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(function (st) {
+      var Ctx = window.AudioContext || window.webkitAudioContext, ctx = new Ctx(), src = ctx.createMediaStreamSource(st), an = ctx.createAnalyser(); an.fftSize = 512; src.connect(an);
+      MIC = { stream: st, ctx: ctx, an: an, buf: new Uint8Array(an.fftSize), alto: 0, base: 0.02 };
+      (function loop() { if (!MIC) return; MIC.an.getByteTimeDomainData(MIC.buf); var sum = 0; for (var i = 0; i < MIC.buf.length; i++) { var x = (MIC.buf[i] - 128) / 128; sum += x * x; } var rms = Math.sqrt(sum / MIC.buf.length); MIC.nivel = rms;
+        if (!S.falando) MIC.base = MIC.base * 0.97 + rms * 0.03;
+        if (S.ouvindo) pulsarOrbe(rms * 9);
+        // interrupção: a pessoa fala por cima enquanto o Jarvis responde (o eco do alto-falante é cancelado pelo navegador)
+        if (S.falando && MIC.interromper && !S.mudo) { if (rms > Math.max(0.06, MIC.base * 3.2)) MIC.alto++; else MIC.alto = Math.max(0, MIC.alto - 1); if (MIC.alto > 7) { MIC.alto = 0; interromper(); } }
+        MIC.raf = requestAnimationFrame(loop); })();
+      return MIC;
+    }).catch(function () { return null; });
+  }
+  function fecharMic() { if (!MIC) return; try { cancelAnimationFrame(MIC.raf); MIC.stream.getTracks().forEach(function (t) { t.stop(); }); MIC.ctx.close(); } catch (_) {} MIC = null; }
+  function escutarInterrupcao(on) { if (MIC) MIC.interromper = !!on && S.conversa; }
+  function interromper() { try { if (S.__utt) S.__utt.__cortada = true; speechSynthesis.cancel(); } catch (_) {} S.falando = false; if (S.conversa && !S.mudo) ouvir(); }
+  function modoVoz(on) {
+    var d = document.getElementById('djv'); if (!d) return;
+    S.conversa = !!on; d.classList.toggle('voz-on', !!on);
+    if (on) { S.voz = true; S.mudo = false; try { localStorage.setItem(VK, '1'); } catch (_) {} abrirMic(); estadoVoz('aguardando'); falar(S.hist.length ? 'Estou ouvindo.' : frasesAbertura(), function () { if (S.conversa && !S.mudo) ouvir(); }); }
+    else { pararOuvir(); try { speechSynthesis.cancel(); } catch (_) {} fecharMic(); }
+    atualizarVoz(); render();
+  }
+  window.addEventListener('offline', function () { if (S.conversa) { pararOuvir(); estadoVoz('desconectado'); } });
+  window.addEventListener('online', function () { if (S.conversa && !S.mudo) { estadoVoz('aguardando'); ouvir(); } });
   function pararOuvir() { try { if (rec) rec.abort(); } catch (_) {} rec = null; S.ouvindo = false; atualizarVoz(); }
   function ouvir() {
     if (!SR) { window.toast && window.toast('Este navegador não tem reconhecimento de voz. Use o Google Chrome.', 'var(--red,#ef4444)'); S.conversa = false; atualizarVoz(); return; }
-    if (S.ouvindo) return pararOuvir();
-    try { speechSynthesis.cancel(); } catch (_) {}
-    rec = new SR(); rec.lang = 'pt-BR'; rec.interimResults = true; rec.continuous = false;
-    var txt = document.querySelector('#djv [data-txt]'), final = '';
-    rec.onresult = function (e) { var parcial = ''; for (var i = e.resultIndex; i < e.results.length; i++) { if (e.results[i].isFinal) final += e.results[i][0].transcript; else parcial += e.results[i][0].transcript; } if (txt) txt.value = (final + ' ' + parcial).trim(); };
-    rec.onerror = function (e) { if (e && /not-allowed|service-not-allowed/.test(e.error)) { window.toast && window.toast('Libere o microfone para o site e tente de novo.', 'var(--red,#ef4444)'); S.conversa = false; } };
-    rec.onend = function () { S.ouvindo = false; rec = null; atualizarVoz(); var q = (final || (txt && txt.value) || '').trim(); if (q) enviar(q, { porVoz: true }); else if (S.conversa) setTimeout(function () { if (S.conversa && window.__djvAberto) ouvir(); }, 400); };
-    try { rec.start(); S.ouvindo = true; } catch (_) { S.ouvindo = false; }
+    if (S.ouvindo) { if (S.conversa) return; return pararOuvir(); }
+    if (S.mudo) return estadoVoz('mudo');
+    try { speechSynthesis.cancel(); } catch (_) {} S.falando = false;
+    rec = new SR(); rec.lang = 'pt-BR'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+    var txt = document.querySelector('#djv [data-txt]'), final = '', erroRede = false, vt = document.querySelector('#djv [data-vz-txt]');
+    rec.onresult = function (e) { var parcial = ''; for (var i = e.resultIndex; i < e.results.length; i++) { if (e.results[i].isFinal) final += e.results[i][0].transcript; else parcial += e.results[i][0].transcript; } var tt = (final + ' ' + parcial).trim(); if (txt) txt.value = tt; if (vt) { vt.textContent = tt; vt.classList.add('eu'); } };
+    rec.onerror = function (e) { var er = e && e.error; if (/not-allowed|service-not-allowed/.test(er)) { window.toast && window.toast('Libere o microfone para o site e tente de novo.', 'var(--red,#ef4444)'); S.conversa = false; modoVoz(false); } else if (er === 'network') { erroRede = true; estadoVoz('desconectado'); } };
+    rec.onend = function () {
+      S.ouvindo = false; rec = null; atualizarVoz(); var q = (final || (txt && txt.value) || '').trim();
+      if (q) return enviar(q, { porVoz: true });
+      if (S.conversa && window.__djvAberto && !S.mudo) { S.__falhas = erroRede ? (S.__falhas || 0) + 1 : 0; setTimeout(function () { if (S.conversa && window.__djvAberto && !S.enviando && !S.falando) ouvir(); }, erroRede ? Math.min(8000, 1000 * S.__falhas) : 250); if (!erroRede) estadoVoz('aguardando'); }
+    };
+    try { rec.start(); S.ouvindo = true; estadoVoz('escutando'); } catch (_) { S.ouvindo = false; }
     atualizarVoz();
   }
   function atualizarVoz() {
     var d = document.getElementById('djv'); if (!d) return;
     var m = d.querySelector('[data-mic]'); if (m) { m.classList.toggle('on', !!S.ouvindo); m.title = S.ouvindo ? 'Ouvindo… toque para parar' : 'Falar com o Jarvis'; }
     var v = d.querySelector('[data-x="voz"]'); if (v) { v.classList.toggle('on', !!S.voz); v.textContent = S.voz ? '🔊 Voz ligada' : '🔈 Voz'; }
-    var c = d.querySelector('[data-x="conversa"]'); if (c) { c.classList.toggle('on', !!S.conversa); c.textContent = S.conversa ? '🗣 Conversando… (parar)' : '🗣 Conversar'; }
+    var c = d.querySelector('[data-x="conversa"]'); if (c) { c.classList.toggle('on', !!S.conversa); c.textContent = S.conversa ? '🗣 Conversando…' : '🗣 Conversar por voz'; }
     d.classList.toggle('djv-ouvindo', !!S.ouvindo);
   }
   function dormir(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
@@ -88013,7 +88063,11 @@ window.__perTxt = function (p) {
     if (document.getElementById('djv')) return;
     var d = document.createElement('div'); d.id = 'djv'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Jarvis');
     d.innerHTML = '<div class="djv-top"><div class="djv-marca"><span class="djv-ava">🤖</span><div><b>Jarvis</b><small>Assistente do sistema · pergunte qualquer coisa sobre OFs, estoque, clientes, compras, qualidade…</small></div></div>'
-      + '<div class="djv-tbts"><button type="button" class="djv-tb" data-x="conversa" title="Conversa por voz: você fala, eu respondo falando e já fico ouvindo de novo">🗣 Conversar</button><button type="button" class="djv-tb" data-x="voz" title="Responder também por áudio">🔈 Voz</button><button type="button" class="djv-tb" data-x="painel" title="Mostrar/esconder o painel">🗂 Painel</button><button type="button" class="djv-tb" data-x="limpar" title="Apaga só a conversa">🧹 Limpar conversa</button><button type="button" class="djv-tb fechar" data-x="fechar" title="Fechar (Esc)">✕</button></div></div>'
+      + '<div class="djv-tbts"><button type="button" class="djv-tb" data-x="conversa" title="Conversa por voz: você fala, eu respondo falando e já fico ouvindo de novo">🗣 Conversar por voz</button><button type="button" class="djv-tb" data-x="voz" title="Responder também por áudio">🔈 Voz</button><button type="button" class="djv-tb" data-x="painel" title="Mostrar/esconder o painel">🗂 Painel</button><button type="button" class="djv-tb" data-x="limpar" title="Apaga só a conversa">🧹 Limpar conversa</button><button type="button" class="djv-tb fechar" data-x="fechar" title="Fechar (Esc)">✕</button></div></div>'
+      + '<div class="djv-voz" data-estado="aguardando"><div class="djv-vz-top"><b>J.A.R.V.I.S.</b><small>Modo de voz · fale naturalmente, eu respondo e continuo ouvindo</small></div>'
+      + '<div class="djv-orbe" aria-hidden="true"><i></i><i></i><i></i><span></span></div><div class="djv-vz-est" data-vz-est aria-live="polite">Pode falar…</div>'
+      + '<div class="djv-vz-txt" data-vz-txt aria-live="polite"></div>'
+      + '<div class="djv-vz-bts"><button type="button" class="djv-tb" data-x="vz-mudo" title="Silenciar o microfone">🔇 Silenciar</button><button type="button" class="djv-tb" data-x="vz-parar" title="Parar de falar">✋ Interromper</button><button type="button" class="djv-tb" data-x="vz-texto" title="Voltar a escrever">⌨️ Texto</button><button type="button" class="djv-tb vz-fim" data-x="vz-fim" title="Encerrar a conversa">⏹ Encerrar</button></div></div>'
       + '<div class="djv-minibar"><span class="djv-ava sm">🤖</span><b data-minitit>Jarvis fazendo para você…</b><button type="button" class="djv-tb" data-x="maxi" title="Abrir o Jarvis inteiro">⤢ Abrir</button><button type="button" class="djv-tb fechar" data-x="fechar" title="Fechar">✕</button></div>'
       + '<div class="djv-corpo"><aside class="djv-areas"><h4>O que eu sei fazer</h4>' + AREAS.map(function (a) { return '<section><h5>' + a[0] + ' ' + a[1] + '</h5>' + a[2].map(function (q) { return '<button type="button" class="djv-ex" data-q="' + esc(q) + '">' + esc(q) + '</button>'; }).join('') + '</section>'; }).join('')
       + '<p class="djv-dica">Dica: escreva do seu jeito — "onde fica…", "como faço…", "tem…", "OF 1234", "procura…". Eu abro a tela certa para você.</p></aside>'
@@ -88036,7 +88090,11 @@ window.__perTxt = function (p) {
       if (x === 'fechar') return fechar();
       if (x === 'maxi') { d.classList.remove('mini'); document.documentElement.classList.add('djv-on'); render(); return; }
       if (x === 'voz') { S.voz = !S.voz; try { localStorage.setItem(VK, S.voz ? '1' : '0'); } catch (_) {} if (!S.voz) { try { speechSynthesis.cancel(); } catch (_) {} } else falar('Certo, vou responder falando também.'); atualizarVoz(); return; }
-      if (x === 'conversa') { S.conversa = !S.conversa; if (S.conversa) { S.voz = true; try { localStorage.setItem(VK, '1'); } catch (_) {} atualizarVoz(); falar('Pode falar, estou ouvindo.', function () { if (S.conversa) ouvir(); }); } else pararOuvir(); atualizarVoz(); return; }
+      if (x === 'conversa') return modoVoz(!S.conversa);
+      if (x === 'vz-mudo') { S.mudo = !S.mudo; if (S.mudo) { pararOuvir(); estadoVoz('mudo'); } else { estadoVoz('aguardando'); ouvir(); } b.classList.toggle('on', S.mudo); b.textContent = S.mudo ? '🎙 Ligar microfone' : '🔇 Silenciar'; return; }
+      if (x === 'vz-fim') return modoVoz(false);
+      if (x === 'vz-texto') { modoVoz(false); setTimeout(function () { var t3 = d.querySelector('[data-txt]'); if (t3) t3.focus(); }, 60); return; }
+      if (x === 'vz-parar') return interromper();
       // 04/12: limpar conversa apaga SÓ a conversa (nada mais do sistema)
       if (x === 'limpar') { if (S.hist.length && !confirm('Apagar a conversa com o Jarvis? (só a conversa — nada do sistema é apagado)')) return; S.hist = []; S.res = []; try { localStorage.removeItem(HK); } catch (_) {} render(); return; }
       if (x === 'painel') { d.classList.toggle('sem-painel'); d.classList.toggle('ver-painel'); return; }
@@ -88081,7 +88139,19 @@ window.__perTxt = function (p) {
   S.acoes = [];
   function perguntaServidor(q) {
     var historico = S.hist.slice(-8).map(function (m) { return { role: m.de === 'eu' ? 'user' : 'assistant', content: m.t }; });
-    return window.apiFetch('/api/assistente', { method: 'POST', body: { pergunta: q, historico: historico, modo: 'normal', origem: 'jarvis2', fin: !!S.fin } }).then(function (r) { return r.json(); });
+    var vt = null; if (S.conversa) { estadoVoz('processando'); vt = setTimeout(function () { if (S.enviando || S.conversa) estadoVoz('consultando'); }, 700); }
+    return window.apiFetch('/api/assistente', { method: 'POST', body: { pergunta: q, historico: historico, modo: 'normal', origem: 'jarvis2', fin: !!S.fin, contexto: contextoTela() } })
+      .then(function (r) { clearTimeout(vt); return r.json(); }, function (e) { clearTimeout(vt); if (S.conversa) estadoVoz('desconectado'); throw e; });
+  }
+  // em qual tela o usuário está e qual OF está aberta ("essa OF")
+  function contextoTela() {
+    var ctx = { pagina: window._PAGE_ATUAL || '' };
+    try {
+      var cand = window._ofAbertaNumero || window.__ofAbertaNum || '';
+      if (!cand) { var dl = Array.prototype.filter.call(document.querySelectorAll('[role="dialog"],.modal,.modal-overlay,.ds-of-ov,[id*="modal"]'), function (el) { return el.offsetParent !== null && el.id !== 'djv' && !el.closest('#djv'); }); for (var i = dl.length - 1; i >= 0 && !cand; i--) { var m = String(dl[i].innerText || '').slice(0, 400).match(/\bOF\s*(?:n[ºo°.]*\s*)?#?\s*(\d{3,6})\b/i); if (m) cand = m[1]; } }
+      if (cand) ctx.of = String(cand);
+    } catch (_) {}
+    return ctx;
   }
   function enviar(q, op) {
     op = op || {};
@@ -88105,6 +88175,7 @@ window.__perTxt = function (p) {
       .catch(function () { ultima = 'Sem conexão com o servidor agora. Tente de novo em alguns segundos.'; S.hist.push({ de: 'ia', t: ultima }); })
       .then(function () {
         S.enviando = false; salvarHist(); render(); var t2 = document.querySelector('#djv [data-txt]'); if (t2 && window.innerWidth >= 900 && !S.conversa) t2.focus();
+        var vtx = document.querySelector('#djv [data-vz-txt]'); if (vtx && ultima) { vtx.textContent = ultima.split('\n').slice(0, 8).join('\n'); vtx.classList.remove('eu'); }
         if (falarDepois && ultima) falar(ultima.split('\n').slice(0, 6).join('. '), function () { if (S.conversa && window.__djvAberto && !document.getElementById('ds-fin-senha')) ouvir(); });
       });
   }
@@ -88230,11 +88301,12 @@ window.__perTxt = function (p) {
     if (!S.res.length && S.hist.length) S.hist.forEach(function (m, i) { if (m.de === 'ia') { var prev = S.hist[i - 1]; S.res.push({ pergunta: prev ? prev.t : '', texto: m.t, acoes: [] }); m.res = S.res.length - 1; } });
     d.classList.remove('mini');
     render(); atualizarVoz();
+    if (!S.__st) { S.__st = 1; window.apiFetch('/api/jarvis/status').then(function (r) { return r.json(); }).then(function (j) { var sm = d.querySelector('.djv-marca small'); if (sm && j && j.ok) sm.textContent = (j.ia_conectada ? '🧠 IA local conectada (' + j.modelo + ')' : '⚙️ Motor do sistema') + ' · ' + j.ferramentas.length + ' ferramentas · OFs, estoque, compras, clientes, qualidade, financeiro (com senha)'; }).catch(function () {}); }
     setTimeout(function () { var t = d.querySelector('[data-txt]'); if (t && window.innerWidth >= 900) t.focus(); }, 60);
     if (typeof q === 'string' && q.trim()) enviar(q);
     else if (S.voz) falar(frasesAbertura());
   }
-  function fechar() { var d = document.getElementById('djv'); if (d) d.classList.remove('aberto', 'ver-painel', 'mini'); document.documentElement.classList.remove('djv-on'); window.__djvAberto = false; S.conversa = false; S.fin = false; pararOuvir(); try { speechSynthesis.cancel(); } catch (_) {} }
+  function fechar() { var d = document.getElementById('djv'); if (d) d.classList.remove('aberto', 'ver-painel', 'mini'); document.documentElement.classList.remove('djv-on'); window.__djvAberto = false; if (S.conversa) modoVoz(false); S.conversa = false; S.fin = false; pararOuvir(); try { speechSynthesis.cancel(); } catch (_) {} }
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && window.__djvAberto && !document.querySelector('.dsc-menu,.dlq-ov,.dfo-menu,#ds-fin-senha') && !(document.getElementById('djv') || {}).classList.contains('mini')) { e.stopPropagation(); fechar(); } }, true);
   window.dsJarvisAbrir = abrir;
   // todos os jeitos de abrir o Jarvis antigo abrem este
@@ -88283,6 +88355,17 @@ window.__perTxt = function (p) {
     + '#djv.mini .djv-minibar{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--border,#253045);background:linear-gradient(90deg,color-mix(in srgb,#7c3aed 22%,var(--s1,#111827)),var(--s1,#111827))}#djv.mini .djv-minibar b{flex:1;font-size:13.5px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#djv.mini .djv-minibar .djv-tb{min-height:34px;padding:0 10px;font-size:13px}#djv.mini .djv-minibar .djv-tb.fechar{width:34px;padding:0}'
     + '#djv.mini .djv-msgs{padding:10px 12px;gap:8px}#djv.mini .djv-m:not(.narr):not(:last-child){display:none}#djv.mini .djv-b{font-size:13.5px;padding:9px 11px}#djv.mini .djv-mava{width:26px;height:26px;font-size:14px}'
     + '@media (max-width:600px){#djv.mini{inset:auto 8px 8px 8px;width:auto;height:min(270px,40vh)}}'
+    + '.djv-voz{display:none}#djv.voz-on .djv-voz{display:flex;position:absolute;inset:0;z-index:20;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px 16px;background:radial-gradient(circle at 50% 42%,color-mix(in srgb,#0ea5e9 14%,var(--bg,#0b0f17)),var(--bg,#0b0f17) 62%);text-align:center}'
+    + '.djv-vz-top b{display:block;font-size:22px;letter-spacing:.32em}.djv-vz-top small{color:var(--text2,#94a3b8)}'
+    + '.djv-orbe{--nv:0;position:relative;width:min(240px,56vw);aspect-ratio:1;display:grid;place-items:center}.djv-orbe i{position:absolute;inset:0;border-radius:50%;border:2px solid rgba(56,189,248,.55);transform:scale(calc(.78 + var(--nv)*.32));transition:transform .09s linear;box-shadow:0 0 30px rgba(56,189,248,.35) inset}.djv-orbe i:nth-child(2){inset:12%;border-style:dashed;animation:djvGira 9s linear infinite;border-color:rgba(56,189,248,.4)}.djv-orbe i:nth-child(3){inset:24%;border-width:3px;animation:djvGira 5s linear infinite reverse;border-color:rgba(125,211,252,.6) transparent rgba(125,211,252,.6) transparent}'
+    + '.djv-orbe span{width:34%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#e0f2fe,#38bdf8 45%,#0369a1);box-shadow:0 0 calc(30px + var(--nv)*70px) rgba(56,189,248,.85);transform:scale(calc(.9 + var(--nv)*.5));transition:transform .09s linear,box-shadow .09s linear}@keyframes djvGira{to{transform:rotate(360deg)}}'
+    + '.djv-voz[data-estado="escutando"] .djv-orbe span{background:radial-gradient(circle,#dcfce7,#22c55e 45%,#15803d);box-shadow:0 0 calc(30px + var(--nv)*70px) rgba(34,197,94,.8)}.djv-voz[data-estado="escutando"] .djv-orbe i{border-color:rgba(34,197,94,.55)}'
+    + '.djv-voz[data-estado="processando"] .djv-orbe i:nth-child(3),.djv-voz[data-estado="consultando"] .djv-orbe i:nth-child(3){animation-duration:1.1s}.djv-voz[data-estado="consultando"] .djv-orbe span{background:radial-gradient(circle,#fef9c3,#f59e0b 45%,#b45309);box-shadow:0 0 50px rgba(245,158,11,.7)}'
+    + '.djv-voz[data-estado="respondendo"] .djv-orbe span{background:radial-gradient(circle,#ede9fe,#8b5cf6 45%,#5b21b6);box-shadow:0 0 calc(30px + var(--nv)*70px) rgba(139,92,246,.85)}'
+    + '.djv-voz[data-estado="mudo"] .djv-orbe,.djv-voz[data-estado="desconectado"] .djv-orbe{filter:grayscale(1);opacity:.55}.djv-voz[data-estado="desconectado"] .djv-vz-est{color:#f87171}'
+    + '.djv-vz-est{font-size:17px;font-weight:800;min-height:24px}.djv-vz-txt{max-width:720px;width:100%;max-height:28vh;overflow:auto;white-space:pre-line;font-size:15.5px;line-height:1.45;color:var(--text,#e2e8f0);padding:12px 16px;border-radius:14px;background:color-mix(in srgb,var(--s1,#111827) 85%,transparent);border:1px solid var(--border,#253045)}.djv-vz-txt:empty{display:none}.djv-vz-txt.eu{color:#86efac;font-style:italic}'
+    + '.djv-vz-bts{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.djv-vz-bts .djv-tb{min-height:46px;padding:0 16px}.djv-vz-bts .vz-fim{background:#dc2626;border-color:#dc2626;color:#fff}.djv-vz-bts .djv-tb.on{background:#f59e0b;border-color:#f59e0b;color:#111}'
+    + '#djv.voz-on .djv-corpo{position:relative}#djv .djv-corpo{position:relative}html[data-theme="light"] #djv.voz-on .djv-voz{background:radial-gradient(circle at 50% 42%,#e0f2fe,#f4f6fb 62%)}'
     + '.djv-conf{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.djv-ok{min-height:40px;padding:0 14px;border-radius:11px;border:0;background:linear-gradient(135deg,#16a34a,#15803d);color:#fff;font:inherit;font-weight:800;cursor:pointer;width:auto}.djv-ok:hover{filter:brightness(1.08)}.djv-conf .djv-mini{min-height:40px}'
     + '.djv-m.narr .djv-b{border-color:color-mix(in srgb,#7c3aed 45%,var(--border,#253045))}'
     + '.djv-mic{width:50px;height:50px;border-radius:50%;border:1px solid var(--border,#334155);background:var(--s1,#111827);color:inherit;font-size:20px;cursor:pointer;flex:0 0 auto}.djv-mic.on{background:#dc2626;border-color:#dc2626;color:#fff;animation:djvPulse 1.1s infinite}@keyframes djvPulse{0%{box-shadow:0 0 0 0 rgba(220,38,38,.55)}70%{box-shadow:0 0 0 14px rgba(220,38,38,0)}100%{box-shadow:0 0 0 0 rgba(220,38,38,0)}}'
