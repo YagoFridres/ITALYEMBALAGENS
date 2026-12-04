@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204131939';
-const SW_RUNTIME_VERSION = '20261204131939';
+const PATCH_RUNTIME_VERSION = '20261204132106';
+const SW_RUNTIME_VERSION = '20261204132106';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36162,9 +36162,9 @@ function _jvTranscrever(arq) {
       ff.on('error', fim);
       ff.on('close', (c) => {
         if (c !== 0) return fim(new Error('ffmpeg ' + c));
-        const mdl = process.env.JARVIS_WHISPER_MODELO || (fs.existsSync(_JV_WHISPER.dir + '/ggml-small-q5_1.bin') ? 'small' : 'base');
+        const mdl = process.env.JARVIS_WHISPER_MODELO || (fs.existsSync(_JV_WHISPER.dir + '/ggml-base-q5_1.bin') ? 'base' : 'small'); // base: ~2 s por frase neste servidor (small leva ~7 s)
         const prompt = 'Jarvis, OF, ordem de fabricação, orçamento, compra de papelão, chapa, caixas, onda B, onda C, BC, Italy, Cartoeste, Oestepack, IMP 01, margem, comissão, frete.';
-        const w = spawn(_JV_WHISPER.dir + '/whisper.cpp/build/bin/whisper-cli', ['-m', `${_JV_WHISPER.dir}/ggml-${mdl}-q5_1.bin`, '-l', 'pt', '-t', String(Math.max(1, require('os').cpus().length)), '-nt', '-np', '--prompt', prompt, '-f', wav]);
+        const w = spawn(_JV_WHISPER.dir + '/whisper.cpp/build/bin/whisper-cli', ['-m', `${_JV_WHISPER.dir}/ggml-${mdl}-q5_1.bin`, '-l', 'pt', '-t', String(Math.max(1, require('os').cpus().length)), '-nt', '-np', '-bs', '1', '-bo', '1', '-fa', '--prompt', prompt, '-f', wav]);
         let out = ''; w.stdout.on('data', (b) => { out += b; });
         const to = setTimeout(() => { try { w.kill('SIGKILL'); } catch (_) {} }, 45000);
         w.on('error', (e) => { clearTimeout(to); fim(e); });

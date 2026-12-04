@@ -88565,7 +88565,7 @@ window.__perTxt = function (p) {
   // ---- parâmetros do item (valor das ondas, custo fixo, margem, comissão, impostos, frete) ----
   var PAR_NOMES = { vb: 'valor da onda B', vc: 'valor da onda C', vbc: 'valor da onda BC', cf: 'custo fixo', mg: 'margem', cvend: 'comissão', imp: 'impostos', vkm: 'frete por quilômetro', km: 'distância da entrega' };
   function parEl(i, k) { var ov = orcOv(); return ov && ov.querySelector('[data-ip="' + i + '|' + k + '"]'); }
-  function parFmt(k, v) { var n = parseFloat(String(v || '0').replace(/\./g, '').replace(',', '.')) || 0; if (/^(vb|vc|vbc|vkm)$/.test(k)) return n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) + (k === 'vkm' ? ' o quilômetro' : ' o metro quadrado'); if (k === 'km') return n.toLocaleString('pt-BR') + ' quilômetros'; return n.toLocaleString('pt-BR') + '%'; }
+  function parFmt(k, v) { var sv = String(v || '0'); var n = parseFloat(/,/.test(sv) ? sv.replace(/\./g, '').replace(',', '.') : sv) || 0; if (/^(vb|vc|vbc|vkm)$/.test(k)) return n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) + (k === 'vkm' ? ' o quilômetro' : ' o metro quadrado'); if (k === 'km') return n.toLocaleString('pt-BR') + ' quilômetros'; return n.toLocaleString('pt-BR') + '%'; }
   function parTexto(i) { return ['vb', 'vc', 'vbc', 'cf', 'mg', 'cvend', 'imp', 'vkm', 'km'].filter(function (k) { return parEl(i, k); }).map(function (k) { return PAR_NOMES[k] + ' ' + parFmt(k, parEl(i, k).value); }).join(', '); }
   function parMudancas(t, i) {
     var s0 = nrm(t).replace(/\bquilometros?\b/g, 'km').replace(/\bpor cento\b|%/g, ' ');
@@ -88587,12 +88587,12 @@ window.__perTxt = function (p) {
     aplicar: function (mud, w) {
       if (!mud) { w.d.__parMais = false; return ''; }
       var falas = [], seq = Promise.resolve();
-      mud.forEach(function (m) { seq = seq.then(function () { setVal(parEl(w.item, m.k), String(m.v).replace('.', ',')); falas.push(PAR_NOMES[m.k] + ' ' + parFmt(m.k, String(m.v).replace('.', ','))); return dormir(350); }); });
+      mud.forEach(function (m) { seq = seq.then(function () { setVal(parEl(w.item, m.k), String(m.v)); falas.push(PAR_NOMES[m.k] + ' ' + parFmt(m.k, String(m.v))); return dormir(350); }); });
       return seq.then(function () { w.d.__parMais = true; w.i -= 1; return 'Mudei ' + falas.join(' e ') + '.'; });
     } };
   var PASSO_VM = { id: 'vm', se: function (w) { return w.d.__ch; }, opcional: true, pergunta: 'Qual o valor por metro quadrado dessa chapa? Se for o valor da onda, diga pular.',
     ler: function (t) { var v = dinheiro(t); return v ? { v: v } : { erro: 'Fala o valor, por exemplo quatro reais e vinte, ou diga pular.' }; },
-    aplicar: function (v, w) { var el = orcOv().querySelector('[data-it="' + w.item + '|vm"]'); if (el) setVal(el, String(v).replace('.', ',')); return 'Valor ' + v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) + ' o metro.'; } };
+    aplicar: function (v, w) { var el = orcOv().querySelector('[data-it="' + w.item + '|vm"]'); if (el) setVal(el, String(v)); return 'Valor ' + v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) + ' o metro.'; } };
   (function () {
     var P = WIZ_ORC.passos, ix = function (id) { return P.findIndex(function (x) { return x.id === id; }); };
     P.splice(ix('resitem'), 0, PASSO_VM, PASSO_PAR);
