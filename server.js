@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204182051';
-const SW_RUNTIME_VERSION = '20261204182051';
+const PATCH_RUNTIME_VERSION = '20261204182206';
+const SW_RUNTIME_VERSION = '20261204182206';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36277,7 +36277,7 @@ async function _jvMemConversa(pergunta, n, user) {
   }
   // apelido / pronúncia / comando: "quando eu falar X (é|quero dizer) Y", "X é apelido de Y", "X significa Y"
   const orig = _jvSemAcento(pergunta).replace(/[?!.]+$/g, '').trim();
-  mm = orig.match(/^(?:jarvis,? )?(?:quando|se) eu (?:falar|disser|digo|falo|pedir)\s+["']?(.+?)["']?\s*,?\s*(?:eu )?(?:quero dizer|to falando d[eoa]|estou falando d[eoa]|significa|entende|entenda|e pra entender|e para entender|faz|faca|e)\s+["']?(.+?)["']?(?:\s+(?:para|pra) (?:todos|todo mundo|a empresa|empresa toda))?$/)
+  mm = orig.match(/^(?:jarvis,? )?(?:quando|se) eu (?:falar|disser|digo|falo|pedir)\s+["']?(.+?)["']?\s*,?\s+(?:eu )?(?:quero dizer|to falando d[eoa]|estou falando d[eoa]|significa|entende|entenda|e pra entender|e para entender|faz|faca|e)\s+["']?(.+?)["']?(?:\s+(?:para|pra) (?:todos|todo mundo|a empresa|empresa toda))?$/)
     || orig.match(/^(?:jarvis,? )?["']?(.+?)["']? (?:e (?:o )?apelido d[eoa]|significa|quer dizer|e o mesmo que)\s+["']?(.+?)["']?(?:\s+(?:para|pra) (?:todos|todo mundo|a empresa|empresa toda))?$/);
   if (mm && mm[1].length <= 40 && mm[2].length <= 80 && !/^\d+$/.test(mm[1]) && !/^(o que|que|qual|quais|quanto|quantos|quantas|como|onde|quem|isso|isto|esse|essa|ele|ela)\b/.test(mm[1])) {
     let de = mm[1].trim(), para = mm[2].trim().replace(/^(o|a|os|as) (cliente|fornecedor) /, '').trim(); let obs = '';
