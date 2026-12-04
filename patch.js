@@ -87924,18 +87924,66 @@ window.__perTxt = function (p) {
  * Jarvis do próprio sistema (/api/assistente). ===== */
 (function () {
   if (window.__dsJarvis2) return; window.__dsJarvis2 = true;
-  var HK = 'ds_jarvis2_hist', S = { hist: [], enviando: false, res: [] };
+  var HK = 'ds_jarvis2_hist', VK = 'ds_jarvis2_voz', S = { hist: [], enviando: false, res: [], fin: false, voz: false, conversa: false, ouvindo: false };
+  try { S.voz = localStorage.getItem(VK) === '1'; } catch (_) {}
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-  function nomeUser() { try { var u = JSON.parse(localStorage.getItem('user') || localStorage.getItem('usuario') || '{}'); return String(u.nome || u.name || '').split(' ')[0] || ''; } catch (_) { return ''; } }
-  try { S.hist = JSON.parse(localStorage.getItem(HK) || '[]').slice(-40); } catch (_) { S.hist = []; }
+  function nomeUser() {
+    try { var cu = window.CURRENT_USER || window.currentUser || window._usuarioAtual; if (cu && (cu.nome || cu.name)) return String(cu.nome || cu.name).trim().split(' ')[0]; } catch (_) {}
+    try { var u = JSON.parse(localStorage.getItem('user') || localStorage.getItem('usuario') || '{}'); return String(u.nome || u.name || '').split(' ')[0] || ''; } catch (_) { return ''; }
+  }
+  // 04/12: cumprimento pela hora do dia + nome do usuário
+  function saudacao() { var h = new Date().getHours(); return h < 12 ? 'Bom dia' : (h < 18 ? 'Boa tarde' : 'Boa noite'); }
+  function frasesAbertura() { var n = nomeUser(); return saudacao() + (n ? ', ' + n : '') + '! ' + ['Em que posso te ajudar hoje?', 'O que você precisa agora?', 'Como posso ajudar?'][new Date().getMinutes() % 3]; }
+  // ---------- 04/12: voz (grátis, do próprio navegador) ----------
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null;
+  function textoFalado(t) { return String(t || '').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, '').replace(/[•·›]/g, ',').replace(/\bOFs\b/g, 'ó éfes').replace(/\bOF\b/g, 'ó éfe').replace(/\bcx\b/g, 'caixas').replace(/R\$\s?/g, '').replace(/\s+/g, ' ').trim().slice(0, 700); }
+  function falar(t, depois) {
+    if (!('speechSynthesis' in window)) { if (depois) depois(); return; }
+    try {
+      speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance(textoFalado(t)); u.lang = 'pt-BR'; u.rate = 1.05;
+      var vs = speechSynthesis.getVoices().filter(function (v) { return /^pt(-|_)BR/i.test(v.lang); }); if (vs.length) u.voice = vs.filter(function (v) { return /google|luciana|francisca|natural/i.test(v.name); })[0] || vs[0];
+      u.onend = u.onerror = function () { if (depois) depois(); };
+      speechSynthesis.speak(u);
+    } catch (_) { if (depois) depois(); }
+  }
+  function pararOuvir() { try { if (rec) rec.abort(); } catch (_) {} rec = null; S.ouvindo = false; atualizarVoz(); }
+  function ouvir() {
+    if (!SR) { window.toast && window.toast('Este navegador não tem reconhecimento de voz. Use o Google Chrome.', 'var(--red,#ef4444)'); S.conversa = false; atualizarVoz(); return; }
+    if (S.ouvindo) return pararOuvir();
+    try { speechSynthesis.cancel(); } catch (_) {}
+    rec = new SR(); rec.lang = 'pt-BR'; rec.interimResults = true; rec.continuous = false;
+    var txt = document.querySelector('#djv [data-txt]'), final = '';
+    rec.onresult = function (e) { var parcial = ''; for (var i = e.resultIndex; i < e.results.length; i++) { if (e.results[i].isFinal) final += e.results[i][0].transcript; else parcial += e.results[i][0].transcript; } if (txt) txt.value = (final + ' ' + parcial).trim(); };
+    rec.onerror = function (e) { if (e && /not-allowed|service-not-allowed/.test(e.error)) { window.toast && window.toast('Libere o microfone para o site e tente de novo.', 'var(--red,#ef4444)'); S.conversa = false; } };
+    rec.onend = function () { S.ouvindo = false; rec = null; atualizarVoz(); var q = (final || (txt && txt.value) || '').trim(); if (q) enviar(q, { porVoz: true }); else if (S.conversa) setTimeout(function () { if (S.conversa && window.__djvAberto) ouvir(); }, 400); };
+    try { rec.start(); S.ouvindo = true; } catch (_) { S.ouvindo = false; }
+    atualizarVoz();
+  }
+  function atualizarVoz() {
+    var d = document.getElementById('djv'); if (!d) return;
+    var m = d.querySelector('[data-mic]'); if (m) { m.classList.toggle('on', !!S.ouvindo); m.title = S.ouvindo ? 'Ouvindo… toque para parar' : 'Falar com o Jarvis'; }
+    var v = d.querySelector('[data-x="voz"]'); if (v) { v.classList.toggle('on', !!S.voz); v.textContent = S.voz ? '🔊 Voz ligada' : '🔈 Voz'; }
+    var c = d.querySelector('[data-x="conversa"]'); if (c) { c.classList.toggle('on', !!S.conversa); c.textContent = S.conversa ? '🗣 Conversando… (parar)' : '🗣 Conversar'; }
+    d.classList.toggle('djv-ouvindo', !!S.ouvindo);
+  }
+  function dormir(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function esperar(fn, ms) { var t0 = Date.now(); return new Promise(function (ok, no) { (function tick() { var v; try { v = fn(); } catch (_) {} if (v) return ok(v); if (Date.now() - t0 > (ms || 8000)) return no(new Error('tempo esgotado')); setTimeout(tick, 150); })(); }); }
+  function digitar(el, v) { if (!el) return; try { el.focus({ preventScroll: false }); } catch (_) {} var set = Object.getOwnPropertyDescriptor(el.tagName === 'SELECT' ? HTMLSelectElement.prototype : (el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype), 'value').set; set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (_) {} el.classList.add('djv-preench'); setTimeout(function () { el.classList.remove('djv-preench'); }, 1200); }
+  function botaoTexto(re, raiz) { return Array.prototype.find.call((raiz || document).querySelectorAll('button,a'), function (b) { return re.test(String(b.textContent || '').trim()) && b.offsetParent !== null; }); }
+  // mensagem do Jarvis contando o que está fazendo (aparece no chat e na janelinha)
+  function narrar(t, extra) { S.hist.push(Object.assign({ de: 'ia', t: t, narr: true }, extra || {})); salvarHist(); render(); if (S.voz && !(extra && extra.mudo)) falar(t); }
+  try { S.hist = JSON.parse(localStorage.getItem(HK) || '[]').slice(-40); S.hist.forEach(function (m) { if (m.acaoIdx != null || m.senha || m.fim) m.feito = true; }); } catch (_) { S.hist = []; }
   function salvarHist() { try { localStorage.setItem(HK, JSON.stringify(S.hist.slice(-40))); } catch (_) {} }
   var AREAS = [
+    ['📊', 'Resumo', ['Resumo de hoje', 'OFs em produção', 'Perdas do mês', 'Compras pendentes']],
     ['🏭', 'Produção', ['OFs atrasadas', 'Entregas de amanhã', 'O que tem na IMP 01', 'OF 4706', 'Quantas OFs em aberto']],
     ['📦', 'Estoque', ['Tem chapa 1660x2620', 'Estoque de tinta preta', 'Colas acabando', 'Onde fica o estoque de chapas']],
-    ['🛒', 'Compras', ['Últimas compras de papelão', 'Fornecedor Trombini', 'Como fazer uma compra de papelão', 'Como fazer o pedido de tinta']],
+    ['🛒', 'Compras', ['Comprar 500 chapas 1660x2620 da Trombini', 'Últimas compras de papelão', 'Fornecedor Trombini', 'Como fazer uma compra de papelão']],
+    ['🧾', 'Orçamentos (com senha)', ['Fazer orçamento para BRQ de 1000 caixas 300x200x150 onda B', 'Orçamentos do cliente BRQ']],
     ['👥', 'Clientes e entregas', ['Telefone do cliente BRQ', 'OFs do cliente Kasper', 'Que dia entrega em Guarujá do Sul', 'Roteiro de segunda']],
     ['✅', 'Qualidade', ['Laudo da OF 4706', 'Como faço um laudo', 'Onde fica inconformidades', 'Faca da BRQ']],
-    ['💰', 'Financeiro', ['Faturamento de novembro', 'OFs do vendedor Roni', 'Onde ficam os relatórios']],
+    ['💰', 'Financeiro (com senha)', ['Faturamento de novembro', 'Vendas de 2019', 'Comissões de novembro', 'OFs do vendedor Roni']],
     ['❓', 'Como usar', ['Como lanço uma OF', 'Como concluir uma OF', 'Como imprimir a ficha da OF', 'Como dar entrada de chapa', 'Procura mussarela']]
   ];
   var NOMES_TELA = { 'pcp': 'Central de OFs', 'nova-of': 'Nova OF', 'ofmaq': 'OFs por Máquina', 'estoque': 'Estoque de Chapas', 'entradas-estoque': 'Entradas e Saídas', 'tintas': 'Outros Estoques', 'laudos': 'Laudos de Qualidade', 'clientes': 'Clientes', 'fornecedores': 'Fornecedores', 'compras-papelao': 'Compra de Papelão', 'relatorios': 'Relatórios', 'roteiro-semana': 'Roteiro de Entrega', 'inconformidades': 'Inconformidades', 'caixas-perdidas': 'Caixas Perdidas', 'checklist-recebimento': 'Checklist de Recebimento' };
@@ -87965,10 +88013,11 @@ window.__perTxt = function (p) {
     if (document.getElementById('djv')) return;
     var d = document.createElement('div'); d.id = 'djv'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Jarvis');
     d.innerHTML = '<div class="djv-top"><div class="djv-marca"><span class="djv-ava">🤖</span><div><b>Jarvis</b><small>Assistente do sistema · pergunte qualquer coisa sobre OFs, estoque, clientes, compras, qualidade…</small></div></div>'
-      + '<div class="djv-tbts"><button type="button" class="djv-tb" data-x="painel" title="Mostrar/esconder o painel">🗂 Painel</button><button type="button" class="djv-tb" data-x="limpar" title="Começar uma conversa nova">✨ Nova conversa</button><button type="button" class="djv-tb fechar" data-x="fechar" title="Fechar (Esc)">✕</button></div></div>'
+      + '<div class="djv-tbts"><button type="button" class="djv-tb" data-x="conversa" title="Conversa por voz: você fala, eu respondo falando e já fico ouvindo de novo">🗣 Conversar</button><button type="button" class="djv-tb" data-x="voz" title="Responder também por áudio">🔈 Voz</button><button type="button" class="djv-tb" data-x="painel" title="Mostrar/esconder o painel">🗂 Painel</button><button type="button" class="djv-tb" data-x="limpar" title="Apaga só a conversa">🧹 Limpar conversa</button><button type="button" class="djv-tb fechar" data-x="fechar" title="Fechar (Esc)">✕</button></div></div>'
+      + '<div class="djv-minibar"><span class="djv-ava sm">🤖</span><b data-minitit>Jarvis fazendo para você…</b><button type="button" class="djv-tb" data-x="maxi" title="Abrir o Jarvis inteiro">⤢ Abrir</button><button type="button" class="djv-tb fechar" data-x="fechar" title="Fechar">✕</button></div>'
       + '<div class="djv-corpo"><aside class="djv-areas"><h4>O que eu sei fazer</h4>' + AREAS.map(function (a) { return '<section><h5>' + a[0] + ' ' + a[1] + '</h5>' + a[2].map(function (q) { return '<button type="button" class="djv-ex" data-q="' + esc(q) + '">' + esc(q) + '</button>'; }).join('') + '</section>'; }).join('')
       + '<p class="djv-dica">Dica: escreva do seu jeito — "onde fica…", "como faço…", "tem…", "OF 1234", "procura…". Eu abro a tela certa para você.</p></aside>'
-      + '<main class="djv-chat"><div class="djv-msgs" data-msgs></div><form class="djv-input" data-form><textarea rows="1" placeholder="Pergunte ao Jarvis…  (ex.: OFs atrasadas, onde fica os laudos, como lanço uma OF)" data-txt></textarea><button type="submit" class="djv-enviar" title="Enviar">➤</button></form></main>'
+      + '<main class="djv-chat"><div class="djv-msgs" data-msgs></div><form class="djv-input" data-form><button type="button" class="djv-mic" data-mic title="Falar com o Jarvis">🎤</button><textarea rows="1" placeholder="Pergunte ou peça ao Jarvis…  (ex.: resumo de hoje, OFs atrasadas, fazer orçamento…)" data-txt></textarea><button type="submit" class="djv-enviar" title="Enviar">➤</button></form></main>'
       + '<aside class="djv-painel" data-painel><div class="djv-ph"><b>📋 Painel</b><small>o resultado das perguntas aparece aqui organizado</small></div><div class="djv-pc" data-pc></div></aside></div>';
     document.body.appendChild(d);
     var txt = d.querySelector('[data-txt]');
@@ -87976,12 +88025,20 @@ window.__perTxt = function (p) {
     txt.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar(txt.value); } });
     d.querySelector('[data-form]').addEventListener('submit', function (e) { e.preventDefault(); enviar(txt.value); });
     d.addEventListener('click', function (e) {
-      var b = e.target.closest('[data-q],[data-x],[data-acao],[data-copiar],[data-imprimir],[data-ver]'); if (!b) return;
+      var b = e.target.closest('[data-q],[data-x],[data-acao],[data-copiar],[data-imprimir],[data-ver],[data-mic],[data-exec],[data-senha],[data-fim]'); if (!b) return;
+      if (b.hasAttribute('data-mic')) { S.conversa = false; return ouvir(); }
+      if (b.hasAttribute('data-exec')) return executar(+b.getAttribute('data-exec'), b.getAttribute('data-exec-ok') === '1');
+      if (b.hasAttribute('data-senha')) return pedirSenha(b.getAttribute('data-senha'));
+      if (b.hasAttribute('data-fim')) return finalizar(b.getAttribute('data-fim'));
       if (b.hasAttribute('data-q')) return enviar(b.getAttribute('data-q'));
       if (b.hasAttribute('data-ver')) { var r0 = S.res[+b.getAttribute('data-ver')]; if (r0) mostrarPainel(+b.getAttribute('data-ver'), true); return; }
       var x = b.getAttribute('data-x');
       if (x === 'fechar') return fechar();
-      if (x === 'limpar') { S.hist = []; S.res = []; salvarHist(); render(); return; }
+      if (x === 'maxi') { d.classList.remove('mini'); document.documentElement.classList.add('djv-on'); render(); return; }
+      if (x === 'voz') { S.voz = !S.voz; try { localStorage.setItem(VK, S.voz ? '1' : '0'); } catch (_) {} if (!S.voz) { try { speechSynthesis.cancel(); } catch (_) {} } else falar('Certo, vou responder falando também.'); atualizarVoz(); return; }
+      if (x === 'conversa') { S.conversa = !S.conversa; if (S.conversa) { S.voz = true; try { localStorage.setItem(VK, '1'); } catch (_) {} atualizarVoz(); falar('Pode falar, estou ouvindo.', function () { if (S.conversa) ouvir(); }); } else pararOuvir(); atualizarVoz(); return; }
+      // 04/12: limpar conversa apaga SÓ a conversa (nada mais do sistema)
+      if (x === 'limpar') { if (S.hist.length && !confirm('Apagar a conversa com o Jarvis? (só a conversa — nada do sistema é apagado)')) return; S.hist = []; S.res = []; try { localStorage.removeItem(HK); } catch (_) {} render(); return; }
       if (x === 'painel') { d.classList.toggle('sem-painel'); d.classList.toggle('ver-painel'); return; }
       if (b.hasAttribute('data-copiar')) { var rc = S.res[+b.getAttribute('data-copiar')]; if (rc) { try { navigator.clipboard.writeText(rc.texto); window.toast('Copiado.', 'var(--green)'); } catch (_) {} } return; }
       if (b.hasAttribute('data-imprimir')) { var ri = S.res[+b.getAttribute('data-imprimir')]; if (ri) imprimir(ri); return; }
@@ -87994,8 +88051,7 @@ window.__perTxt = function (p) {
     w.document.close(); setTimeout(function () { try { w.print(); } catch (_) {} }, 300);
   }
   function boasVindas() {
-    var n = nomeUser();
-    return '<div class="djv-bv"><div class="djv-bv-ava">🤖</div><h2>Olá' + (n ? ', ' + esc(n) : '') + '! Como posso ajudar?</h2><p>Eu conheço o sistema inteiro: acho OFs, clientes, estoque e telas, explico o passo a passo e abro a tela certa para você.</p>'
+    return '<div class="djv-bv"><div class="djv-bv-ava">🤖</div><h2>' + esc(frasesAbertura()) + '</h2><p>Eu conheço o sistema inteiro: OFs, estoque, compras, clientes, qualidade e (com a senha) o financeiro. Também faço por você — orçamento, compra de papelão — te mostrando cada passo antes. Pode escrever ou tocar no 🎤 e falar.</p>'
       + '<div class="djv-bv-g">' + AREAS.slice(0, 6).map(function (a) { return '<button type="button" class="djv-bv-c" data-q="' + esc(a[2][0]) + '"><span>' + a[0] + '</span><b>' + esc(a[1]) + '</b><small>“' + esc(a[2][0]) + '”</small></button>'; }).join('') + '</div></div>';
   }
   function render() {
@@ -88006,7 +88062,10 @@ window.__perTxt = function (p) {
       var p = partes(m.t), passos = p.itens.length && /^\d+\.\s/.test(p.itens[0]), longo = !passos && p.itens.length > 3;
       var corpo = '<b class="djv-bt">' + esc(p.titulo) + '</b>' + (p.itens.length ? '<ul class="djv-ul pq">' + p.itens.slice(0, longo ? 3 : 99).map(linhaItem).join('') + '</ul>' : '') + (p.txts.length ? p.txts.map(function (t) { return '<p>' + esc(t) + '</p>'; }).join('') : '');
       var res = m.res != null ? m.res : -1;
-      return '<div class="djv-m ia"><span class="djv-mava">🤖</span><div class="djv-b">' + corpo + (longo ? '<button type="button" class="djv-vertudo" data-ver="' + res + '">Ver os ' + p.itens.length + ' no painel →</button>' : '')
+      if (m.acaoIdx != null && !m.feito) corpo += '<div class="djv-conf"><button type="button" class="djv-ok" data-exec="' + m.acaoIdx + '" data-exec-ok="1">✅ Fazer agora</button><button type="button" class="djv-mini" data-exec="' + m.acaoIdx + '">Cancelar</button></div>';
+      if (m.senha && !m.feito) corpo += '<div class="djv-conf"><button type="button" class="djv-ok" data-senha="' + esc(m.senha) + '">🔒 Digitar a senha do Financeiro</button></div>';
+      if (m.fim && !m.feito) corpo += '<div class="djv-conf">' + (m.fim === 'orc' || m.fim === 'cmp' ? '<button type="button" class="djv-ok" data-fim="' + m.fim + '|salvar">💾 Salvar</button><button type="button" class="djv-ok" data-fim="' + m.fim + '|pdf">📄 Salvar e gerar PDF</button><button type="button" class="djv-ok" data-fim="' + m.fim + '|email">📧 Salvar e enviar e-mail</button>' : '') + '<button type="button" class="djv-mini" data-fim="' + m.fim + '|ver">✋ Deixa que eu termino</button></div>';
+      return '<div class="djv-m ia' + (m.narr ? ' narr' : '') + '"><span class="djv-mava">🤖</span><div class="djv-b">' + corpo + (longo ? '<button type="button" class="djv-vertudo" data-ver="' + res + '">Ver os ' + p.itens.length + ' no painel →</button>' : '')
         + (res >= 0 && S.res[res] ? '<div class="djv-bacoes">' + botoesAcao(S.res[res].acoes).replace(/data-acao="/g, 'data-res="' + res + '" data-acao="') + '</div>' : '') + '</div></div>';
     }).join('') + (S.enviando ? '<div class="djv-m ia"><span class="djv-mava">🤖</span><div class="djv-b djv-dig"><i></i><i></i><i></i></div></div>' : '');
     box.scrollTop = box.scrollHeight;
@@ -88019,33 +88078,164 @@ window.__perTxt = function (p) {
     pc.innerHTML = cartaoRes(S.res[i], i) + (S.res.length > 1 ? '<div class="djv-ant"><h5>Perguntas anteriores</h5>' + S.res.map(function (r, k) { return k === i ? '' : '<button type="button" class="djv-antb" data-ver="' + k + '">' + esc(r.pergunta) + '</button>'; }).reverse().join('') + '</div>' : '');
     if (abrirMobile) { var dd = document.getElementById('djv'); if (dd && window.innerWidth < 1100) dd.classList.add('ver-painel'); }
   }
-  function enviar(q) {
+  S.acoes = [];
+  function perguntaServidor(q) {
+    var historico = S.hist.slice(-8).map(function (m) { return { role: m.de === 'eu' ? 'user' : 'assistant', content: m.t }; });
+    return window.apiFetch('/api/assistente', { method: 'POST', body: { pergunta: q, historico: historico, modo: 'normal', origem: 'jarvis2', fin: !!S.fin } }).then(function (r) { return r.json(); });
+  }
+  function enviar(q, op) {
+    op = op || {};
     q = String(q || '').trim(); if (!q || S.enviando) return;
     var txt = document.querySelector('#djv [data-txt]'); if (txt) { txt.value = ''; txt.style.height = 'auto'; }
-    S.hist.push({ de: 'eu', t: q }); S.enviando = true; render();
-    var historico = S.hist.slice(-8).map(function (m) { return { role: m.de === 'eu' ? 'user' : 'assistant', content: m.t }; });
+    if (!op.reenvio) S.hist.push({ de: 'eu', t: q }); S.enviando = true; render();
     window.__djvAberto = true;
-    window.apiFetch('/api/assistente', { method: 'POST', body: { pergunta: q, historico: historico, modo: 'normal', origem: 'jarvis2' } })
-      .then(function (r) { return r.json(); })
+    var falarDepois = S.voz || op.porVoz || S.conversa, ultima = '';
+    perguntaServidor(q)
       .then(function (j) {
         var t = String((j && (j.resposta || j.texto)) || 'Não consegui responder agora. Tente de outro jeito.');
         var acoes = (j && j.acoes_tela) || (j && j.navegar ? [j.navegar] : []);
-        S.res.push({ pergunta: q, texto: t, acoes: acoes }); S.hist.push({ de: 'ia', t: t, res: S.res.length - 1 });
+        S.res.push({ pergunta: q, texto: t, acoes: acoes });
+        var msg = { de: 'ia', t: t, res: S.res.length - 1 };
+        if (j && j.precisa_senha) { msg.senha = q; S.res[S.res.length - 1].acoes = []; }
+        if (j && j.acao && j.acao.tipo) { S.acoes.push(j.acao); msg.acaoIdx = S.acoes.length - 1; }
+        S.hist.push(msg); ultima = t;
+        // pede a senha na hora (o usuário digita; o Jarvis nunca vê a senha)
+        if (j && j.precisa_senha) setTimeout(function () { pedirSenha(q, true); }, 250);
       })
-      .catch(function () { S.hist.push({ de: 'ia', t: 'Sem conexão com o servidor agora. Tente de novo em alguns segundos.' }); })
-      .then(function () { S.enviando = false; salvarHist(); render(); var t2 = document.querySelector('#djv [data-txt]'); if (t2 && window.innerWidth >= 900) t2.focus(); });
+      .catch(function () { ultima = 'Sem conexão com o servidor agora. Tente de novo em alguns segundos.'; S.hist.push({ de: 'ia', t: ultima }); })
+      .then(function () {
+        S.enviando = false; salvarHist(); render(); var t2 = document.querySelector('#djv [data-txt]'); if (t2 && window.innerWidth >= 900 && !S.conversa) t2.focus();
+        if (falarDepois && ultima) falar(ultima.split('\n').slice(0, 6).join('. '), function () { if (S.conversa && window.__djvAberto && !document.getElementById('ds-fin-senha')) ouvir(); });
+      });
+  }
+  // 04/12: financeiro só com a senha digitada pelo usuário (vale enquanto o Jarvis está aberto)
+  function pedirSenha(q, auto) {
+    if (typeof window.dsPedirSenhaFinanceiro !== 'function') return;
+    var pr = window.dsPedirSenhaFinanceiro('O Jarvis precisa da senha do Financeiro para responder isso.');
+    setTimeout(function () { var f = document.getElementById('ds-fin-senha'); if (f) f.style.zIndex = '2147483600'; }, 30);
+    pr.then(function (ok) {
+      if (!ok) { if (!auto) narrar('Tudo bem, sem a senha eu não mostro valores do financeiro. Posso ajudar com outra coisa?'); return; }
+      S.fin = true; S.hist.forEach(function (m) { if (m.senha) m.feito = true; });
+      narrar('🔓 Senha certa! Já vou te responder.', { mudo: true });
+      enviar(q, { reenvio: true });
+    });
+  }
+  // ---------- 04/12: o Jarvis FAZ as coisas — sempre depois do "Fazer agora", contando cada passo ----------
+  function miniModo(on, tit) {
+    var d = document.getElementById('djv'); if (!d) return;
+    d.classList.toggle('mini', !!on); document.documentElement.classList.toggle('djv-on', !on);
+    var t = d.querySelector('[data-minitit]'); if (t && tit) t.textContent = tit;
+    render();
+  }
+  function executar(k, ok) {
+    var a = S.acoes[k]; S.hist.forEach(function (m) { if (m.acaoIdx === k) m.feito = true; });
+    if (!a) return;
+    if (!ok) return narrar('Certo, cancelei. Não fiz nada. 👍');
+    if (a.tipo === 'orcamento_novo') return fazerOrcamento(a.dados || {});
+    if (a.tipo === 'compra_nova') return fazerCompra(a.dados || {});
+    narrar('Ainda não sei fazer essa ação sozinho.');
+  }
+  function falha(e, onde) { narrar('⚠️ Travei em "' + onde + '" (' + (e && e.message || e) + '). Deixei a tela aberta do jeito que ficou — pode continuar por aí, ou me peça de novo.'); }
+  async function fazerOrcamento(D) {
+    var itens = Array.isArray(D.itens) && D.itens.length ? D.itens : [{}], onda = String(D.onda || (itens[0] && itens[0].onda) || 'B').toUpperCase();
+    miniModo(true, 'Jarvis montando o orçamento…');
+    var passo = 'abrir o orçamento';
+    try {
+      if (!window.dsOrc || !window.dsOrc.novo) { try { window.go && window.go('orcamentos'); } catch (_) {} await esperar(function () { return window.dsOrc && window.dsOrc.novo; }, 10000); }
+      narrar('1️⃣ Abrindo um orçamento novo…');
+      window.dsOrc.novo();
+      passo = 'escolher a onda';
+      var bOnda = await esperar(function () { return document.querySelector('[data-po="' + onda + '"]') || document.querySelector('#ds-orc-ov [data-k="cliente_nome"]'); }, 6000);
+      if (bOnda.hasAttribute && bOnda.hasAttribute('data-po')) {
+        narrar('2️⃣ Marcando a onda ' + onda + '…', { mudo: true }); bOnda.click(); await dormir(350);
+        var okb = await esperar(function () { var b = document.querySelector('[data-ok]'); return b && !b.disabled ? b : null; }, 3000); okb.click();
+      }
+      var ov = await esperar(function () { return document.querySelector('#ds-orc-ov [data-k="cliente_nome"]') && document.getElementById('ds-orc-ov'); }, 6000);
+      passo = 'preencher o cliente';
+      if (D.cliente_nome) {
+        narrar('3️⃣ Preenchendo o cliente: ' + D.cliente_nome + (D.cliente_id ? '' : ' (não achei no cadastro — deixei o nome escrito)') + '…', { mudo: true });
+        digitar(ov.querySelector('[data-k="cliente_nome"]'), D.cliente_nome); await dormir(500);
+        try { var E = window.dsOrc.estado(); E.cliente_nome = D.cliente_nome; if (D.cliente_id) E.cliente_id = D.cliente_id; var sg = ov.querySelector('[data-sug="cli"]'); if (sg) sg.hidden = true; } catch (_) {}
+      }
+      for (var i = 0; i < itens.length; i++) {
+        var it = itens[i]; passo = 'preencher o item ' + (i + 1);
+        if (i > 0) {
+          ov.querySelector('[data-add]').click();
+          var c2 = await esperar(function () { return ov.querySelector('.doe-io-pop [data-pio="' + (String(it.onda || onda).toUpperCase()) + '"]'); }, 4000); c2.click(); await dormir(200);
+          ov.querySelector('.doe-io-pop [data-pio-ok]').click(); await esperar(function () { return ov.querySelector('[data-it="' + i + '|comp"]'); }, 4000);
+        }
+        narrar('📦 Item ' + (i + 1) + ': ' + [it.comp && it.larg ? it.comp + ' x ' + it.larg + (it.alt ? ' x ' + it.alt : '') + ' mm' : '', it.qtd ? Number(it.qtd).toLocaleString('pt-BR') + ' caixas' : '', it.tipo ? 'tipo ' + it.tipo : ''].filter(Boolean).join(' · ') + '…', { mudo: true });
+        if (it.tipo) { var sel = ov.querySelector('[data-it="' + i + '|tipo"]'); if (sel && Array.prototype.some.call(sel.options, function (o) { return o.value === String(it.tipo); })) { digitar(sel, String(it.tipo)); await dormir(400); } }
+        var campos = ['qtd', 'comp', 'larg', 'alt'];
+        for (var c = 0; c < campos.length; c++) { var el = ov.querySelector('[data-it="' + i + '|' + campos[c] + '"]'); if (el && it[campos[c]] !== '' && it[campos[c]] != null) { digitar(el, String(it[campos[c]])); await dormir(260); } }
+      }
+      await dormir(500);
+      var tot = ov.querySelector('[data-tots]'), totTxt = tot ? String(tot.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 220) : '';
+      narrar('✅ Pronto! Montei o orçamento e já calculei.' + (totTxt ? '\nTotal: ' + totTxt : '') + '\n💡 Confira os valores e parâmetros de cada item (margem, frete). O que faço agora?', { fim: 'orc' });
+    } catch (e) { falha(e, passo); }
+  }
+  async function fazerCompra(D) {
+    var itens = Array.isArray(D.itens) && D.itens.length ? D.itens : [{}], passo = 'conferir o estoque';
+    try {
+      // antes de comprar, confere o estoque da medida
+      for (var k = 0; k < itens.length; k++) { var it0 = itens[k]; if (it0.largura && it0.comprimento) { narrar('🔎 Conferindo o estoque de ' + it0.largura + 'x' + it0.comprimento + '…', { mudo: true }); try { var j0 = await perguntaServidor('tem chapa ' + it0.largura + 'x' + it0.comprimento); if (j0 && j0.resposta) narrar(j0.resposta.split('\n').slice(0, 5).join('\n'), { mudo: true }); } catch (_) {} } }
+      miniModo(true, 'Jarvis montando a compra…');
+      passo = 'abrir Compra de Papelão';
+      narrar('1️⃣ Abrindo Compras › Compra de Papelão…');
+      if (typeof window.papelaoAbrirComprasChapas === 'function') window.papelaoAbrirComprasChapas(); else if (window.go) window.go('compras-papelao');
+      var nova = await esperar(function () { return document.getElementById('ccpx-body-btn-nova') || botaoTexto(/nova compra/i); }, 10000);
+      passo = 'clicar em Nova compra'; nova.click();
+      var inp = await esperar(function () { return document.getElementById('ccpx-fornecedor-prompt-input'); }, 6000);
+      passo = 'escolher o fornecedor';
+      if (D.fornecedor) { narrar('2️⃣ Fornecedor: ' + D.fornecedor + '…', { mudo: true }); digitar(inp, D.fornecedor); await dormir(300); var nx = document.getElementById('ccpx-fornecedor-prompt-next'); if (nx) nx.click(); }
+      else { narrar('2️⃣ Não reconheci o fornecedor — escolha ele na janela e clique em Continuar que eu sigo daqui.'); }
+      var shell = await esperar(function () { return document.querySelector('.ccpx-fs-shell [data-ccpx-item-row]') && document.querySelector('.ccpx-fs-shell'); }, D.fornecedor ? 8000 : 120000);
+      for (var i = 0; i < itens.length; i++) {
+        var it = itens[i]; passo = 'preencher o item ' + (i + 1);
+        var rows = shell.querySelectorAll('[data-ccpx-item-row]');
+        if (!rows[i]) { var add = shell.querySelector('#ccpx-add-item') || document.getElementById('ccpx-add-item'); if (add) add.click(); await esperar(function () { return shell.querySelectorAll('[data-ccpx-item-row]')[i]; }, 4000); rows = shell.querySelectorAll('[data-ccpx-item-row]'); }
+        var row = rows[i];
+        narrar('📦 Item ' + (i + 1) + ': ' + [it.largura && it.comprimento ? it.largura + ' x ' + it.comprimento + ' mm' : '', it.quantidade ? Number(it.quantidade).toLocaleString('pt-BR') + ' chapas' : '', it.po ? 'PO ' + it.po : ''].filter(Boolean).join(' · ') + '…', { mudo: true });
+        var cs = ['largura', 'comprimento', 'po', 'quantidade'];
+        for (var c = 0; c < cs.length; c++) { var el = row.querySelector('[data-field="' + cs[c] + '"]'); if (el && it[cs[c]] !== '' && it[cs[c]] != null) { digitar(el, String(it[cs[c]])); await dormir(260); } }
+      }
+      narrar('✅ Pronto! A compra está montada. 💡 Confira o valor por m² e os vincos (se tiver). O que faço agora?', { fim: 'cmp' });
+    } catch (e) { falha(e, passo); }
+  }
+  // botões do final: o usuário escolhe — o Jarvis só clica depois disso
+  async function finalizar(v) {
+    var p = String(v).split('|'), tipo = p[0], o = p[1];
+    S.hist.forEach(function (m) { if (m.fim === tipo) m.feito = true; });
+    if (o === 'ver') { narrar('Beleza, deixei aberto para você terminar. Se precisar, é só me chamar.'); return; }
+    try {
+      if (tipo === 'orc') {
+        var ov = document.getElementById('ds-orc-ov'); if (!ov) return narrar('O orçamento não está mais aberto.');
+        if (o === 'email') { narrar('📧 Salvando e abrindo o envio por e-mail — confira o destinatário antes de enviar.'); ov.querySelector('[data-salvar-email]').click(); return; }
+        narrar('💾 Salvando o orçamento…', { mudo: true }); ov.querySelector('[data-salvar]').click();
+        if (o === 'pdf') { await dormir(1800); var ov2 = document.getElementById('ds-orc-ov'); var bp = ov2 && ov2.querySelector('[data-print]'); if (bp) { narrar('📄 Gerando o PDF — na janela de impressão escolha "Salvar como PDF".'); bp.click(); } else narrar('Salvei. Para o PDF, abra o orçamento na lista e clique em 🖨 Imprimir.'); }
+        else narrar('✅ Orçamento salvo!');
+        return;
+      }
+      if (tipo === 'cmp') {
+        if (o === 'email') { var be = document.getElementById('ccpx-email-compra'); if (be) { narrar('📧 Salvando e abrindo o envio por e-mail ao fornecedor — confira antes de enviar.'); be.click(); } return; }
+        if (o === 'pdf') { var bpr = document.getElementById('ccpx-print-compra'); narrar('📄 Abrindo a impressão da compra — escolha "Salvar como PDF". Depois clique em Salvar Compra.'); if (bpr) bpr.click(); return; }
+        var bs = document.getElementById('ccpx-save-compra'); if (bs) { narrar('💾 Salvando a compra…'); bs.click(); }
+      }
+    } catch (e) { falha(e, 'finalizar'); }
   }
   function abrir(q) {
     montar(); var d = document.getElementById('djv');
     d.classList.add('aberto'); document.documentElement.classList.add('djv-on'); window.__djvAberto = true;
     // reconstrói os resultados do histórico salvo (texto)
     if (!S.res.length && S.hist.length) S.hist.forEach(function (m, i) { if (m.de === 'ia') { var prev = S.hist[i - 1]; S.res.push({ pergunta: prev ? prev.t : '', texto: m.t, acoes: [] }); m.res = S.res.length - 1; } });
-    render();
+    d.classList.remove('mini');
+    render(); atualizarVoz();
     setTimeout(function () { var t = d.querySelector('[data-txt]'); if (t && window.innerWidth >= 900) t.focus(); }, 60);
     if (typeof q === 'string' && q.trim()) enviar(q);
+    else if (S.voz) falar(frasesAbertura());
   }
-  function fechar() { var d = document.getElementById('djv'); if (d) d.classList.remove('aberto', 'ver-painel'); document.documentElement.classList.remove('djv-on'); window.__djvAberto = false; }
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && window.__djvAberto && !document.querySelector('.dsc-menu,.dlq-ov,.dfo-menu')) { e.stopPropagation(); fechar(); } }, true);
+  function fechar() { var d = document.getElementById('djv'); if (d) d.classList.remove('aberto', 'ver-painel', 'mini'); document.documentElement.classList.remove('djv-on'); window.__djvAberto = false; S.conversa = false; S.fin = false; pararOuvir(); try { speechSynthesis.cancel(); } catch (_) {} }
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && window.__djvAberto && !document.querySelector('.dsc-menu,.dlq-ov,.dfo-menu,#ds-fin-senha') && !(document.getElementById('djv') || {}).classList.contains('mini')) { e.stopPropagation(); fechar(); } }, true);
   window.dsJarvisAbrir = abrir;
   // todos os jeitos de abrir o Jarvis antigo abrem este
   function trocar() {
@@ -88087,7 +88277,19 @@ window.__perTxt = function (p) {
     + '.djv-ant{margin-top:18px;border-top:1px solid var(--border,#253045);padding-top:12px}.djv-ant h5{margin:0 0 6px;font-size:12px;text-transform:uppercase;color:var(--text3,#94a3b8)}.djv-antb{display:block;width:100%;text-align:left;padding:7px 9px;margin:3px 0;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--text2,#cbd5e1);font:inherit;font-size:13px;cursor:pointer}.djv-antb:hover{background:var(--s2,#1e293b)}'
     + '@media (max-width:1300px){.djv-corpo{grid-template-columns:230px minmax(0,1fr) 360px}#djv.sem-painel .djv-corpo{grid-template-columns:230px minmax(0,1fr) 0}}'
     + '@media (max-width:1099px){.djv-corpo,#djv.sem-painel .djv-corpo{grid-template-columns:minmax(0,1fr)}.djv-areas{display:none}.djv-painel{position:absolute;inset:66px 0 0 0;z-index:3;display:none}#djv.ver-painel .djv-painel{display:flex}#djv.ver-painel .djv-ph::after{content:"toque em 🗂 Painel para voltar";display:block;font-size:12px;color:#a78bfa;margin-top:4px}.djv-bv-g{grid-template-columns:1fr 1fr}.djv-marca small{display:none}}'
-    + '@media (max-width:600px){.djv-top{padding:10px 12px}.djv-tb{padding:0 10px;font-size:13px}.djv-tb[data-x="limpar"]{font-size:0}.djv-tb[data-x="limpar"]::before{content:"✨";font-size:16px}.djv-b{font-size:14px}.djv-m.eu .djv-b{max-width:88%}.djv-bv h2{font-size:21px}}'
+    + '.djv-minibar{display:none}.djv-ava.sm{width:30px;height:30px;font-size:16px;border-radius:10px}'
+    + '#djv.mini{inset:auto 14px 14px auto;width:min(390px,calc(100vw - 28px));height:min(330px,46vh);z-index:2147483000;border:1px solid #7c3aed;border-radius:18px;box-shadow:0 18px 50px rgba(0,0,0,.45);overflow:hidden}'
+    + '#djv.mini .djv-top,#djv.mini .djv-areas,#djv.mini .djv-painel,#djv.mini .djv-input{display:none!important}#djv.mini .djv-corpo{grid-template-columns:minmax(0,1fr)!important}'
+    + '#djv.mini .djv-minibar{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--border,#253045);background:linear-gradient(90deg,color-mix(in srgb,#7c3aed 22%,var(--s1,#111827)),var(--s1,#111827))}#djv.mini .djv-minibar b{flex:1;font-size:13.5px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#djv.mini .djv-minibar .djv-tb{min-height:34px;padding:0 10px;font-size:13px}#djv.mini .djv-minibar .djv-tb.fechar{width:34px;padding:0}'
+    + '#djv.mini .djv-msgs{padding:10px 12px;gap:8px}#djv.mini .djv-m:not(.narr):not(:last-child){display:none}#djv.mini .djv-b{font-size:13.5px;padding:9px 11px}#djv.mini .djv-mava{width:26px;height:26px;font-size:14px}'
+    + '@media (max-width:600px){#djv.mini{inset:auto 8px 8px 8px;width:auto;height:min(270px,40vh)}}'
+    + '.djv-conf{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.djv-ok{min-height:40px;padding:0 14px;border-radius:11px;border:0;background:linear-gradient(135deg,#16a34a,#15803d);color:#fff;font:inherit;font-weight:800;cursor:pointer;width:auto}.djv-ok:hover{filter:brightness(1.08)}.djv-conf .djv-mini{min-height:40px}'
+    + '.djv-m.narr .djv-b{border-color:color-mix(in srgb,#7c3aed 45%,var(--border,#253045))}'
+    + '.djv-mic{width:50px;height:50px;border-radius:50%;border:1px solid var(--border,#334155);background:var(--s1,#111827);color:inherit;font-size:20px;cursor:pointer;flex:0 0 auto}.djv-mic.on{background:#dc2626;border-color:#dc2626;color:#fff;animation:djvPulse 1.1s infinite}@keyframes djvPulse{0%{box-shadow:0 0 0 0 rgba(220,38,38,.55)}70%{box-shadow:0 0 0 14px rgba(220,38,38,0)}100%{box-shadow:0 0 0 0 rgba(220,38,38,0)}}'
+    + '.djv-tb.on{background:#7c3aed;border-color:#7c3aed;color:#fff}.djv-preench{outline:3px solid #7c3aed!important;outline-offset:2px;transition:outline .2s}'
+    + '@media (max-width:760px){.djv-tbts{flex-wrap:wrap;justify-content:flex-end;gap:6px}.djv-top{flex-wrap:wrap}.djv-tb[data-x="conversa"],.djv-tb[data-x="voz"],.djv-tb[data-x="painel"]{font-size:0;padding:0 11px}.djv-tb[data-x="conversa"]::before{content:"🗣";font-size:16px}.djv-tb[data-x="voz"]::before{content:"🔈";font-size:16px}.djv-tb[data-x="voz"].on::before{content:"🔊"}.djv-tb[data-x="painel"]::before{content:"🗂";font-size:16px}.djv-input{padding:10px 10px 12px;gap:8px}.djv-mic,.djv-enviar{width:46px;height:46px}.djv-input textarea{font-size:16px}.djv-conf>button{flex:1 1 140px}}'
+    + 'html[data-theme="light"] #djv.mini{background:#fff}html[data-theme="light"] .djv-mic{background:#fff}'
+    + '@media (max-width:600px){.djv-top{padding:10px 12px}.djv-tb{padding:0 10px;font-size:13px}.djv-tb[data-x="limpar"]{font-size:0}.djv-tb[data-x="limpar"]::before{content:"🧹";font-size:16px}.djv-b{font-size:14px}.djv-m.eu .djv-b{max-width:88%}.djv-bv h2{font-size:21px}}'
     + 'html[data-theme="light"] #djv{background:#f4f6fb}html[data-theme="light"] .djv-li{background:#f1f5f9}html[data-theme="light"] .djv-chip.w{color:#b91c1c}html[data-theme="light"] .djv-chip.u{color:#b45309}';
   document.head.appendChild(css);
 })();
