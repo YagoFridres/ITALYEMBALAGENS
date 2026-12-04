@@ -87950,16 +87950,26 @@ window.__perTxt = function (p) {
   try { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = function () {}; } catch (_) {}
   function falar(t, depois) {
     if (!('speechSynthesis' in window)) { if (depois) depois(); return; }
-    try {
-      speechSynthesis.cancel();
-      var u = new SpeechSynthesisUtterance(textoFalado(t)); u.lang = 'pt-BR'; u.rate = 1.06;
-      var vj = vozJarvis(); if (vj.voz) u.voice = vj.voz; u.pitch = vj.masc ? 0.95 : 0.7;
-      S.falando = true; estadoVoz('respondendo'); escutarInterrupcao(true);
+    try { speechSynthesis.cancel(); } catch (_) {}
+    var tx = textoFalado(t); if (!tx) { if (depois) depois(); return; }
+    S.__falaAtual = nrm(tx);
+    var ps = tx.match(/[^.!?;\n]+[.!?;]?/g) || [tx], ch = [], cur = '';
+    ps.forEach(function (x) { x = x.trim(); if (!x) return; if ((cur + ' ' + x).length > 170 && cur) { ch.push(cur); cur = x; } else cur = (cur ? cur + ' ' : '') + x; }); if (cur) ch.push(cur);
+    var vj = vozJarvis(), tok = {}, i = 0; S.__falaTok = tok; S.falando = true; estadoVoz('respondendo'); escutarInterrupcao(true);
+    function fim() { if (S.__falaTok !== tok) return; S.__falaTok = null; S.falando = false; escutarInterrupcao(false); if (S.conversa) estadoVoz(S.ouvindo ? 'escutando' : 'aguardando'); if (depois) depois(); }
+    function prox() {
+      if (S.__falaTok !== tok) return; if (i >= ch.length) return fim();
+      var u = new SpeechSynthesisUtterance(ch[i++]), feito = false; u.lang = 'pt-BR'; u.rate = 1.07; if (vj.voz) u.voice = vj.voz; u.pitch = vj.masc ? 0.95 : 0.72;
+      var seg = setTimeout(function () { if (!feito) { feito = true; prox(); } }, 2500 + u.text.length * 95); // o Chrome às vezes não avisa que terminou
       u.onboundary = function () { pulsarOrbe(0.55 + Math.random() * 0.45); };
-      u.onend = u.onerror = function () { S.falando = false; escutarInterrupcao(false); if (S.conversa) estadoVoz('aguardando'); if (depois && !u.__cortada) depois(); };
-      S.__utt = u; speechSynthesis.speak(u);
-    } catch (_) { S.falando = false; if (depois) depois(); }
+      u.onend = function () { if (feito) return; feito = true; clearTimeout(seg); prox(); };
+      u.onerror = function (ev) { if (feito) return; feito = true; clearTimeout(seg); if (ev && /interrupted|canceled/.test(ev.error)) return; prox(); };
+      S.__utt = u; speechSynthesis.speak(u); try { speechSynthesis.resume(); } catch (_) {}
+    }
+    prox();
   }
+  // celular: a voz só funciona depois de um toque — destrava no primeiro toque
+  (function () { var ok = false; function dest() { if (ok) return; ok = true; try { var u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); speechSynthesis.getVoices(); } catch (_) {} } ['touchend', 'click', 'keydown'].forEach(function (ev) { document.addEventListener(ev, dest, { capture: true, passive: true }); }); })();
   // ---------- 04/12: MODO DE VOZ (conversa contínua, interrupção, estados) ----------
   var MIC = null; // { stream, ctx, an, raf }
   function estadoVoz(e) {
@@ -87970,7 +87980,7 @@ window.__perTxt = function (p) {
   }
   function pulsarOrbe(k) { var o = document.querySelector('#djv .djv-orbe'); if (o) o.style.setProperty('--nv', String(Math.max(0, Math.min(1, k)))); }
   function abrirMic() {
-    if (MIC || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return Promise.resolve(MIC);
+    if (MIC || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || true) return Promise.resolve(MIC);
     return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(function (st) {
       var Ctx = window.AudioContext || window.webkitAudioContext, ctx = new Ctx(), src = ctx.createMediaStreamSource(st), an = ctx.createAnalyser(); an.fftSize = 512; src.connect(an);
       MIC = { stream: st, ctx: ctx, an: an, buf: new Uint8Array(an.fftSize), alto: 0, base: 0.02 };
@@ -87985,7 +87995,7 @@ window.__perTxt = function (p) {
   }
   function fecharMic() { if (!MIC) return; try { cancelAnimationFrame(MIC.raf); MIC.stream.getTracks().forEach(function (t) { t.stop(); }); MIC.ctx.close(); } catch (_) {} MIC = null; }
   function escutarInterrupcao(on) { if (MIC) MIC.interromper = !!on && S.conversa; }
-  function interromper() { try { if (S.__utt) S.__utt.__cortada = true; speechSynthesis.cancel(); } catch (_) {} S.falando = false; if (S.conversa && !S.mudo) ouvir(); }
+  function interromper() { calarFala(); if (S.conversa && !S.mudo) { estadoVoz('escutando'); ouvir(); } }
   function modoVoz(on, op) {
     op = op || {}; var d = document.getElementById('djv'); if (!d) return;
     S.conversa = !!on; d.classList.toggle('voz-on', !!on && !op.semTela);
@@ -87996,21 +88006,33 @@ window.__perTxt = function (p) {
   window.addEventListener('offline', function () { if (S.conversa) { pararOuvir(); estadoVoz('desconectado'); } });
   window.addEventListener('online', function () { if (S.conversa && !S.mudo) { estadoVoz('aguardando'); ouvir(); } });
   function pararOuvir() { try { if (rec) rec.abort(); } catch (_) {} rec = null; S.ouvindo = false; atualizarVoz(); }
+  function ehEco(t) { var f = S.__falaAtual || ''; if (!f) return false; var ws = nrm(t).split(' ').filter(function (w) { return w.length > 2; }); if (!ws.length) return true; var hit = ws.filter(function (w) { return f.indexOf(w) >= 0; }).length; return hit / ws.length >= 0.6; }
+  function calarFala() { S.__falaTok = null; try { speechSynthesis.cancel(); } catch (_) {} S.falando = false; escutarInterrupcao(false); }
   function ouvir() {
     if (!SR) { window.toast && window.toast('Este navegador não tem reconhecimento de voz. Use o Google Chrome.', 'var(--red,#ef4444)'); S.conversa = false; atualizarVoz(); return; }
     if (S.ouvindo) { if (S.conversa) return; return pararOuvir(); }
     if (S.mudo) return estadoVoz('mudo');
-    try { speechSynthesis.cancel(); } catch (_) {} S.falando = false;
-    rec = new SR(); rec.lang = 'pt-BR'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+    var duplex = !!S.conversa; // em conversa: ouve o tempo todo, até enquanto o Jarvis fala (dá para interromper)
+    if (!duplex) calarFala();
+    var r0 = rec = new SR(); rec.lang = 'pt-BR'; rec.interimResults = true; rec.continuous = duplex; rec.maxAlternatives = 1;
     var txt = document.querySelector('#djv [data-txt]'), final = '', erroRede = false, vt = document.querySelector('#djv [data-vz-txt]');
-    rec.onresult = function (e) { var parcial = ''; for (var i = e.resultIndex; i < e.results.length; i++) { if (e.results[i].isFinal) final += e.results[i][0].transcript; else parcial += e.results[i][0].transcript; } var tt = (final + ' ' + parcial).trim(); if (txt) txt.value = tt; if (vt) { vt.textContent = tt; vt.classList.add('eu'); } };
-    rec.onerror = function (e) { var er = e && e.error; if (/not-allowed|service-not-allowed/.test(er)) { window.toast && window.toast('Libere o microfone para o site e tente de novo.', 'var(--red,#ef4444)'); S.conversa = false; modoVoz(false); } else if (er === 'network') { erroRede = true; estadoVoz('desconectado'); } };
-    rec.onend = function () {
-      S.ouvindo = false; rec = null; atualizarVoz(); var q = (final || (txt && txt.value) || '').trim();
-      if (q) return enviar(q, { porVoz: true });
-      if (S.conversa && window.__djvAberto && !S.mudo) { S.__falhas = erroRede ? (S.__falhas || 0) + 1 : 0; setTimeout(function () { if (S.conversa && window.__djvAberto && !S.enviando && !S.falando) ouvir(); }, erroRede ? Math.min(8000, 1000 * S.__falhas) : 250); if (!erroRede) estadoVoz('aguardando'); }
+    rec.onresult = function (e) {
+      var parcial = '', finais = [];
+      for (var i = e.resultIndex; i < e.results.length; i++) { if (e.results[i].isFinal) finais.push(e.results[i][0].transcript); else parcial += e.results[i][0].transcript; }
+      var tudo = (finais.join(' ') + ' ' + parcial).trim(); if (!tudo) return;
+      if (S.falando) { if (ehEco(tudo)) return; if (nrm(tudo).split(' ').length >= 2 || finais.length) { calarFala(); estadoVoz('escutando'); } else return; }
+      pulsarOrbe(0.5 + Math.random() * 0.5);
+      if (txt) txt.value = tudo; if (vt) { vt.textContent = tudo; vt.classList.add('eu'); }
+      if (duplex) finais.forEach(function (f) { f = String(f || '').trim(); if (!f || ehEco(f)) return; if (txt) txt.value = ''; enviar(f, { porVoz: true }); });
+      else final += finais.join(' ');
     };
-    try { rec.start(); S.ouvindo = true; estadoVoz('escutando'); } catch (_) { S.ouvindo = false; }
+    rec.onerror = function (e) { var er = e && e.error; if (/not-allowed|service-not-allowed/.test(er)) { if (!S.__avisouMic) { S.__avisouMic = 1; window.toast && window.toast('Libere o microfone para o site (cadeado ao lado do endereço) e tente de novo.', 'var(--red,#ef4444)'); } S.conversa = false; modoVoz(false); } else if (er === 'network') { erroRede = true; estadoVoz('desconectado'); } };
+    rec.onend = function () {
+      S.ouvindo = false; if (rec === r0) rec = null; atualizarVoz();
+      if (!duplex) { var q = (final || (txt && txt.value) || '').trim(); if (q) { if (txt) txt.value = ''; return enviar(q, { porVoz: true }); } }
+      if (S.conversa && window.__djvAberto && !S.mudo) { S.__falhas = erroRede ? (S.__falhas || 0) + 1 : 0; setTimeout(function () { if (S.conversa && window.__djvAberto && !S.ouvindo && !S.mudo) ouvir(); }, erroRede ? Math.min(8000, 1000 * S.__falhas) : 150); if (!erroRede && !S.falando && !S.enviando) estadoVoz('escutando'); }
+    };
+    try { rec.start(); S.ouvindo = true; if (!S.falando) estadoVoz('escutando'); } catch (_) { S.ouvindo = false; }
     atualizarVoz();
   }
   function atualizarVoz() {
@@ -88160,9 +88182,18 @@ window.__perTxt = function (p) {
   }
   function enviar(q, op) {
     op = op || {};
-    q = String(q || '').trim(); if (!q || S.enviando) return;
+    q = String(q || '').trim(); if (!q) return;
+    if (S.enviando) { S.fila = { q: q, op: op }; return; }
     var txt = document.querySelector('#djv [data-txt]'); if (txt) { txt.value = ''; txt.style.height = 'auto'; }
-    if (!op.reenvio) S.hist.push({ de: 'eu', t: q }); S.enviando = true; render();
+    if (!op.reenvio) S.hist.push({ de: 'eu', t: q });
+    // 1) no meio de uma conversa guiada (orçamento/compra/OF): a resposta vai para o campo
+    if (S.wiz && !op.reenvio) { render(); if (wizResponder(q)) return; }
+    // 2) "sim"/"não" para uma ação proposta
+    var pend = null; for (var k = S.hist.length - 1; k >= 0 && k >= S.hist.length - 4; k--) { var mm = S.hist[k]; if (mm.de === 'ia' && mm.acaoIdx != null && !mm.feito) { pend = mm; break; } }
+    if (pend && !op.reenvio && (sim(q) || nao(q))) { render(); executar(pend.acaoIdx, sim(q)); return; }
+    // 3) pedidos de fazer algo (lançar OF, orçamento, compra) começam a conversa guiada
+    if (!op.reenvio && wizPorFrase(q)) { render(); return; }
+    S.enviando = true; render();
     window.__djvAberto = true;
     var falarDepois = S.voz || op.porVoz || S.conversa, ultima = '';
     perguntaServidor(q)
@@ -88180,6 +88211,7 @@ window.__perTxt = function (p) {
       .catch(function () { ultima = 'Sem conexão com o servidor agora. Tente de novo em alguns segundos.'; S.hist.push({ de: 'ia', t: ultima }); })
       .then(function () {
         S.enviando = false; salvarHist(); render(); var t2 = document.querySelector('#djv [data-txt]'); if (t2 && window.innerWidth >= 900 && !S.conversa) t2.focus();
+        if (S.fila) { var fq = S.fila; S.fila = null; setTimeout(function () { enviar(fq.q, fq.op); }, 30); return; }
         var vtx = document.querySelector('#djv [data-vz-txt]'); if (vtx && ultima) { vtx.textContent = ultima.split('\n').slice(0, 8).join('\n'); vtx.classList.remove('eu'); }
         if (falarDepois && ultima) falar(ultima.split('\n').slice(0, 6).join('. '), function () { if (S.conversa && window.__djvAberto && !document.getElementById('ds-fin-senha')) ouvir(); });
       });
@@ -88227,8 +88259,8 @@ window.__perTxt = function (p) {
     var a = S.acoes[k]; S.hist.forEach(function (m) { if (m.acaoIdx === k) m.feito = true; });
     if (!a) return;
     if (!ok) return narrar('Certo, cancelei. Não fiz nada. 👍');
-    if (a.tipo === 'orcamento_novo') return fazerOrcamento(a.dados || {});
-    if (a.tipo === 'compra_nova') return fazerCompra(a.dados || {});
+    if (a.tipo === 'orcamento_novo') return wizIniciar(WIZ_ORC, { onda: (a.dados || {}).onda });
+    if (a.tipo === 'compra_nova') return wizIniciar(WIZ_CMP, {});
     narrar('Ainda não sei fazer essa ação sozinho.');
   }
   function falha(e, onde) { narrar('⚠️ Travei em "' + onde + '" (' + (e && e.message || e) + '). Deixei a tela aberta do jeito que ficou — pode continuar por aí, ou me peça de novo.'); }
@@ -88297,6 +88329,238 @@ window.__perTxt = function (p) {
       }
       narrar('✅ Pronto! A compra está montada. 💡 Confira o valor por m² e os vincos (se tiver). O que faço agora?', { fim: 'cmp' });
     } catch (e) { falha(e, passo); }
+  }
+  // =====================================================================================
+  // 04/12: CONVERSA GUIADA — o Jarvis pergunta campo por campo (por voz ou texto), preenche a
+  // tela na frente do usuário e só salva quando ele disser. Orçamento, compra de papelão e OF.
+  // =====================================================================================
+  function nrm(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9,./x\s-]/g, ' ').replace(/\s+/g, ' ').trim(); }
+  var UN = { zero: 0, um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, onze: 11, doze: 12, treze: 13, quatorze: 14, catorze: 14, quinze: 15, dezesseis: 16, dezessete: 17, dezoito: 18, dezenove: 19, vinte: 20, trinta: 30, quarenta: 40, cinquenta: 50, sessenta: 60, setenta: 70, oitenta: 80, noventa: 90, cem: 100, cento: 100, duzentos: 200, duzentas: 200, trezentos: 300, trezentas: 300, quatrocentos: 400, quinhentos: 500, quinhentas: 500, seiscentos: 600, setecentos: 700, oitocentos: 800, novecentos: 900 };
+  // "dois mil e quinhentos", "1.500", "1,5 mil", "2 mil" → número
+  function numeros(t) {
+    var s = nrm(t).replace(/(\d)\.(\d{3})\b/g, '$1$2').replace(/(\d)\.(\d{3})\b/g, '$1$2'), out = [];
+    s = s.replace(/(\d+(?:,\d+)?)\s*mil\b/g, function (m, a) { return String(Math.round(parseFloat(a.replace(',', '.')) * 1000)); });
+    var w = s.split(' '), acc = null, grupo = 0;
+    function fecha() { if (acc != null) { out.push(acc + grupo); acc = null; grupo = 0; } }
+    for (var i = 0; i < w.length; i++) {
+      var x = w[i];
+      if (/^\d+(,\d+)?$/.test(x)) { fecha(); out.push(parseFloat(x.replace(',', '.'))); continue; }
+      if (x === 'e' && acc != null) continue;
+      if (UN[x] != null) { if (acc == null) { acc = 0; grupo = 0; } grupo += UN[x]; continue; }
+      if (x === 'mil') { if (acc == null) { acc = 0; grupo = 1; } acc += (grupo || 1) * 1000; grupo = 0; continue; }
+      fecha();
+    }
+    fecha();
+    return out;
+  }
+  function numero(t) { var l = numeros(t); return l.length ? l[0] : null; }
+  function dinheiro(t) { var s = nrm(t); var m = s.match(/(\d+)[,.](\d{1,2})\b/); if (m) return parseFloat(m[1] + '.' + m[2]); var r = s.match(/^(.+?)\s*reais?(?:\s*e\s*(.+?))?(?:\s*centavos?)?$/); if (r) { var a = numero(r[1]) || 0, b = r[2] ? (numero(r[2]) || 0) : 0; return a + b / 100; } var c = s.match(/(.+?)\s*centavos?/); if (c) return (numero(c[1]) || 0) / 100; return numero(s); }
+  function sim(t) { return /^(sim|isso|pode|pode ser|claro|confirmo|confirma|ok|okay|beleza|bora|manda|faz|faca|certo|correto|exato|positivo|aham|uhum|e esse|esse mesmo|isso mesmo|quero)\b/.test(nrm(t)); }
+  function nao(t) { return /^(nao|negativo|nenhum|nenhuma|nada|sem|dispensa|deixa|agora nao)\b/.test(nrm(t)); }
+  function pular(t) { return /\b(pula|pular|pule|proximo|depois|deixa em branco|em branco|tanto faz|nao sei)\b/.test(nrm(t)); }
+  function dataDe(t) {
+    var s = nrm(t), h = new Date(); h.setHours(12, 0, 0, 0);
+    var iso = function (d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+    if (/\bhoje\b/.test(s)) return iso(h);
+    if (/\bdepois de amanha\b/.test(s)) { h.setDate(h.getDate() + 2); return iso(h); }
+    if (/\bamanha\b/.test(s)) { h.setDate(h.getDate() + 1); return iso(h); }
+    var dd = s.match(/\b(?:daqui|em|mais)\s+(.+?)\s+dias?\b/); if (dd) { var k = numero(dd[1]); if (k) { h.setDate(h.getDate() + k); return iso(h); } }
+    var sem = ['domingo', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado'], wi = sem.findIndex(function (x) { return new RegExp('\\b' + x).test(s); });
+    if (wi >= 0) { var dlt = (wi - h.getDay() + 7) % 7 || 7; h.setDate(h.getDate() + dlt); return iso(h); }
+    var MES = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+    var m1 = s.match(/\b(\d{1,2})\s*[/.-]\s*(\d{1,2})(?:\s*[/.-]\s*(\d{2,4}))?\b/);
+    var dia = null, mes = null, ano = null;
+    if (m1) { dia = +m1[1]; mes = +m1[2]; ano = m1[3] ? +m1[3] : null; }
+    else { var mi = MES.findIndex(function (x) { return new RegExp('\\b' + x).test(s); }); var nd = numero(s.replace(/\bde\s+20\d\d\b/, '')); if (nd && nd <= 31) { dia = nd; mes = mi >= 0 ? mi + 1 : null; } }
+    if (!dia) return null;
+    if (!mes) { mes = h.getMonth() + 1; if (dia < h.getDate()) mes++; }
+    if (!ano) { ano = h.getFullYear(); if (mes > 12) { mes = 1; ano++; } var t0 = new Date(ano, mes - 1, dia, 12); if (t0 < h) ano++; }
+    if (ano < 100) ano += 2000;
+    return ano + '-' + String(mes).padStart(2, '0') + '-' + String(dia).padStart(2, '0');
+  }
+  function dataTxt(iso) { var p = String(iso || '').split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : iso; }
+  function ondaDe(t) { var s = ' ' + nrm(t) + ' '; if (/\b(bc|b c|be ce|be se|bece|dupla|duplo)\b/.test(s)) return 'BC'; if (/\b(tt|t t|te te|tete|tripla)\b/.test(s)) return 'TT'; if (/\b(c|ce|se)\b/.test(s)) return 'C'; if (/\b(b|be)\b/.test(s)) return 'B'; return null; }
+  function medidasDe(t) { var s = nrm(t).replace(/\s*(por|x|vezes)\s*/g, ' x '); var l = numeros(s).filter(function (n) { return n >= 10; }); return l; }
+  // procura parecida (cliente, fornecedor, opção de lista)
+  function parecidos(txt, lista, campo) {
+    var q = nrm(txt).replace(/\b(o|a|os|as|do|da|de|cliente|fornecedor|empresa|e o|e a)\b/g, ' ').replace(/\s+/g, ' ').trim(); if (!q) return [];
+    var tk = q.split(' ').filter(function (w) { return w.length > 1; });
+    return lista.map(function (x) { var n = nrm(campo ? x[campo] : x), sc = 0; if (n === q) sc = 100; else if (n.indexOf(q) === 0) sc = 80; else if (n.indexOf(q) >= 0) sc = 60; else { var hit = tk.filter(function (w) { return n.indexOf(w) >= 0; }).length; sc = tk.length ? Math.round(hit / tk.length * 50) : 0; } return { x: x, sc: sc, n: n }; })
+      .filter(function (r) { return r.sc >= 40; }).sort(function (a, b) { return b.sc - a.sc || a.n.length - b.n.length; }).map(function (r) { return r.x; });
+  }
+  var CACHE_CLI = null;
+  function clientes() { if (CACHE_CLI) return Promise.resolve(CACHE_CLI); return window.apiFetch('/api/clientes').then(function (r) { return r.json(); }).then(function (j) { CACHE_CLI = (j && (j.data || j)) || []; return CACHE_CLI; }).catch(function () { return []; }); }
+  function setVal(el, v) { digitar(el, v); }
+
+  // ---------- motor da conversa ----------
+  function wizIniciar(def, pre) {
+    S.wiz = { def: def, i: -1, d: Object.assign({}, pre || {}), item: 0, pend: null };
+    miniModo(true, def.titulo);
+    if (S.voz && SR && !S.conversa && !S.mudo) { S.conversa = true; atualizarVoz(); setTimeout(ouvir, 50); }
+    Promise.resolve(def.inicio ? def.inicio(S.wiz) : null).then(function () { wizProximo(); }).catch(function (e) { wizFalha(e); });
+  }
+  function wizFalha(e) { var w = S.wiz; S.wiz = null; narrar('⚠️ Tive um problema (' + (e && e.message || e) + '). Deixei a tela do jeito que ficou — pode continuar por ela ou me pedir de novo.'); }
+  function wizPasso() { var w = S.wiz; return w && w.def.passos[w.i]; }
+  function wizProximo(prefixo) {
+    var w = S.wiz; if (!w) return;
+    for (;;) {
+      w.i++;
+      var p = w.def.passos[w.i];
+      if (!p) { S.wiz = null; return; }
+      if (p.goto) { var k = w.def.passos.findIndex(function (x) { return x.id === p.goto(w); }); if (k >= 0) { w.i = k - 1; continue; } }
+      if (p.se && !p.se(w)) continue;
+      if (p.auto) { var r = p.auto(w); if (r && typeof r.then === 'function') { r.then(function (fala) { wizProximo([prefixo, fala].filter(Boolean).join(' ')); }).catch(wizFalha); return; } if (r === false) continue; prefixo = [prefixo, r].filter(Boolean).join(' '); continue; }
+      if (p.ja && p.ja(w)) { // já veio no pedido: aplica direto
+        var v = p.ja(w); var ap = p.aplicar ? p.aplicar(v, w) : null;
+        Promise.resolve(ap).then(function (fala2) { wizProximo([prefixo, fala2].filter(Boolean).join(' ')); }).catch(wizFalha); return;
+      }
+      var perg = typeof p.pergunta === 'function' ? p.pergunta(w) : p.pergunta;
+      narrar([prefixo, perg].filter(Boolean).join(' '), { wizq: true });
+      return;
+    }
+  }
+  function wizResponder(txt) {
+    var w = S.wiz, p = wizPasso(); if (!w || !p) return false;
+    var s = nrm(txt);
+    if (/^(cancela|cancelar|para|parar|pare|esquece|deixa pra la|sair)\b/.test(s)) { S.wiz = null; narrar('Tudo bem, parei por aqui. Nada foi salvo. A tela ficou aberta caso queira continuar.'); return true; }
+    if (/^(volta|voltar|corrig|errei|anterior)\b/.test(s)) { var k = w.i - 1; while (k > 0 && (w.def.passos[k].auto || (w.def.passos[k].se && !w.def.passos[k].se(w)))) k--; w.i = Math.max(-1, k - 1); wizProximo('Certo, voltando.'); return true; }
+    if (/^(repete|repita|o que|como)\b/.test(s) && s.split(' ').length <= 3) { narrar(typeof p.pergunta === 'function' ? p.pergunta(w) : p.pergunta, { wizq: true }); return true; }
+    if (pular(s) && p.opcional) { wizProximo('Pulei.'); return true; }
+    var r;
+    try { r = p.ler(txt, w); } catch (e) { r = { erro: 'Não entendi.' }; }
+    Promise.resolve(r).then(function (res) {
+      if (!res || res.erro) { narrar((res && res.erro) || 'Não entendi. ' + (typeof p.pergunta === 'function' ? p.pergunta(w) : p.pergunta), { wizq: true }); return; }
+      if (res.perguntar) { narrar(res.perguntar, { wizq: true }); return; }
+      return Promise.resolve(p.aplicar ? p.aplicar(res.v, w) : null).then(function (fala) { if (res.ir) { var k2 = w.def.passos.findIndex(function (x) { return x.id === res.ir; }); if (k2 >= 0) w.i = k2 - 1; } wizProximo(fala || res.fala || ''); });
+    }).catch(wizFalha);
+    return true;
+  }
+  function perguntaLivre(id, perg, campoFn, opc) { return { id: id, pergunta: perg, opcional: !!opc, ler: function (t) { var v = String(t || '').trim(); if (!v) return { erro: 'Não ouvi. ' + perg }; return { v: v }; }, aplicar: campoFn }; }
+  function perguntaNumero(id, perg, aplicar, opc, min) { return { id: id, pergunta: perg, opcional: !!opc, ler: function (t) { var n = numero(t); if (n == null || (min && n < min)) return { erro: 'Não peguei o número. ' + perg }; return { v: n }; }, aplicar: aplicar }; }
+
+  // ---------- ORÇAMENTO ----------
+  var TIPOS_FALA = 'Por exemplo: duzentos e um normal, duzentos meia caixa, ou chapa.';
+  function tipoDe(t) { var s = nrm(t); if (/\bchapa|\bcantoneira/.test(s)) return 'CH'; if (/\bmeia caixa\b/.test(s)) return '200'; if (/\bnormal\b/.test(s)) return '201'; var m = s.match(/\b(\d{3})\b/); if (m) return m[1]; var n = numero(s); return n && n >= 100 && n < 1000 ? String(n) : null; }
+  function orcOv() { return document.getElementById('ds-orc-ov'); }
+  function orcResumoItem(i) { var r = orcOv() && orcOv().querySelector('[data-res="' + i + '"]'); var t = r ? String(r.innerText || '') : ''; var m = t.match(/R\$\s?[\d.,]+\s*(?:por caixa|\/\s*cx|un)/i) || t.match(/R\$\s?[\d.,]+/); return m ? m[0] : ''; }
+  function orcTotal() { var t = orcOv() && orcOv().querySelector('[data-tots]'); var s = t ? String(t.innerText || '') : ''; var ms = s.match(/R\$\s?[\d.,]+/g) || []; return ms.length ? ms[ms.length - 1] : ''; }
+  var WIZ_ORC = { titulo: 'Jarvis montando o orçamento…', passos: [
+    { id: 'onda', pergunta: 'Vamos lá! Qual onda você vai usar? B, C, BC ou TT?', ja: function (w) { return w.d.onda; }, ler: function (t) { var o = ondaDe(t); return o ? { v: o } : { erro: 'Não entendi a onda. Fala B, C, BC ou TT.' }; },
+      aplicar: function (o, w) { w.d.onda = o; window.dsOrc.novo(); return esperar(function () { return document.querySelector('[data-po="' + o + '"]'); }, 8000).then(function (b) { b.click(); return dormir(250); }).then(function () { return esperar(function () { var b = document.querySelector('[data-ok]'); return b && !b.disabled ? b : null; }, 3000); }).then(function (b) { b.click(); return esperar(function () { return orcOv() && orcOv().querySelector('[data-k="cliente_nome"]'); }, 8000); }).then(function () { return 'Onda ' + o + ', abri o orçamento.'; }); } },
+    { id: 'cliente', pergunta: 'Para qual cliente é o orçamento?', ja: function (w) { return w.d.cliente_nome && !w.d.__cliOk ? null : null; },
+      ler: function (t, w) {
+        if (w.d.__opcoes) { var s = nrm(t), ord = ['primeiro', 'segundo', 'terceiro'].findIndex(function (x) { return s.indexOf(x) >= 0; }); var esc0 = ord >= 0 ? w.d.__opcoes[ord] : parecidos(t, w.d.__opcoes, 'nome')[0]; if (sim(t) && w.d.__opcoes.length === 1) esc0 = w.d.__opcoes[0]; if (nao(t) && w.d.__opcoes.length === 1 && !w.d.__livre) { w.d.__opcoes = null; return { perguntar: 'Então me fala o nome do cliente de novo.' }; } if (w.d.__livre && sim(t)) { var lv = w.d.__livre; w.d.__opcoes = null; w.d.__livre = null; return { v: { nome: lv } }; } if (w.d.__livre && nao(t)) { w.d.__opcoes = null; w.d.__livre = null; return { perguntar: 'Então fala o nome do cliente de novo, devagar.' }; } if (esc0) { w.d.__opcoes = null; return { v: esc0 }; } }
+        return clientes().then(function (l) { var p = parecidos(t, l, 'nome').slice(0, 3); w.d.__opcoes = p; w.d.__livre = null;
+          if (!p.length) { w.d.__livre = String(t).trim().toUpperCase(); w.d.__opcoes = []; return { perguntar: 'Não achei "' + w.d.__livre + '" no cadastro. Deixo esse nome escrito assim mesmo?' }; }
+          if (p.length === 1 || nrm(p[0].nome) === nrm(t)) { w.d.__opcoes = [p[0]]; return { perguntar: 'Achei ' + p[0].nome + (p[0].cidade ? ', de ' + p[0].cidade : '') + '. É esse?' }; }
+          return { perguntar: 'Achei ' + p.map(function (c, i) { return (['o primeiro, ', 'o segundo, ', 'o terceiro, '][i]) + c.nome; }).join('; ') + '. Qual deles?' }; });
+      },
+      aplicar: function (c, w) { w.d.cliente = c; var i = orcOv().querySelector('[data-k="cliente_nome"]'); setVal(i, c.nome); return dormir(300).then(function () { try { var E = window.dsOrc.estado(); E.cliente_nome = c.nome; E.cliente_id = c.id || ''; var sg = orcOv().querySelector('[data-sug="cli"]'); if (sg) sg.hidden = true; } catch (_) {} return 'Cliente ' + c.nome + '.'; }); } },
+    perguntaLivre('nome', 'Quer dar um nome para o orçamento? Se não, diga pular.', function (v) { if (nao(v)) return ''; setVal(orcOv().querySelector('[data-k="nome"]'), v); return 'Nome anotado.'; }, true),
+    { id: 'item', auto: function (w) { var i = w.item; if (i === 0) return 'Agora o item 1.'; return false; } },
+    { id: 'tipo', pergunta: function (w) { return 'Qual o tipo da caixa do item ' + (w.item + 1) + '? ' + TIPOS_FALA; }, ja: function (w) { var it = (w.d.itens || [])[w.item]; return it && it.tipo; },
+      ler: function (t) { var v = tipoDe(t); return v ? { v: v } : { erro: 'Não peguei o tipo. ' + TIPOS_FALA }; },
+      aplicar: function (v, w) { var sel = orcOv().querySelector('[data-it="' + w.item + '|tipo"]'); if (sel && Array.prototype.some.call(sel.options, function (o) { return o.value === v; })) { setVal(sel, v); w.d.__ch = v === 'CH'; return dormir(400).then(function () { return 'Tipo ' + (v === 'CH' ? 'chapa' : v) + '.'; }); } return 'Não tenho o tipo ' + v + ' na lista, deixei o padrão.'; } },
+    perguntaNumero('qtd', 'Quantas caixas?', function (n, w) { setVal(orcOv().querySelector('[data-it="' + w.item + '|qtd"]'), String(n)); return n.toLocaleString('pt-BR') + ' caixas.'; }, false, 1),
+    { id: 'comp', pergunta: 'Qual o comprimento, em milímetros? Pode falar as três medidas juntas, tipo 300 por 200 por 150.',
+      ler: function (t) { var l = medidasDe(t); return l.length ? { v: l } : { erro: 'Não peguei a medida. Fala o comprimento em milímetros.' }; },
+      aplicar: function (l, w) { var ov = orcOv(), i = w.item, ks = ['comp', 'larg', 'alt'], fala = []; w.d.__med = l.length; ks.forEach(function (k, j) { if (l[j] != null) { var el = ov.querySelector('[data-it="' + i + '|' + k + '"]'); if (el) { setVal(el, String(l[j])); fala.push(l[j]); } } }); return dormir(300).then(function () { return fala.join(' por ') + ' milímetros.'; }); } },
+    perguntaNumero('larg', 'E a largura?', function (n, w) { setVal(orcOv().querySelector('[data-it="' + w.item + '|larg"]'), String(n)); w.d.__med = 2; return 'Largura ' + n + '.'; }, false, 1),
+    perguntaNumero('alt', 'E a altura?', function (n, w) { setVal(orcOv().querySelector('[data-it="' + w.item + '|alt"]'), String(n)); w.d.__med = 3; return 'Altura ' + n + '.'; }, false, 1),
+    { id: 'resitem', auto: function (w) { return dormir(700).then(function () { var v = orcResumoItem(w.item); return 'Calculei o item ' + (w.item + 1) + (v ? ': ' + v : '') + '.'; }); } },
+    { id: 'mais', pergunta: 'Quer adicionar outro item?', ler: function (t) { if (sim(t) || /\b(mais|outro|adiciona)\b/.test(nrm(t))) return { v: true }; if (nao(t)) return { v: false }; return { erro: 'Quer outro item? Responda sim ou não.' }; },
+      aplicar: function (v, w) { w.d.__mais = v; } },
+    { id: 'ondaitem', se: function (w) { return w.d.__mais; }, pergunta: 'Qual a onda desse novo item?', ler: function (t) { var o = ondaDe(t); return o ? { v: o } : { erro: 'Fala B, C, BC ou TT.' }; },
+      aplicar: function (o, w) { var ov = orcOv(); ov.querySelector('[data-add]').click(); return esperar(function () { return ov.querySelector('.doe-io-pop [data-pio="' + o + '"]'); }, 4000).then(function (b) { b.click(); return dormir(200); }).then(function () { ov.querySelector('.doe-io-pop [data-pio-ok]').click(); w.item++; w.d.__med = 0; return esperar(function () { return ov.querySelector('[data-it="' + w.item + '|comp"]'); }, 4000); }).then(function () { var k = w.def.passos.findIndex(function (x) { return x.id === 'tipo'; }); w.i = k - 1; return 'Item ' + (w.item + 1) + ', onda ' + o + '.'; }); } },
+    perguntaLivre('obs', 'Alguma observação para sair no orçamento, como prazo ou pagamento? Se não, diga não.', function (v) { if (nao(v)) return ''; setVal(orcOv().querySelector('[data-k="obs"]'), v); return 'Observação anotada.'; }, true),
+    { id: 'fim', pergunta: function () { var t = orcTotal(); return 'Pronto!' + (t ? ' O total ficou ' + t + '.' : '') + ' Quer que eu salve, salve e gere o PDF, ou salve e envie por e-mail? Ou diga não para deixar sem salvar.'; },
+      ler: function (t) { var s = nrm(t); if (/e-?mail|email|manda/.test(s)) return { v: 'email' }; if (/pdf|imprim/.test(s)) return { v: 'pdf' }; if (/salv|grava|sim|pode/.test(s)) return { v: 'salvar' }; if (nao(t)) return { v: 'ver' }; return { erro: 'Salvar, PDF, e-mail ou não?' }; },
+      aplicar: function (o) { return finalizar('orc|' + o).then(function () { return ''; }); } }
+  ] };
+  // passos que dependem de quantas medidas já vieram
+  WIZ_ORC.passos.forEach(function (p) { if (p.id === 'larg') p.se = function (w) { return (w.d.__med || 0) < 2; }; if (p.id === 'alt') p.se = function (w) { return (w.d.__med || 0) < 3 && !w.d.__ch; }; if (p.id === 'cliente') p.ja = null; });
+
+  // ---------- COMPRA DE PAPELÃO ----------
+  function cmpShell() { return document.querySelector('.ccpx-fs-shell'); }
+  function cmpRow(i) { var sh = cmpShell(); return sh && sh.querySelectorAll('[data-ccpx-item-row]')[i]; }
+  var WIZ_CMP = { titulo: 'Jarvis montando a compra…',
+    inicio: function () { if (typeof window.papelaoAbrirComprasChapas === 'function') window.papelaoAbrirComprasChapas(); else if (window.go) window.go('compras-papelao'); return esperar(function () { return document.getElementById('ccpx-body-btn-nova') || botaoTexto(/nova compra/i); }, 12000).then(function (b) { b.click(); return esperar(function () { return document.getElementById('ccpx-fornecedor-prompt-input'); }, 8000); }); },
+    passos: [
+    { id: 'forn', pergunta: 'Abri a compra de papelão. Qual é o fornecedor?',
+      ler: function (t, w) {
+        var sel = document.getElementById('ccpx-fornecedor-prompt-select'), ops = sel ? Array.prototype.map.call(sel.options, function (o) { return o.value; }).filter(Boolean) : [];
+        if (w.d.__fop) { if (sim(t)) { var v0 = w.d.__fop; w.d.__fop = null; return { v: v0 }; } if (nao(t)) { w.d.__fop = null; return { perguntar: 'Então fala o nome do fornecedor de novo.' }; } }
+        var p = parecidos(t, ops); if (p.length) { w.d.__fop = p[0]; return { perguntar: 'É a ' + p[0] + '?' }; }
+        w.d.__fop = String(t).trim().toUpperCase(); return { perguntar: 'Não achei nos já usados. Uso o fornecedor ' + w.d.__fop + '?' };
+      },
+      aplicar: function (nome) { setVal(document.getElementById('ccpx-fornecedor-prompt-input'), nome); return dormir(300).then(function () { document.getElementById('ccpx-fornecedor-prompt-next').click(); return esperar(function () { return cmpRow(0); }, 10000); }).then(function () { return 'Fornecedor ' + nome + '.'; }); } },
+    { id: 'item', auto: function (w) { return 'Item ' + (w.item + 1) + '.'; } },
+    { id: 'medida', pergunta: 'Qual a medida da chapa? Largura por comprimento, em milímetros.', ler: function (t) { var l = medidasDe(t); return l.length >= 2 ? { v: l } : (l.length === 1 ? { v: l } : { erro: 'Fala largura por comprimento, por exemplo 1660 por 2620.' }); },
+      aplicar: function (l, w) { var r = cmpRow(w.item); setVal(r.querySelector('[data-field="largura"]'), String(l[0])); if (l[1]) setVal(r.querySelector('[data-field="comprimento"]'), String(l[1])); w.d.__l = l; return dormir(250).then(function () { return l[1] ? perguntaServidor('tem chapa ' + l[0] + 'x' + l[1]).then(function (j) { var t = String(j && j.resposta || '').split('\n')[0].replace(/^[^\wÀ-ú]+/, ''); return 'Chapa ' + l[0] + ' por ' + l[1] + '. ' + (t ? 'No estoque: ' + t + '.' : ''); }).catch(function () { return 'Chapa ' + l[0] + ' por ' + l[1] + '.'; }) : 'Largura ' + l[0] + '.'; }); } },
+    perguntaNumero('comp', 'E o comprimento?', function (n, w) { setVal(cmpRow(w.item).querySelector('[data-field="comprimento"]'), String(n)); w.d.__l = [w.d.__l[0], n]; return 'Comprimento ' + n + '.'; }, false, 10),
+    perguntaLivre('po', 'Qual o papel, a nomenclatura? Se não tiver, diga pular.', function (v, w) { if (nao(v)) return ''; var el = cmpRow(w.item).querySelector('[data-field="po"]'); if (el) setVal(el, String(v).toUpperCase().replace(/\s+/g, '')); return 'Papel ' + v + '.'; }, true),
+    perguntaNumero('qtd', 'Quantas chapas?', function (n, w) { setVal(cmpRow(w.item).querySelector('[data-field="quantidade"]'), String(n)); return n.toLocaleString('pt-BR') + ' chapas.'; }, false, 1),
+    { id: 'valor', se: function (w) { var r = cmpRow(w.item); return !!(r && r.querySelector('[data-field*="valor"],[data-field*="preco"]')); }, opcional: true, pergunta: 'Qual o valor do metro quadrado? Se não souber, diga pular.',
+      ler: function (t) { var v = dinheiro(t); return v ? { v: v } : { erro: 'Fala o valor, por exemplo três reais e dez.' }; },
+      aplicar: function (v, w) { var el = cmpRow(w.item).querySelector('[data-field*="valor"],[data-field*="preco"]'); setVal(el, String(v).replace('.', ',')); return 'Valor ' + v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) + '.'; } },
+    { id: 'mais', pergunta: 'Mais algum item nessa compra?', ler: function (t) { if (sim(t) || /\b(mais|outro)\b/.test(nrm(t))) return { v: true }; if (nao(t)) return { v: false }; return { erro: 'Sim ou não?' }; },
+      aplicar: function (v, w) { if (!v) return ''; var sh = cmpShell(), add = sh.querySelector('#ccpx-add-item') || document.getElementById('ccpx-add-item'); add.click(); w.item++; return esperar(function () { return cmpRow(w.item); }, 4000).then(function () { var k = w.def.passos.findIndex(function (x) { return x.id === 'item'; }); w.i = k - 1; return ''; }); } },
+    { id: 'fim', pergunta: function () { var t = document.getElementById('ccpx-total-geral'); return 'Pronto, a compra está montada' + (t && /\d/.test(t.textContent) ? ', total ' + t.textContent.trim() : '') + '. Quer que eu salve, abra para imprimir em PDF, ou salve e envie por e-mail ao fornecedor? Ou diga não para deixar sem salvar.'; },
+      ler: function (t) { var s = nrm(t); if (/e-?mail|email|manda/.test(s)) return { v: 'email' }; if (/pdf|imprim/.test(s)) return { v: 'pdf' }; if (/salv|grava|sim|pode/.test(s)) return { v: 'salvar' }; if (nao(t)) return { v: 'ver' }; return { erro: 'Salvar, PDF, e-mail ou não?' }; },
+      aplicar: function (o) { return finalizar('cmp|' + o).then(function () { return ''; }); } }
+  ] };
+  WIZ_CMP.passos.forEach(function (p) { if (p.id === 'comp') p.se = function (w) { return !(w.d.__l && w.d.__l[1]); }; });
+
+  // ---------- NOVA OF (OF rápida) ----------
+  function ofEl(id) { return document.getElementById(id); }
+  var TIPOS_OF = null;
+  function tipoOfDe(t) { var s = nrm(t).replace(/\bquatro\b/g, '4').replace(/\boito\b/g, '8').replace(/\bcinco\b/g, '5'), ops = TIPOS_OF || []; var r = ops.map(function (o) { var n = nrm(o); var sc = s === n ? 100 : (s.indexOf(n) >= 0 ? 80 : (n.split(' ').every(function (w) { return s.indexOf(w) >= 0 || (w === 'tampas' && /tampa/.test(s)) || (w === 'painel' && /paine/.test(s)); }) ? 60 : 0)); if (/\b4\b|quatro/.test(s) && /4 tampas/.test(n)) sc += 30; if (/\b8\b|oito/.test(s) && /8 tampas/.test(n)) sc += 30; if (/\b5\b|cinco/.test(s) && /5 painel/.test(n)) sc += 30; if (/envolt/.test(s) && /envolt/.test(n)) sc = 90; if (/caixao/.test(s) && /caixao/.test(n)) sc = 90; return { o: o, sc: sc }; }).filter(function (x) { return x.sc >= 60; }).sort(function (a, b) { return b.sc - a.sc; }); return r.length ? r[0].o : null; }
+  var WIZ_OF = { titulo: 'Jarvis lançando a OF…',
+    inicio: function () { if (typeof window.abrirNovaOfRapida === 'function') window.abrirNovaOfRapida(); else if (window.go) window.go('nova-of'); return esperar(function () { var e = ofEl('of-r-cliente'); return e && e.offsetParent !== null ? e : null; }, 10000).then(function () { TIPOS_OF = Array.prototype.map.call(ofEl('of-r-tipo').options, function (o) { return o.value; }).filter(Boolean); }); },
+    passos: [
+    { id: 'cliente', pergunta: 'Abri a nova OF. Para qual cliente?',
+      ler: function (t, w) { return WIZ_ORC.passos[1].ler(t, w); },
+      aplicar: function (c, w) { w.d.cliente = c; var el = ofEl('of-r-cliente'); setVal(el, c.nome); try { el.dispatchEvent(new Event('blur', { bubbles: true })); } catch (_) {} return dormir(900).then(function () { var ex = []; if (ofEl('of-r-cidade').value) ex.push('cidade ' + ofEl('of-r-cidade').value); var vs = ofEl('of-r-vendedor'); if (vs.value) ex.push('vendedor ' + vs.options[vs.selectedIndex].text); return 'Cliente ' + c.nome + (ex.length ? ', já puxei ' + ex.join(' e ') : '') + '.'; }); } },
+    { id: 'tipo', pergunta: function () { return 'Qual o tipo de caixa? ' + (TIPOS_OF || []).slice(0, 8).map(function (x) { return x.toLowerCase(); }).join(', ') + '…'; },
+      ler: function (t) { var v = tipoOfDe(t); return v ? { v: v } : { erro: 'Não achei esse tipo. Fala por exemplo pizza, salgado, quatro tampas, envoltória ou corte vinco.' }; },
+      aplicar: function (v) { setVal(ofEl('of-r-tipo'), v); return dormir(300).then(function () { return 'Tipo ' + v.toLowerCase() + '.'; }); } },
+    perguntaLivre('produto', 'Qual a descrição do produto?', function (v) { setVal(ofEl('of-r-produto'), String(v).toUpperCase()); return 'Produto ' + v + '.'; }),
+    perguntaNumero('qtd', 'Quantas caixas?', function (n) { setVal(ofEl('of-r-qtd'), String(n)); return n.toLocaleString('pt-BR') + ' caixas.'; }, false, 1),
+    { id: 'vlunit', pergunta: 'Qual o valor unitário?', ler: function (t) { var v = dinheiro(t); return v ? { v: v } : { erro: 'Fala o valor, por exemplo dois reais e cinquenta.' }; },
+      aplicar: function (v) { setVal(ofEl('of-r-vlunit'), String(v)); return dormir(250).then(function () { var tt = ofEl('of-r-total').value; return 'Valor ' + v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) + (tt ? ', total ' + Number(tt).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : '') + '.'; }); } },
+    { id: 'entrega', pergunta: 'Para quando é a entrega?', ler: function (t) { var d = dataDe(t); return d ? { v: d } : { erro: 'Não entendi a data. Fala por exemplo dia 15, sexta-feira ou daqui 5 dias.' }; },
+      aplicar: function (d) { setVal(ofEl('of-r-entrega'), d); return 'Entrega ' + dataTxt(d) + '.'; } },
+    { id: 'chapa', pergunta: 'Qual o tamanho da chapa? Largura por comprimento, em milímetros.', ler: function (t) { var l = medidasDe(t); return l.length >= 2 ? { v: l } : { erro: 'Fala largura por comprimento, por exemplo 800 por 1200.' }; },
+      aplicar: function (l) { setVal(ofEl('of-r-larg'), String(l[0])); setVal(ofEl('of-r-comp'), String(l[1])); return 'Chapa ' + l[0] + ' por ' + l[1] + '.'; } },
+    { id: 'maquina', pergunta: function () { return 'Em qual máquina? ' + Array.prototype.map.call(ofEl('of-r-maquina').options, function (o) { return o.value; }).filter(Boolean).join(', ') + '.'; },
+      ler: function (t) { var s = nrm(t).replace(/impressora|imp\.?/g, 'imp'), n = numero(s), ops = Array.prototype.map.call(ofEl('of-r-maquina').options, function (o) { return o.value; }).filter(Boolean); var v = null; if (/riscad/.test(s)) v = ops.find(function (o) { return /riscad/i.test(o); }); else if (/rotativ|corte vinco/.test(s)) v = ops.find(function (o) { return /rotativ|corte vinco/i.test(o); }); else if (n) v = ops.find(function (o) { return new RegExp('IMP 0?' + n + '$', 'i').test(o); }); return v ? { v: v } : { erro: 'Não achei essa máquina. Fala por exemplo IMP 3.' }; },
+      aplicar: function (v) { setVal(ofEl('of-r-maquina'), v); return 'Máquina ' + v + '.'; } },
+    { id: 'empresa', pergunta: function () { var e = ofEl('of-r-empresa'); return 'A OF é da ' + e.options[e.selectedIndex].text + '? Se for outra, fala Italy, Cartoeste ou Oestepack.'; },
+      ler: function (t) { var s = nrm(t); if (sim(t)) return { v: null }; if (/carto/.test(s)) return { v: 'E2' }; if (/oeste/.test(s)) return { v: 'E3' }; if (/ital/.test(s)) return { v: 'E1' }; return { erro: 'Italy, Cartoeste ou Oestepack?' }; },
+      aplicar: function (v) { if (v) setVal(ofEl('of-r-empresa'), v); var e = ofEl('of-r-empresa'); return 'Empresa ' + e.options[e.selectedIndex].text + '.'; } },
+    { id: 'urgente', pergunta: 'É urgente?', ler: function (t) { return sim(t) || /urgent/.test(nrm(t)) ? { v: true } : (nao(t) ? { v: false } : { erro: 'Sim ou não?' }); },
+      aplicar: function (v) { var c = ofEl('of-r-urgente'); if (c && c.checked !== v) c.click(); return v ? 'Marquei como urgente.' : ''; } },
+    { id: 'fim', pergunta: function () { var g = function (id) { return ofEl(id).value; }; var tp = g('of-r-tipo'); return 'Confere: ' + g('of-r-cliente') + ', ' + g('of-r-qtd') + ' caixas ' + (tp ? tp.toLowerCase() : '') + ', ' + g('of-r-produto') + ', entrega ' + dataTxt(g('of-r-entrega')) + ', na ' + g('of-r-maquina') + '. Posso salvar a OF?'; },
+      ler: function (t) { if (sim(t) || /salv/.test(nrm(t))) return { v: true }; if (nao(t)) return { v: false }; return { erro: 'Salvo a OF? Sim ou não.' }; },
+      aplicar: function (v) { if (!v) return 'Tudo bem, não salvei. A tela ficou aberta para você conferir ou mudar o que quiser.'; var b = ofEl('btn-salvar-of-rapida'); b.click(); return dormir(2500).then(function () { var aberto = ofEl('of-r-cliente') && ofEl('of-r-cliente').offsetParent !== null; return aberto ? 'Cliquei em salvar, mas a tela continua aberta — deve faltar algum campo obrigatório. Dá uma olhada no que ficou em vermelho.' : '✅ OF salva! Já está na Central de OFs.'; }); } }
+  ] };
+
+  // inicia pela frase do usuário (aproveita o que ele já falou)
+  function wizPorFrase(q) {
+    var s = nrm(q); if (/\b(como|onde|ensina|explica)\b/.test(s)) return false;
+    var ehOf = /\b(lanc\w*|cri\w*|nova|novo|abr\w*|faz\w*|cadastr\w*|gera\w*)\b.*\b(of|ofs|ordem)\b/.test(s) && !/\bvoz\b/.test(s);
+    var ehOrc = /\borcament\w*\b/.test(s) && /\b(faz\w*|cri\w*|nov\w*|mont\w*|quero|gera\w*|preciso)\b/.test(s);
+    var ehCmp = (/\b(compra\w*|pedido)\b/.test(s) && /\b(chapa\w*|papelao|papel)\b/.test(s) && /\b(faz\w*|nova|novo|quero|preciso|lanc\w*|comprar|cri\w*)\b/.test(s)) || /\bnova compra\b/.test(s);
+    if (!ehOf && !ehOrc && !ehCmp) return false;
+    var pre = {}; var o = ondaDe(s.replace(/^.*\bonda\b/, '')); if (/\bonda\b/.test(s) && o) pre.onda = o;
+    if (ehOrc) {
+      var go = function () { narrar('Beleza, vou montar o orçamento com você, campo por campo. A qualquer momento diga voltar, pular ou cancelar.', { mudo: true }); wizIniciar(WIZ_ORC, pre); };
+      if (!S.fin && typeof window.dsPedirSenhaFinanceiro === 'function') { narrar('🔒 Orçamento é do Financeiro. Digite a senha e eu já começo.'); var pr = window.dsPedirSenhaFinanceiro('O Jarvis precisa da senha do Financeiro para fazer o orçamento.'); setTimeout(function () { var f = document.getElementById('ds-fin-senha'); if (f) f.style.zIndex = '2147483600'; }, 30); pr.then(function (ok) { if (ok) { S.fin = true; go(); } else narrar('Sem a senha eu não abro orçamento. Posso ajudar com outra coisa?'); }); }
+      else go();
+      return true;
+    }
+    if (ehCmp) { narrar('Certo, vamos fazer a compra de papelão juntos. Diga voltar, pular ou cancelar quando quiser.', { mudo: true }); wizIniciar(WIZ_CMP, pre); return true; }
+    narrar('Vamos lançar a OF. Eu pergunto e vou preenchendo. Diga voltar, pular ou cancelar quando quiser.', { mudo: true }); wizIniciar(WIZ_OF, pre); return true;
   }
   // botões do final: o usuário escolhe — o Jarvis só clica depois disso
   async function finalizar(v) {
