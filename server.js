@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204182333';
-const SW_RUNTIME_VERSION = '20261204182333';
+const PATCH_RUNTIME_VERSION = '20261204182618';
+const SW_RUNTIME_VERSION = '20261204182618';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36381,7 +36381,9 @@ async function _jvAutoConversa(n, user, ctx) {
 function _jvHash(t) { let h = 0; const s = String(t || '').replace(/\b(bom dia|boa tarde|boa noite)\b/gi, ''); for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return String(h); }
 async function _jvAutoRodar(a) {
   const r = await _jarvisCerebro({ pergunta: a.pergunta, historico: [], user: { uid: 'auto:' + a.uid, nome: a.nome || 'Jarvis', admin: false }, fin: false, contexto: {}, semIA: true });
-  return String((r && r.texto) || '').trim();
+  let t = String((r && r.texto) || '').trim();
+  if (!t) { try { const l = await _jarvisLocal({ pergunta: a.pergunta, nome: a.nome || 'Jarvis', admin: false, fin: false }); t = String((l && l.texto) || '').trim(); } catch (_) {} }
+  return t;
 }
 const _JV_AGENDA = { rodando: false, ultMonitor: 0, ultAlerta: 0 };
 async function _jvAgendaTick() {
