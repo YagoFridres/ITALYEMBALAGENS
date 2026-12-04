@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204133904';
-const SW_RUNTIME_VERSION = '20261204133904';
+const PATCH_RUNTIME_VERSION = '20261204134041';
+const SW_RUNTIME_VERSION = '20261204134041';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36190,7 +36190,7 @@ function _jvTranscrever(arq, promptExtra) {
       const { spawn } = require('child_process');
       const fim = (e, t) => { _JV_WHISPER.rodando--; const n = _JV_WHISPER.fila.shift(); if (n) n(); e ? no(e) : ok(t); };
       const wav = arq + '.16k.wav';
-      const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-i', arq, '-ar', '16000', '-ac', '1', '-af', 'highpass=f=80,afftdn=nf=-25', '-c:a', 'pcm_s16le', wav]);
+      const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-i', arq, '-ar', '16000', '-ac', '1', '-af', 'highpass=f=80,afftdn=nf=-25,adelay=300|300,apad=whole_dur=2.2', '-c:a', 'pcm_s16le', wav]);
       ff.on('error', fim);
       ff.on('close', (c) => {
         if (c !== 0) return fim(new Error('ffmpeg ' + c));
