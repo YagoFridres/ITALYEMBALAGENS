@@ -2143,6 +2143,8 @@ try {
     return rrFetchJson('/api/configuracoes/vendas_historico').then(function (j) {
       var d = j && j.data !== undefined ? j.data : j; d = d && typeof d === 'object' ? d : {};
       var H = { v: {}, c: {}, roni: {}, notas: Array.isArray(d.notas) ? d.notas : [], tem: {}, desde: String(d.sistema_desde || '2026-05') };
+      (d.reajustes || []).forEach(function (r) { H.notas.push({ ano: r.ano, mes: r.mes || 0, texto: 'Reajuste de ' + r.pct + '%' + (r.desc ? ' (' + r.desc + ')' : '') }); });
+      (d.toneladas || []).forEach(function (t) { H.notas.push({ ano: t.ano, mes: t.mes, texto: t.ton + ' t vendidas' + (t.dias ? ' · ' + t.dias + ' dias' : '') + (t.func ? ' · ' + t.func + ' funcionários' : '') }); });
       (d.vendas || []).forEach(function (x) { H.v[x.ano + '-' + x.mes + '-' + x.emp] = Number(x.valor) || 0; H.tem[x.ano + '-' + x.mes] = 1; });
       (d.custos || []).forEach(function (x) { if (x.tipo && x.tipo !== 'producao') return; var kc = x.ano + '-' + x.mes + '-' + x.emp; H.c[kc] = (H.c[kc] || 0) + (Number(x.valor) || 0); });
       (d.roni || []).forEach(function (x) { H.roni[x.ano + '-' + x.mes] = Number(x.valor) || 0; });
@@ -2221,7 +2223,7 @@ try {
     var anos = {}; meses.forEach(function (mm) { anos[mm.a] = 1; });
     var notas = H.notas.filter(function (n) { return anos[n.ano] && (n.mes === 0 || meses.some(function (mm) { return mm.a === n.ano && mm.m === n.mes; })); });
     var roni = meses.filter(function (mm) { return H.roni[mm.a + '-' + mm.m] != null; });
-    if (notas.length || roni.length) secoes.push({ title: 'Anotações da planilha (reajustes, toneladas, dias, funcionários, vendas do Roni)', headers: ['Quando', 'Anotação'],
+    if (notas.length || roni.length) secoes.push({ title: 'Anotações (reajustes, toneladas vendidas, dias, funcionários, vendas do Roni)', headers: ['Quando', 'Anotação'],
       rows: notas.map(function (n) { return [rrEsc(n.mes ? RR_MESES[n.mes - 1] + '/' + n.ano : 'Ano ' + n.ano), rrEsc(n.texto)]; }).concat(roni.map(function (mm) { return [rrEsc(RR_MESES[mm.m - 1] + '/' + mm.a), rrEsc('Vendas Roni: ' + rrFmtMoney(H.roni[mm.a + '-' + mm.m]))]; })), emptyCols: 2 });
     return rrOpenPrint({
       title: 'Vendas por Empresa — Mês e Ano',
@@ -68596,7 +68598,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
                   var cat = CATEGORIAS_OFICIAIS[idx];
                   if (!cat) return;
                   state.filtro.categoria = cat.key;
-                  state.aba = 2;
+                  state.aba = 1;
                   render();
                   loadLancamentos();
                 } catch(_){}
@@ -68621,7 +68623,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
 
     function renderCardsVisao() {
       var v = state.visao;
-      if (!v || !v.cards) return '<div class="ccustos-empty">Carregando Visão Geral...</div>';
+      if (!v || !v.cards) return '<div class="ccustos-empty">Carregando os custos do mês...</div>';
       var c = v.cards;
       var desp = Number(c.despesas_total ?? c.custo_total ?? 0) || 0;
       var ganh = Number(c.ganhos_total ?? c.receita_total ?? 0) || 0;
@@ -68634,7 +68636,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       var cofs = Number(c.custo_ofs ?? 0) || 0;
       var html = ''
         + '<div class="ccustos-row" style="margin-bottom:12px">'
-        + '  <div><div class="ccustos-panel-title" style="margin:0">📊 Visão Geral · ' + esc(nomeComp(state.competencia)) + '</div><div class="ccustos-panel-sub" style="margin:4px 0 0">Cards consolidados + gráfico de categorias</div></div>'
+        + '  <div><div class="ccustos-panel-title" style="margin:0">💸 Custos de ' + esc(nomeComp(state.competencia)) + '</div><div class="ccustos-panel-sub" style="margin:4px 0 0">Quanto gastou, quanto entrou e para onde foi o dinheiro</div></div>'
         + '  <div style="flex:1"></div>'
         + '  <button class="ccustos-btn" id="cc-btn-imprimir-visao">🖨 Imprimir</button>'
         + '</div>'
@@ -68642,9 +68644,6 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
         + '  <div class="ccustos-card is-blue"><div class="ccustos-card-label">Despesas</div><div class="ccustos-card-val">' + fmt1(desp) + '</div><div class="ccustos-card-sub">' + varHtml({atual:c.despesas_total, ant:c.despesas_total_anterior}, false) + '<span style="color:var(--text2)">vs mês anterior</span></div></div>'
         + '  <div class="ccustos-card is-green"><div class="ccustos-card-label">Ganhos</div><div class="ccustos-card-val">' + fmt1(ganh) + '</div><div class="ccustos-card-sub">' + varHtml({atual:c.ganhos_total, ant:c.ganhos_total_anterior}, true) + '<span style="color:var(--text2)">Vendas + receitas manuais</span></div></div>'
         + '  <div class="ccustos-card ' + (lucroPos ? 'is-green' : 'is-red') + '"><div class="ccustos-card-label">' + (lucroPos ? 'Lucro' : 'Prejuízo') + '</div><div class="ccustos-card-val">' + fmt1(Math.abs(lucr)) + '</div><div class="ccustos-card-sub">' + varHtml({atual:c.lucro_total, ant:c.lucro_total_anterior}, true) + '<span style="color:var(--text2)">Ganhos − Despesas</span></div></div>'
-        + '  <div class="ccustos-card is-yellow"><div class="ccustos-card-label">Custo Papelão</div><div class="ccustos-card-val">' + fmt1(pap) + '</div><div class="ccustos-card-sub">' + varHtml({atual:c.custo_papelao, ant:c.custo_papelao_anterior}, false) + '<span class="ccustos-badge is-auto">🔵 Compras reais</span></div></div>'
-        + '  <div class="ccustos-card"><div class="ccustos-card-label">Custo das OFs</div><div class="ccustos-card-val">' + fmt1(cofs) + '</div><div class="ccustos-card-sub">' + varHtml({atual:c.custo_ofs, ant:c.custo_ofs_anterior}, false) + '<span class="ccustos-badge is-auto">🔵 OFs Concluídas</span></div></div>'
-        + '  <div class="ccustos-card is-green"><div class="ccustos-card-label">Receita OFs</div><div class="ccustos-card-val">' + fmt1(recOf) + '</div><div class="ccustos-card-sub">' + varHtml({atual:c.receita_ofs, ant:c.receita_ofs_anterior}, true) + '<span style="color:var(--text2)">Venda das OFs do mês</span></div></div>'
         + '  <div class="ccustos-card is-red"><div class="ccustos-card-label">Perdas</div><div class="ccustos-card-val">' + fmt1(perdVl) + '</div><div class="ccustos-card-sub">' + varHtml({atual:c.perdas_valor, ant:c.perdas_valor_anterior}, false) + '<span style="color:var(--text2)">' + (perdQtd ? perdQtd.toLocaleString('pt-BR') + ' caixas perdidas' : 'Sem perdas lançadas') + '</span></div></div>'
         + '</div>';
       var compAuto = c.lanc_automaticos||0, compMan = c.lanc_manuais||0;
@@ -68659,7 +68658,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
         + '  <div class="ccustos-graf-wrap"><canvas id="ccustos-graf-cat"></canvas></div>'
         + '</div>';
       var gcentros = (v && Array.isArray(v.gastos_por_centro_front)) ? v.gastos_por_centro_front : ((v && Array.isArray(v.gastos_por_centro)) ? v.gastos_por_centro.map(function(g){ return { id: g && (g.id || g.centro_custo_id), centro_custo_id: g && g.centro_custo_id, codigo: g && g.codigo, nome: g && g.nome, ativo: g && g.ativo !== false, valor: Number(g && (g.valor != null ? g.valor : g.valor_mes_atual)) || 0, valor_mes_atual: Number(g && (g.valor_mes_atual != null ? g.valor_mes_atual : g.valor)) || 0, valor_anterior: Number(g && (g.valor_anterior != null ? g.valor_anterior : g.valor_mes_anterior)) || 0, valor_mes_anterior: Number(g && (g.valor_mes_anterior != null ? g.valor_mes_anterior : g.valor_anterior)) || 0, cor_visual: g && g.cor_visual }; }) : []);
-      if (gcentros.length) {
+      if (false && gcentros.length) {
         gcentros.sort(function(a, b) { var va = Number(a && a.valor || 0); var vb = Number(b && b.valor || 0); if (vb !== va) return vb - va; var na = String(a && a.nome || ''); var nb = String(b && b.nome || ''); return na.localeCompare(nb, 'pt-BR'); });
         var totalG = 0; for (var i = 0; i < gcentros.length; i++) totalG += Number(gcentros[i] && (gcentros[i].valor != null ? gcentros[i].valor : (gcentros[i].valor_mes_atual != null ? gcentros[i].valor_mes_atual : 0))) || 0;
         html += '<div class="ccustos-panel"><div class="ccustos-panel-title">Gastos por Centro de Custo</div><div class="ccustos-panel-sub">Clique num centro para filtrar lançamentos · <b style="color:var(--text)">' + gcentros.length + ' centros cadastrados</b></div><div style="display:flex;flex-direction:column;gap:10px">';
@@ -69019,7 +69018,12 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       return html;
     }
 
-    function htmlAba1() { return renderCardsVisao(); }
+    // 04/12: uma aba só para os custos do mês — resumo, para onde foi o dinheiro, lançar custos e (recolhido) os centros de custo
+    function htmlAba1() {
+      return renderCardsVisao()
+        + '<div class="ccustos-panel"><div class="ccustos-panel-title">📒 Lançar e ver os custos do mês</div><div class="ccustos-panel-sub">Qualquer tipo de custo: folha, energia, manutenção, fretes, impostos… O papelão das OFs e as perdas entram sozinhos.</div>' + renderLancamentos() + '</div>'
+        + '<details class="ccustos-panel cc-det-centros"' + (state.abreCentros ? ' open' : '') + '><summary class="ccustos-panel-title" style="cursor:pointer">🏢 Centros de custo <span style="font-weight:600;color:var(--text2);font-size:12px">— cadastro e gasto de cada setor (clique para abrir)</span></summary><div style="margin-top:12px">' + renderCentrosRow() + '</div></details>';
+    }
     function htmlAba2() { return renderLancamentos(); }
     function htmlAba3() { return renderCentrosRow(); }
     function htmlAba4() { return renderCustoOFs(); }
@@ -69080,13 +69084,14 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
 
     function bindEventos(host) {
       function recarregarPorAba() {
-        if (state.aba===1) loadVisaoGeral();
+        if (state.aba===1) { loadVisaoGeral(); loadLancamentos(); }
         if (state.aba===2) loadLancamentos();
         if (state.aba===3) loadCentros();
         if (state.aba===4) loadCustoOFs();
         if (state.aba===5) loadHistorico();
       }
-      try { (function(){ var b=document.getElementById('cc-tab-1'); if(b) b.onclick=function(){ state.aba=1; render(); loadVisaoGeral(); }; })(); } catch(_){}
+      try { (function(){ var b=document.getElementById('cc-tab-1'); if(b) b.onclick=function(){ state.aba=1; render(); loadVisaoGeral(); loadLancamentos(); loadCentros(); }; })(); } catch(_){}
+      try { (function(){ var dt=host.querySelector('.cc-det-centros'); if(dt) dt.addEventListener('toggle', function(){ state.abreCentros = dt.open; }); })(); } catch(_){}
       try { (function(){ var b=document.getElementById('cc-tab-2'); if(b) b.onclick=function(){ state.aba=2; render(); loadLancamentos(); }; })(); } catch(_){}
       try { (function(){ var b=document.getElementById('cc-tab-3'); if(b) b.onclick=function(){ state.aba=3; render(); loadCentros(); }; })(); } catch(_){}
       try { (function(){ var b=document.getElementById('cc-tab-4'); if(b) b.onclick=function(){ state.aba=4; render(); loadCustoOFs(); }; })(); } catch(_){}
@@ -69319,13 +69324,13 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
           if (!centroEl) try { var y = t; while(y && y !== host && !y.getAttribute) y = y.parentNode; if(y && y.getAttribute && y.getAttribute('data-centro-row')) centroEl = y; } catch(_){}
           if (centroEl) {
             var idC = String(centroEl.getAttribute('data-centro')||'').trim();
-            if (idC) { state.filtro.centro = idC; state.aba = 2; render(); loadLancamentos(); return; }
+            if (idC) { state.filtro.centro = idC; state.aba = 1; render(); loadLancamentos(); return; }
           }
           var ccard = null; try { if (t.closest) ccard = t.closest('[data-centro-card]'); } catch(_){}
           if (!ccard) try { var z = t; while(z && z !== host && !z.getAttribute) z = z.parentNode; if(z && z.getAttribute && z.getAttribute('data-centro-card')) ccard = z; } catch(_){}
           if (ccard) {
             var idC2 = String(ccard.getAttribute('data-centro-card')||'').trim();
-            if (idC2 && !idC2.startsWith('_P')) { state.filtro.centro = idC2; state.aba = 2; render(); loadLancamentos(); return; }
+            if (idC2 && !idC2.startsWith('_P')) { state.filtro.centro = idC2; state.aba = 1; render(); loadLancamentos(); return; }
           }
           var pulMes = null; try { if (t.closest) pulMes = t.closest('.cc-pular-mes'); } catch(_){}
           if (pulMes) {
@@ -69619,9 +69624,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
         if (!host) return;
         var abasHtml = ''
           + '<div class="ccustos-tabs">'
-          + '  <div id="cc-tab-1" class="ccustos-tab ' + (state.aba===1?'is-active':'') + '">📊 Visão Geral</div>'
-          + '  <div id="cc-tab-2" class="ccustos-tab ' + (state.aba===2?'is-active':'') + '">📒 Lançamentos</div>'
-          + '  <div id="cc-tab-3" class="ccustos-tab ' + (state.aba===3?'is-active':'') + '">🏢 Centros de Custo</div>'
+          + '  <div id="cc-tab-1" class="ccustos-tab ' + (state.aba===1?'is-active':'') + '">💸 Custos do mês</div>'
           + '  <div id="cc-tab-4" class="ccustos-tab ' + (state.aba===4?'is-active':'') + '">📦 Custo por OF</div>'
           + '  <div id="cc-tab-5" class="ccustos-tab ' + (state.aba===5?'is-active':'') + '">📈 Histórico Comparativo</div>'
           + '  <div id="cc-tab-6" class="ccustos-tab ' + (state.aba===6?'is-active':'') + '">📚 Vendas e Custos (desde 2011)</div>'
@@ -69633,6 +69636,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
           + '  <button class="ccustos-mes-btn" id="cc-mes-hoje" style="margin-left:10px">📅 Hoje</button>'
           + '</div>';
         var bodyHtml = '';
+        if (state.aba === 2 || state.aba === 3) state.aba = 1;
         if (state.aba === 1) bodyHtml = htmlAba1();
         else if (state.aba === 2) bodyHtml = htmlAba2();
         else if (state.aba === 3) bodyHtml = htmlAba3();
@@ -88052,8 +88056,8 @@ window.__perTxt = function (p) {
     if (CACHE && !forcar) return Promise.resolve(CACHE);
     return window.apiFetch('/api/configuracoes/' + CH).then(j).then(function (d) {
       d = d && typeof d === 'object' ? d : {};
-      ['vendas', 'custos', 'roni', 'notas'].forEach(function (k) { if (!Array.isArray(d[k])) d[k] = []; });
-      d.sistema_desde = String(d.sistema_desde || '2026-05'); // abril/2026 ficou incompleto no sistema (começou no meio do mês)
+      ['vendas', 'custos', 'roni', 'notas', 'toneladas', 'reajustes'].forEach(function (k) { if (!Array.isArray(d[k])) d[k] = []; });
+      d.sistema_desde = String(d.sistema_desde || '2026-04');
       CACHE = d; return d;
     });
   }
@@ -88063,7 +88067,7 @@ window.__perTxt = function (p) {
     var k = a + '-' + m; if (SIS[k]) return SIS[k];
     SIS[k] = window.apiFetch('/api/relatorios/vendas-por-empresa?data_inicio=' + a + '-' + pad(m) + '-01&data_fim=' + fimMes(a, m)).then(j).then(function (x) {
       var rows = (x && (x.rows || x.data)) || []; if (!Array.isArray(rows)) rows = [];
-      return EMP.map(function (e) { var r = rows.filter(function (y) { return e[3].test(String(y && (y.empresa_nome || y.empresa) || '')); })[0]; return Number(r && r.valor_vendido || 0) || 0; });
+      return { v: EMP.map(function (e) { var r = rows.filter(function (y) { return e[3].test(String(y && (y.empresa_nome || y.empresa) || '')); })[0]; return Number(r && r.valor_vendido || 0) || 0; }), ton: Number(x && x.resumo && x.resumo.toneladas_vendidas || 0) || 0 };
     }).catch(function () { delete SIS[k]; return null; });
     return SIS[k];
   }
@@ -88074,14 +88078,24 @@ window.__perTxt = function (p) {
       var m = i + 1, k = ano + '-' + pad(m);
       if (k < d.sistema_desde) {
         var v = EMP.map(function (e) { var x = d.vendas.filter(function (y) { return y.ano === ano && y.mes === m && y.emp === e[0]; })[0]; return x ? Number(x.valor) || 0 : 0; });
-        return { v: v, fonte: 'planilha' };
+        var tn = d.toneladas.filter(function (y) { return y.ano === ano && y.mes === m; })[0];
+        return { v: v, fonte: 'planilha', ton: tn ? tn.ton : null, tinfo: tn || null };
       }
       if (k > hj) return null;
-      return sistemaMes(ano, m).then(function (v) { return v ? { v: v, fonte: 'sistema' } : { v: [0, 0, 0], fonte: 'erro' }; });
+      return sistemaMes(ano, m).then(function (r) { return r ? { v: r.v, ton: r.ton, fonte: 'sistema' } : { v: [0, 0, 0], fonte: 'erro' }; });
     }));
   }
+  // custos do sistema (Central de Custos › histórico): custo total de cada mês
+  var SC = null;
+  function custosSistema() {
+    if (SC) return SC;
+    SC = window.apiFetch('/api/central-custos/historico?meses=36&emp_id=ALL').then(function (r) { return r.json(); }).then(function (x) { var m = {}; ((x && x.meses) || []).forEach(function (y) { m[y.mes] = Number(y.custo_total || 0) || 0; }); return m; }).catch(function () { SC = null; return {}; });
+    return SC;
+  }
+  var SCM = {};
   function custosMes(d, ano, m) {
-    var r = { prod: [0, 0, 0], outros: 0, total: 0, tem: false };
+    var r = { prod: [0, 0, 0], outros: 0, total: 0, tem: false }, k = ano + '-' + pad(m);
+    if (k >= d.sistema_desde) { var v = SCM[k] || 0; r.outros = v; r.total = v; r.tem = v > 0; r.sis = true; return r; }
     d.custos.forEach(function (c) {
       if (c.ano !== ano || c.mes !== m) return; var v = Number(c.valor) || 0; r.tem = true; r.total += v;
       var i = EMP.map(function (e) { return e[0]; }).indexOf(c.emp);
@@ -88099,7 +88113,8 @@ window.__perTxt = function (p) {
   function tela(host) {
     if (!host) return;
     host.innerHTML = '<div class="dvh"><div class="dvh-load">Carregando vendas e custos…</div></div>';
-    carregar().then(function (d) {
+    Promise.all([carregar(), custosSistema()]).then(function (rr) {
+      var d = rr[0]; SCM = rr[1] || {};
       if (ST.modo === 'anos') return telaAnos(host, d);
       return Promise.all([vendasAno(d, ST.ano), ST.ano - 1 >= 2011 ? vendasAno(d, ST.ano - 1) : Promise.resolve([])]).then(function (r) { telaAno(host, d, r[0], r[1]); });
     }).catch(function (e) { host.innerHTML = '<div class="dvh"><div class="dvh-load">Não carregou: ' + esc(e.message) + '</div></div>'; });
@@ -88111,54 +88126,61 @@ window.__perTxt = function (p) {
       + '<button type="button" class="dvh-b" data-imprimir>🖨 Imprimir</button></div></div>';
   }
   function card(t, v, s, c) { return '<div class="dvh-card' + (c ? ' ' + c : '') + '"><span>' + esc(t) + '</span><b>' + esc(v) + '</b>' + (s ? '<small>' + s + '</small>' : '') + '</div>'; }
+  function tonTxt(t) { return t == null ? '—' : (Number(t) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' t'; }
+  function reajustesDe(d, ano) { return d.reajustes.map(function (r, i) { return { r: r, i: i }; }).filter(function (x) { return x.r.ano === ano; }).sort(function (a, b) { return a.r.mes - b.r.mes; }); }
+  function txtReaj(r) { return (Number(r.pct) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + '%' + (r.desc ? ' ' + r.desc : ''); }
   function telaAno(host, d, meses, ant) {
-    var ano = ST.ano, tot = [0, 0, 0], totC = 0, totO = 0, melhor = null, pior = null, nM = 0;
+    var ano = ST.ano, tot = [0, 0, 0], totC = 0, totTon = 0, temTon = false, melhor = null, pior = null, nM = 0, somaFech = 0;
     var linhas = meses.map(function (x, i) {
       var c = custosMes(d, ano, i + 1);
       if (!x) return { m: i, fut: true, c: c };
       var t = x.v[0] + x.v[1] + x.v[2]; x.v.forEach(function (v, q) { tot[q] += v; });
-      var cp = c.prod[0] + c.prod[1] + c.prod[2]; totC += cp; totO += c.outros;
+      var cc = c.prod[0] + c.prod[1] + c.prod[2] + c.outros; totC += cc;
+      if (x.ton != null && x.ton > 0) { totTon += x.ton; temTon = true; }
       var aberto = ano === new Date().getFullYear() && i === new Date().getMonth(); // mês corrente ainda não fechou
-      if (t > 0 && !aberto) { nM++; if (!melhor || t > melhor.t) melhor = { m: i, t: t }; if (!pior || t < pior.t) pior = { m: i, t: t }; }
-      return { m: i, v: x.v, t: t, fonte: x.fonte, c: c, cp: cp };
+      if (t > 0 && !aberto) { nM++; somaFech += t; if (!melhor || t > melhor.t) melhor = { m: i, t: t }; if (!pior || t < pior.t) pior = { m: i, t: t }; }
+      return { m: i, v: x.v, t: t, fonte: x.fonte, c: c, cc: cc, ton: x.ton, tinfo: x.tinfo };
     });
     var T = tot[0] + tot[1] + tot[2], tAnt = 0, tComp = 0, mAte = linhas.filter(function (l) { return !l.fut; }).length;
     var mComp = ano === new Date().getFullYear() ? new Date().getMonth() : 12; // ano atual: compara só os meses já fechados
     (ant || []).forEach(function (x, i) { if (x && i < mComp) tAnt += x.v[0] + x.v[1] + x.v[2]; });
     linhas.forEach(function (l, i) { if (!l.fut && i < mComp) tComp += l.t; });
-    var custoTot = totC + totO, margem = T - custoTot;
+    var reaj = reajustesDe(d, ano), sobra = T - totC;
     var ins = [];
     if (T > 0) {
       var lider = tot.indexOf(Math.max.apply(null, tot));
       ins.push('<b>' + EMP[lider][1] + '</b> foi a que mais vendeu em ' + ano + ': ' + curto(tot[lider]) + ' (' + pct(tot[lider], T) + ' do total).');
       if (melhor) ins.push('Melhor mês: <b>' + MESL[melhor.m] + '</b> com ' + curto(melhor.t) + (pior && pior.m !== melhor.m ? '; o mais fraco foi ' + MESL[pior.m] + ' (' + curto(pior.t) + ').' : '.'));
       if (tAnt > 0 && mComp > 0) ins.push((tComp >= tAnt ? '📈 De janeiro a ' + MESL[mComp - 1].toLowerCase() + ' vendeu <b>' + pct(tComp - tAnt, tAnt) + ' a mais</b>' : '📉 De janeiro a ' + MESL[mComp - 1].toLowerCase() + ' vendeu <b>' + pct(tAnt - tComp, tAnt) + ' a menos</b>') + ' que no mesmo período de ' + (ano - 1) + ' (' + curto(tComp) + ' contra ' + curto(tAnt) + ').');
-      if (nM) ins.push('Média por mês fechado: ' + curto(linhas.reduce(function (s2, l, i) { return s2 + (!l.fut && !(ano === new Date().getFullYear() && i === new Date().getMonth()) ? l.t : 0); }, 0) / nM) + '.');
-      if (custoTot > 0) ins.push('Os custos lançados (' + curto(custoTot) + ') equivalem a <b>' + pct(custoTot, T) + '</b> do que foi vendido; sobra ' + curto(margem) + '.');
-      else ins.push('Ainda não há custos lançados para ' + ano + ' — lance em "Lançar custo" aqui embaixo para ver a sobra de cada mês.');
+      if (nM) ins.push('Média por mês fechado: ' + curto(somaFech / nM) + '.');
+      if (temTon) ins.push('Toneladas vendidas no ano: <b>' + tonTxt(totTon) + '</b> — cada tonelada rendeu em média ' + curto(T / totTon) + '.');
+      if (totC > 0) ins.push('Os custos somam ' + curto(totC) + ' (<b>' + pct(totC, T) + '</b> do que foi vendido); sobra ' + curto(sobra) + '.');
+      if (reaj.length) ins.push('Reajustes em ' + ano + ': <b>' + reaj.map(function (x) { return txtReaj(x.r) + (x.r.mes ? ' (' + MES[x.r.mes - 1].toLowerCase() + ')' : ''); }).join(', ') + '</b>.');
     } else ins.push('Sem vendas registradas em ' + ano + '.');
-    var temOutros = linhas.some(function (l) { return l.c && l.c.outros > 0; });
     var notas = d.notas.filter(function (n) { return n.ano === ano; }), roni = d.roni.filter(function (r) { return r.ano === ano; });
+    var reajMes = {}; reaj.forEach(function (x) { if (x.r.mes) (reajMes[x.r.mes] = reajMes[x.r.mes] || []).push(txtReaj(x.r)); });
     host.innerHTML = '<div class="dvh">' + topo(d)
-      + '<div class="dvh-cards">' + card('Vendido em ' + ano, money(T), mAte < 12 && ano === new Date().getFullYear() ? 'até ' + MESL[mAte - 1] : '', 'v')
+      + '<div class="dvh-cards">' + card('Vendido em ' + ano, money(T), ano === new Date().getFullYear() ? 'até ' + MESL[mAte - 1] + ' (mês aberto)' : '', 'v')
       + EMP.map(function (e, q) { return card(e[1], money(tot[q]), pct(tot[q], T) + ' do total'); }).join('')
-      + card('Custos lançados', money(custoTot), custoTot ? pct(custoTot, T) + ' da venda' : 'nenhum lançado', 'c')
-      + card('Sobra (venda − custos)', custoTot ? money(margem) : '—', custoTot ? pct(margem, T) + ' da venda' : '', 'm') + '</div>'
+      + card('Toneladas vendidas', temTon ? tonTxt(totTon) : '—', temTon ? curto(T / totTon) + ' por tonelada' : 'sem anotação', 't')
+      + card('Custos', totC ? money(totC) : '—', totC ? pct(totC, T) + ' da venda' : 'sem custos nesse ano', 'c')
+      + card('Sobra (venda − custos)', totC ? money(sobra) : '—', totC ? pct(sobra, T) + ' da venda' : '', 'm') + '</div>'
       + '<div class="dvh-box"><div class="dvh-graf"><canvas id="dvh-canvas"></canvas></div><ul class="dvh-ins">' + ins.map(function (t) { return '<li>' + t + '</li>'; }).join('') + '</ul>'
-      + '<p class="dvh-leg">Barras = venda de cada empresa (empilhadas, a altura total é a venda do mês) · linha vermelha = custos lançados no mês · linha tracejada = venda total do mesmo mês em ' + (ano - 1) + '. Passe o mouse (ou toque) para ver os valores.</p></div>'
-      + '<div class="dvh-box"><h4>Mês a mês — ' + ano + '</h4><div class="dvh-tw"><table class="dvh-t"><thead><tr><th>Mês</th>' + EMP.map(function (e) { return '<th>' + e[1] + '</th>'; }).join('') + '<th>Total vendido</th><th>Custo produção</th>' + (temOutros ? '<th>Outros custos</th>' : '') + '<th>Custo / venda</th><th>Origem</th></tr></thead><tbody>'
+      + '<p class="dvh-leg">Barras = venda de cada empresa (empilhadas; a altura é a venda do mês) · linha vermelha = custos do mês · linha tracejada = venda do mesmo mês em ' + (ano - 1) + '. Passe o mouse (ou toque) para ver os valores.</p></div>'
+      + '<div class="dvh-box"><h4>Mês a mês — ' + ano + '</h4><div class="dvh-tw"><table class="dvh-t"><thead><tr><th>Mês</th>' + EMP.map(function (e) { return '<th>' + e[1] + '</th>'; }).join('') + '<th>Total vendido</th><th>Toneladas</th><th>Custos</th><th>Custo / venda</th><th>Reajuste</th><th>Origem</th></tr></thead><tbody>'
       + linhas.map(function (l) {
-        if (l.fut) return '<tr class="fut"><td>' + MESL[l.m] + '</td><td colspan="' + (6 + (temOutros ? 1 : 0)) + '">ainda não chegou</td><td></td></tr>';
-        var cc = l.cp + l.c.outros;
-        return '<tr><td>' + MESL[l.m] + '</td>' + l.v.map(function (v) { return '<td>' + (v ? money(v) : '—') + '</td>'; }).join('') + '<td><b>' + money(l.t) + '</b></td><td>' + (l.cp ? money(l.cp) : '—') + '</td>' + (temOutros ? '<td>' + (l.c.outros ? money(l.c.outros) : '—') + '</td>' : '') + '<td>' + (cc ? pct(cc, l.t) : '—') + '</td><td><span class="dvh-tag ' + l.fonte + '">' + l.fonte + '</span></td></tr>';
+        if (l.fut) return '<tr class="fut"><td>' + MESL[l.m] + '</td><td colspan="9">ainda não chegou</td></tr>';
+        var ti = l.tinfo ? [l.tinfo.dias ? l.tinfo.dias + ' dias' : '', l.tinfo.func ? l.tinfo.func + ' func.' : ''].filter(Boolean).join(' · ') : '';
+        return '<tr><td>' + MESL[l.m] + '</td>' + l.v.map(function (v) { return '<td>' + (v ? money(v) : '—') + '</td>'; }).join('') + '<td><b>' + money(l.t) + '</b></td><td>' + (l.ton ? tonTxt(l.ton) + (ti ? '<br><small>' + ti + '</small>' : '') : '—') + '</td><td>' + (l.cc ? money(l.cc) : '—') + '</td><td>' + (l.cc ? pct(l.cc, l.t) : '—') + '</td><td>' + (reajMes[l.m + 1] ? '<span class="dvh-tag rj">' + esc(reajMes[l.m + 1].join(', ')) + '</span>' : '') + '</td><td><span class="dvh-tag ' + l.fonte + '">' + l.fonte + '</span></td></tr>';
       }).join('')
-      + '<tr class="tot"><td>Total ' + ano + '</td>' + tot.map(function (v) { return '<td>' + money(v) + '</td>'; }).join('') + '<td>' + money(T) + '</td><td>' + money(totC) + '</td>' + (temOutros ? '<td>' + money(totO) + '</td>' : '') + '<td>' + (custoTot ? pct(custoTot, T) : '—') + '</td><td></td></tr></tbody></table></div></div>'
-      + formCusto(d, ano)
-      + (notas.length || roni.length ? '<div class="dvh-box"><h4>Anotações da planilha — ' + ano + '</h4><ul class="dvh-notas">' + notas.map(function (n) { return '<li><b>' + (n.mes ? MESL[n.mes - 1] : 'Ano') + ':</b> ' + esc(n.texto) + '</li>'; }).join('') + roni.map(function (r) { return '<li><b>' + MESL[r.mes - 1] + ':</b> vendas do Roni ' + money(r.valor) + '</li>'; }).join('') + '</ul></div>' : '')
+      + '<tr class="tot"><td>Total ' + ano + '</td>' + tot.map(function (v) { return '<td>' + money(v) + '</td>'; }).join('') + '<td>' + money(T) + '</td><td>' + (temTon ? tonTxt(totTon) : '—') + '</td><td>' + (totC ? money(totC) : '—') + '</td><td>' + (totC ? pct(totC, T) : '—') + '</td><td></td><td></td></tr></tbody></table></div>'
+      + '<p class="dvh-leg">Até ' + MESL[Number(d.sistema_desde.slice(5)) - 2] + '/' + d.sistema_desde.slice(0, 4) + ' os custos são os anotados na planilha (CP I = Italy, CP C = Cartoeste, CP OesteP = Oestepack); dali em diante vêm sozinhos da Central de Custos (papelão das OFs, perdas e lançamentos).</p></div>'
+      + formReajuste(d, ano, reaj)
+      + (notas.length || roni.length ? '<div class="dvh-box"><h4>Outras anotações — ' + ano + '</h4><ul class="dvh-notas">' + roni.map(function (r) { return '<li><b>' + MESL[r.mes - 1] + ':</b> vendas do Roni ' + money(r.valor) + ' <small>(na época não separava meia venda e venda cheia)</small></li>'; }).join('') + notas.map(function (n) { return '<li><b>' + (n.mes ? MESL[n.mes - 1] : 'Ano') + ':</b> ' + esc(n.texto) + '</li>'; }).join('') + '</ul></div>' : '')
       + '</div>';
     ligar(host, d);
     grafico({ labels: MES, series: EMP.map(function (e, q) { return { nome: e[1], cor: e[2], dados: linhas.map(function (l) { return l.fut ? null : l.v[q]; }) }; }),
-      custo: linhas.map(function (l) { return l.fut ? null : (l.cp + l.c.outros) || null; }),
+      custo: linhas.map(function (l) { return l.fut ? null : l.cc || null; }),
       anterior: (ant || []).length ? (ant || []).map(function (x) { return x ? x.v[0] + x.v[1] + x.v[2] : null; }) : null, nomeAnt: 'Venda total em ' + (ano - 1) });
   }
   function telaAnos(host, d) {
@@ -88166,38 +88188,32 @@ window.__perTxt = function (p) {
     host.querySelector('.dvh-load') && (host.querySelector('.dvh-load').textContent = 'Somando ' + anos.length + ' anos…');
     return Promise.all(anos.map(function (a) { return vendasAno(d, a); })).then(function (res) {
       var L = anos.map(function (a, i) {
-        var v = [0, 0, 0], c = 0, n = 0; res[i].forEach(function (x, m) { if (!x) return; n++; x.v.forEach(function (y, q) { v[q] += y; }); var cm = custosMes(d, a, m + 1); c += cm.total; });
-        return { a: a, v: v, t: v[0] + v[1] + v[2], c: c, n: n };
+        var v = [0, 0, 0], c = 0, n = 0, ton = 0; res[i].forEach(function (x, m) { if (!x) return; n++; x.v.forEach(function (y, q) { v[q] += y; }); if (x.ton) ton += x.ton; c += custosMes(d, a, m + 1).total; });
+        return { a: a, v: v, t: v[0] + v[1] + v[2], c: c, n: n, ton: ton, rj: reajustesDe(d, a).map(function (x) { return txtReaj(x.r); }).join(', ') };
       });
       var melhor = L.reduce(function (b, x) { return !b || x.t > b.t ? x : b; }, null), ult = L[L.length - 1], pen = L[L.length - 2];
       var ins = ['De ' + anos[0] + ' até hoje as três empresas venderam <b>' + curto(L.reduce(function (s, x) { return s + x.t; }, 0)) + '</b>.',
         'Melhor ano: <b>' + melhor.a + '</b> com ' + curto(melhor.t) + '.',
         pen && pen.t > 0 ? 'Em ' + pen.a + ' foram ' + curto(pen.t) + (L.length > 2 && L[L.length - 3].t > 0 ? ' (' + (pen.t >= L[L.length - 3].t ? '+' : '−') + pct(Math.abs(pen.t - L[L.length - 3].t), L[L.length - 3].t) + ' sobre ' + L[L.length - 3].a + ')' : '') + '; ' + ult.a + ' vai em ' + curto(ult.t) + ' até agora (' + ult.n + ' meses).' : ''];
       host.innerHTML = '<div class="dvh">' + topo(d)
-        + '<div class="dvh-box"><div class="dvh-graf"><canvas id="dvh-canvas"></canvas></div><ul class="dvh-ins">' + ins.filter(Boolean).map(function (t) { return '<li>' + t + '</li>'; }).join('') + '</ul><p class="dvh-leg">Barras = venda de cada empresa no ano (empilhadas) · linha vermelha = custos lançados no ano. ' + ult.a + ' ainda está em andamento.</p></div>'
-        + '<div class="dvh-box"><h4>Ano a ano</h4><div class="dvh-tw"><table class="dvh-t"><thead><tr><th>Ano</th>' + EMP.map(function (e) { return '<th>' + e[1] + '</th>'; }).join('') + '<th>Total</th><th>vs ano anterior</th><th>Custos lançados</th><th>Custo / venda</th></tr></thead><tbody>'
-        + L.map(function (x, i) { var p = L[i - 1]; return '<tr><td><a href="#" data-irano="' + x.a + '">' + x.a + '</a>' + (x.a === new Date().getFullYear() ? ' <small>(até agora)</small>' : '') + '</td>' + x.v.map(function (v) { return '<td>' + (v ? money(v) : '—') + '</td>'; }).join('') + '<td><b>' + money(x.t) + '</b></td><td>' + (p && p.t > 0 && x.a !== new Date().getFullYear() ? (x.t >= p.t ? '<span class="up">+' : '<span class="dn">−') + pct(Math.abs(x.t - p.t), p.t) + '</span>' : '—') + '</td><td>' + (x.c ? money(x.c) : '—') + '</td><td>' + (x.c ? pct(x.c, x.t) : '—') + '</td></tr>'; }).join('')
-        + '</tbody></table></div><p class="dvh-leg">Clique num ano para ver mês a mês.</p></div></div>';
+        + '<div class="dvh-box"><div class="dvh-graf"><canvas id="dvh-canvas"></canvas></div><ul class="dvh-ins">' + ins.filter(Boolean).map(function (t) { return '<li>' + t + '</li>'; }).join('') + '</ul><p class="dvh-leg">Barras = venda de cada empresa no ano (empilhadas) · linha vermelha = custos do ano. ' + ult.a + ' ainda está em andamento.</p></div>'
+        + '<div class="dvh-box"><h4>Ano a ano</h4><div class="dvh-tw"><table class="dvh-t"><thead><tr><th>Ano</th>' + EMP.map(function (e) { return '<th>' + e[1] + '</th>'; }).join('') + '<th>Total</th><th>vs ano anterior</th><th>Toneladas</th><th>Custos</th><th>Custo / venda</th><th>Reajustes</th></tr></thead><tbody>'
+        + L.map(function (x, i) { var p = L[i - 1]; return '<tr><td><a href="#" data-irano="' + x.a + '">' + x.a + '</a>' + (x.a === new Date().getFullYear() ? ' <small>(até agora)</small>' : '') + '</td>' + x.v.map(function (v) { return '<td>' + (v ? money(v) : '—') + '</td>'; }).join('') + '<td><b>' + money(x.t) + '</b></td><td>' + (p && p.t > 0 && x.a !== new Date().getFullYear() ? (x.t >= p.t ? '<span class="up">+' : '<span class="dn">−') + pct(Math.abs(x.t - p.t), p.t) + '</span>' : '—') + '</td><td>' + (x.ton ? tonTxt(x.ton) : '—') + '</td><td>' + (x.c ? money(x.c) : '—') + '</td><td>' + (x.c ? pct(x.c, x.t) : '—') + '</td><td>' + (x.rj ? '<span class="dvh-tag rj">' + esc(x.rj) + '</span>' : '') + '</td></tr>'; }).join('')
+        + '</tbody></table></div><p class="dvh-leg">Clique num ano para ver mês a mês. Toneladas: as anotadas na planilha e, a partir de ' + MESL[Number(d.sistema_desde.slice(5)) - 1].toLowerCase() + '/' + d.sistema_desde.slice(0, 4) + ', as das OFs concluídas.</p></div></div>';
       ligar(host, d);
       grafico({ labels: L.map(function (x) { return String(x.a); }), series: EMP.map(function (e, q) { return { nome: e[1], cor: e[2], dados: L.map(function (x) { return x.v[q]; }) }; }), custo: L.map(function (x) { return x.c || null; }) });
     });
   }
-  function formCusto(d, ano) {
-    var lista = d.custos.map(function (c, i) { return { c: c, i: i }; }).filter(function (x) { return x.c.ano === ano; }).sort(function (a, b) { return a.c.mes - b.c.mes; });
-    var nomeT = {}; TIPOS.forEach(function (t) { nomeT[t[0]] = t[1]; });
-    var mAt = ano === new Date().getFullYear() ? new Date().getMonth() + 1 : 12;
-    return '<div class="dvh-box"><h4>➕ Lançar custo</h4><p class="dvh-leg">Custo de produção (CP I = Italy, CP C = Cartoeste, CP OesteP = Oestepack) ou qualquer outro tipo de custo do mês. Aparece no gráfico, na tabela e nos relatórios.</p>'
-      + '<form class="dvh-form" data-form autocomplete="off"><label>Mês<select class="dvh-in" name="mes">' + MESL.map(function (n, i) { return '<option value="' + (i + 1) + '"' + (i + 1 === mAt ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select></label>'
+  // 04/12: o resto vem sozinho do sistema; aqui só se lança o reajuste de preço
+  function formReajuste(d, ano, reaj) {
+    var mAt = ano === new Date().getFullYear() ? new Date().getMonth() + 1 : 1;
+    return '<div class="dvh-box"><h4>📈 Reajustes de preço — ' + ano + '</h4><p class="dvh-leg">Lance aqui quando der reajuste (ex.: 8% no kraft, 12% em tudo). Ele aparece na tabela, no resumo do ano e no "todos os anos".</p>'
+      + (reaj.length ? '<ul class="dvh-rj">' + reaj.map(function (x) { return '<li><b>' + txtReaj(x.r) + '</b> <span>' + (x.r.mes ? MESL[x.r.mes - 1] + '/' + x.r.ano : 'em ' + x.r.ano + ' (mês não anotado)') + '</span><button type="button" class="dvh-x" data-delr="' + x.i + '" title="Apagar este reajuste">✕</button></li>'; }).join('') + '</ul>' : '<p class="dvh-leg">Nenhum reajuste lançado em ' + ano + '.</p>')
+      + '<form class="dvh-form" data-form autocomplete="off"><label>Mês<select class="dvh-in" name="mes"><option value="0">não sei o mês</option>' + MESL.map(function (n, i) { return '<option value="' + (i + 1) + '"' + (i + 1 === mAt ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select></label>'
       + '<label>Ano<input class="dvh-in" name="ano" type="number" min="2000" max="2100" value="' + ano + '"></label>'
-      + '<label>Empresa<select class="dvh-in" name="emp">' + EMP.map(function (e) { return '<option value="' + e[0] + '">' + e[1] + '</option>'; }).join('') + '<option value="G">Todas / geral</option></select></label>'
-      + '<label>Tipo de custo<select class="dvh-in" name="tipo">' + TIPOS.map(function (t) { return '<option value="' + t[0] + '">' + t[1] + '</option>'; }).join('') + '</select></label>'
-      + '<label>Valor (R$)<input class="dvh-in" name="valor" inputmode="decimal" placeholder="ex.: 145.134,35"></label>'
-      + '<label class="w2">Observação<input class="dvh-in" name="obs" placeholder="opcional"></label>'
-      + '<button type="submit" class="dvh-b pri">Lançar custo</button></form>'
-      + (lista.length ? '<div class="dvh-tw"><table class="dvh-t"><thead><tr><th>Mês</th><th>Empresa</th><th>Tipo</th><th>Valor</th><th>Obs.</th><th></th></tr></thead><tbody>' + lista.map(function (x) {
-        var e = EMP.filter(function (y) { return y[0] === x.c.emp; })[0];
-        return '<tr><td>' + MESL[x.c.mes - 1] + '</td><td>' + esc(e ? e[1] : 'Todas / geral') + '</td><td>' + esc(nomeT[x.c.tipo || 'producao'] || x.c.tipo) + '</td><td>' + money(x.c.valor) + '</td><td>' + esc(x.c.obs || (x.c.tipo ? '' : 'planilha')) + '</td><td><button type="button" class="dvh-x" data-delc="' + x.i + '" title="Apagar este lançamento">✕</button></td></tr>';
-      }).join('') + '</tbody></table></div>' : '<p class="dvh-leg">Nenhum custo lançado em ' + ano + '.</p>') + '</div>';
+      + '<label>Reajuste (%)<input class="dvh-in" name="pct" inputmode="decimal" placeholder="ex.: 8"></label>'
+      + '<label class="w2">Sobre o quê<input class="dvh-in" name="desc" placeholder="ex.: kraft, reciclado, chapa, todos os produtos"></label>'
+      + '<button type="submit" class="dvh-b pri">Lançar reajuste</button></form></div>';
   }
   function numBR(s) { s = String(s || '').trim().replace(/[^\d,.-]/g, ''); if (/,\d{1,2}$/.test(s)) s = s.replace(/\./g, '').replace(',', '.'); else s = s.replace(/,/g, ''); return Number(s); }
   function ligar(host, d) {
@@ -88206,24 +88222,24 @@ window.__perTxt = function (p) {
       b = e.target.closest('[data-ano]'); if (b) { var na = ST.ano + Number(b.getAttribute('data-ano')); if (na >= 2011 && na <= new Date().getFullYear()) { ST.ano = na; tela(host); } return; }
       b = e.target.closest('[data-irano]'); if (b) { e.preventDefault(); ST.ano = Number(b.getAttribute('data-irano')); ST.modo = 'ano'; return tela(host); }
       if (e.target.closest('[data-imprimir]')) return imprimir(host);
-      b = e.target.closest('[data-delc]');
+      b = e.target.closest('[data-delr]');
       if (b) {
-        var i = Number(b.getAttribute('data-delc')), c = d.custos[i]; if (!c) return;
-        if (!confirm('Apagar o custo de ' + MESL[c.mes - 1] + '/' + c.ano + ' (' + money(c.valor) + ')?')) return;
-        var nd = JSON.parse(JSON.stringify(d)); nd.custos.splice(i, 1);
-        b.disabled = true; salvar(nd).then(function () { toast('Custo apagado.', 'var(--green)'); tela(host); }, function (er) { b.disabled = false; toast('Não apagou: ' + er.message + ' (só administrador altera)', 'var(--red)'); });
+        var i = Number(b.getAttribute('data-delr')), r = d.reajustes[i]; if (!r) return;
+        if (!confirm('Apagar o reajuste de ' + txtReaj(r) + ' (' + r.ano + ')?')) return;
+        var nd = JSON.parse(JSON.stringify(d)); nd.reajustes.splice(i, 1);
+        b.disabled = true; salvar(nd).then(function () { toast('Reajuste apagado.', 'var(--green)'); tela(host); }, function (er) { b.disabled = false; toast('Não apagou: ' + er.message + ' (só administrador altera)', 'var(--red)'); });
       }
     };
     var sel = host.querySelector('[data-anosel]'); if (sel) sel.onchange = function () { ST.ano = Number(sel.value); tela(host); };
     var f = host.querySelector('[data-form]');
     if (f) f.onsubmit = function (e) {
       e.preventDefault();
-      var v = numBR(f.valor.value), a = Number(f.ano.value), m = Number(f.mes.value);
-      if (!(v > 0)) return toast('Digite o valor do custo.', 'var(--red)');
+      var p = numBR(f.pct.value), a = Number(f.ano.value), m = Number(f.mes.value);
+      if (!(p > 0 && p < 1000)) return toast('Digite o reajuste em % (ex.: 8).', 'var(--red)');
       if (!(a >= 2000 && a <= 2100)) return toast('Ano inválido.', 'var(--red)');
-      var nd = JSON.parse(JSON.stringify(d)); nd.custos.push({ ano: a, mes: m, emp: f.emp.value, tipo: f.tipo.value, valor: Math.round(v * 100) / 100, obs: String(f.obs.value || '').trim(), em: new Date().toISOString().slice(0, 10) });
+      var nd = JSON.parse(JSON.stringify(d)); nd.reajustes.push({ ano: a, mes: m, pct: Math.round(p * 100) / 100, desc: String(f.desc.value || '').trim(), em: new Date().toISOString().slice(0, 10) });
       var bt = f.querySelector('button[type=submit]'); bt.disabled = true; bt.textContent = 'Salvando…';
-      salvar(nd).then(function () { toast('✓ Custo lançado.', 'var(--green)'); ST.ano = a; tela(host); }, function (er) { bt.disabled = false; bt.textContent = 'Lançar custo'; toast('Não salvou: ' + er.message + ' (só administrador lança)', 'var(--red)'); });
+      salvar(nd).then(function () { toast('✓ Reajuste lançado.', 'var(--green)'); ST.ano = a; tela(host); }, function (er) { bt.disabled = false; bt.textContent = 'Lançar reajuste'; toast('Não salvou: ' + er.message + ' (só administrador lança)', 'var(--red)'); });
     };
   }
   function grafico(o) {
@@ -88234,7 +88250,7 @@ window.__perTxt = function (p) {
       try { if (GRAF) GRAF.destroy(); } catch (_) {}
       var txt = cor('--text2') || '#94a3b8', grid = 'rgba(148,163,184,.18)';
       var ds = o.series.map(function (s) { return { type: 'bar', label: s.nome, data: s.dados, backgroundColor: s.cor, stack: 'v', borderRadius: 3, order: 3 }; });
-      if (o.custo && o.custo.some(function (x) { return x; })) ds.push({ type: 'line', label: 'Custos lançados', data: o.custo, borderColor: '#ef4444', backgroundColor: '#ef4444', pointRadius: 4, borderWidth: 2.5, tension: .25, spanGaps: true, order: 1 });
+      if (o.custo && o.custo.some(function (x) { return x; })) ds.push({ type: 'line', label: 'Custos', data: o.custo, borderColor: '#ef4444', backgroundColor: '#ef4444', pointRadius: 4, borderWidth: 2.5, tension: .25, spanGaps: true, order: 1 });
       if (o.anterior) ds.push({ type: 'line', label: o.nomeAnt, data: o.anterior, borderColor: '#a78bfa', backgroundColor: '#a78bfa', borderDash: [6, 5], pointRadius: 2, borderWidth: 2, tension: .25, spanGaps: true, order: 2 });
       GRAF = new window.Chart(cv.getContext('2d'), {
         data: { labels: o.labels, datasets: ds },
@@ -88273,18 +88289,41 @@ window.__perTxt = function (p) {
       var anoT = 0; d.vendas.forEach(function (y) { if (y.ano === a) anoT += Number(y.valor) || 0; });
       var r = d.roni.filter(function (y) { return y.ano === a && y.mes === m; })[0];
       var html = '<div class="dvh-com-h">📚 Vendas de ' + MESL[m - 1] + '/' + a + ' <small>— da planilha de vendas (esse mês é de antes do sistema)</small></div>'
-        + (t > 0 ? '<div class="dvh-com-g">' + EMP.map(function (e, q) { return '<div><span>' + e[1] + '</span><b>' + money(v[q]) + '</b></div>'; }).join('') + '<div class="t"><span>Total do mês</span><b>' + money(t) + '</b></div>' + (r ? '<div><span>Vendas do Roni</span><b>' + money(r.valor) + '</b></div>' : '') + '</div><div class="dvh-com-p">Total de ' + a + ' na planilha: <b>' + money(anoT) + '</b>. A planilha não tem a comissão por vendedor — só o valor vendido.</div>'
+        + (t > 0 ? '<div class="dvh-com-g">' + EMP.map(function (e, q) { return '<div><span>' + e[1] + '</span><b>' + money(v[q]) + '</b></div>'; }).join('') + '<div class="t"><span>Total do mês</span><b>' + money(t) + '</b></div>' + (r ? '<div><span>Vendas do Roni (meia + cheia)</span><b>' + money(r.valor) + '</b></div>' : '') + '</div><div class="dvh-com-p">Total de ' + a + ' na planilha: <b>' + money(anoT) + '</b>. A planilha não tem a comissão por vendedor — só o valor vendido. Na época as vendas do Roni não eram separadas entre meia venda e venda cheia.</div>'
           : '<div class="dvh-com-p">A planilha não tem vendas nesse mês.</div>');
       if (!box) { box = document.createElement('div'); box.id = 'dvh-com'; var alvo = pg.querySelector('#com-cards'); if (alvo && alvo.parentNode) alvo.parentNode.insertBefore(box, alvo); else pg.insertBefore(box, pg.firstChild); }
       box.innerHTML = html;
     }).catch(function () {});
   }, 900);
 
+  /* ---------- Toneladas Vendidas: meses de antes do sistema (planilha) ---------- */
+  var ultTon = '';
+  setInterval(function () {
+    var pg = document.getElementById('page-toneladas-vendidas'); if (!pg || !pg.offsetParent) return;
+    var wrap = pg.querySelector('.pep-wrap'); if (!wrap) return;
+    var mes = String(window.__tonesMes || '') || hojeYm(), box = wrap.querySelector('#dvh-ton');
+    var chave = mes + '|' + (wrap.getAttribute('data-dvh') || '');
+    if (box && chave === ultTon) return;
+    carregar().then(function (d) {
+      if (!d.toneladas.length) return;
+      wrap.setAttribute('data-dvh', String(Date.now())); ultTon = mes + '|' + wrap.getAttribute('data-dvh');
+      var a = Number(mes.slice(0, 4)), m = Number(mes.slice(5, 7)), antes = mes < d.sistema_desde;
+      var este = d.toneladas.filter(function (t) { return t.ano === a && t.mes === m; })[0];
+      var anos = {}; d.toneladas.forEach(function (t) { (anos[t.ano] = anos[t.ano] || []).push(t); });
+      var html = '<div class="pep-panel" id="dvh-ton" style="margin-top:14px;border-color:rgba(167,139,250,.45)"><div class="pep-head" style="margin-bottom:10px"><div><div class="pep-title" style="font-size:18px">📚 Toneladas vendidas antes do sistema (planilha)</div><div class="pep-sub">Anotações da planilha de vendas: toneladas, dias trabalhados e funcionários de cada mês</div></div></div>'
+        + (antes ? '<div class="dvh-com-g" style="margin-bottom:12px"><div><span>' + MESL[m - 1] + '/' + a + '</span><b>' + (este ? tonTxt(este.ton) : 'sem anotação') + '</b></div>' + (este && este.dias ? '<div><span>Dias trabalhados</span><b>' + este.dias + '</b></div>' : '') + (este && este.func ? '<div><span>Funcionários</span><b>' + este.func + '</b></div>' : '') + '</div>' : '')
+        + '<div style="overflow:auto"><table class="pep-table"><thead><tr><th>Ano</th>' + MES.map(function (x) { return '<th style="text-align:right">' + x + '</th>'; }).join('') + '<th style="text-align:right">Total</th></tr></thead><tbody>'
+        + Object.keys(anos).sort().reverse().map(function (y) { var tt = 0; return '<tr><td><b>' + y + '</b></td>' + MES.map(function (_, i) { var t = anos[y].filter(function (z) { return z.mes === i + 1; })[0]; if (t) tt += t.ton; return '<td style="text-align:right" title="' + (t ? [t.dias ? t.dias + ' dias' : '', t.func ? t.func + ' funcionários' : ''].filter(Boolean).join(' · ') : '') + '">' + (t ? (Number(t.ton) || 0).toLocaleString('pt-BR') : '—') + '</td>'; }).join('') + '<td style="text-align:right"><b>' + tt.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' t</b></td></tr>'; }).join('')
+        + '</tbody></table></div><div class="pep-sub" style="margin-top:8px">Meses sem número = a planilha não tinha anotação. Passe o mouse sobre o número para ver dias e funcionários. A partir de ' + MESL[Number(d.sistema_desde.slice(5)) - 1].toLowerCase() + '/' + d.sistema_desde.slice(0, 4) + ' as toneladas vêm das OFs concluídas (quadros acima).</div></div>';
+      box = wrap.querySelector('#dvh-ton'); if (box) box.outerHTML = html; else if (antes) wrap.insertAdjacentHTML('afterbegin', html.replace('margin-top:14px', 'margin-bottom:14px')); else wrap.insertAdjacentHTML('beforeend', html);
+    }).catch(function () {});
+  }, 1200);
+
   var css = document.createElement('style');
   css.textContent = '.dvh{display:grid;gap:14px}.dvh-load{padding:30px;text-align:center;color:var(--text2,#94a3b8);font-weight:700}.dvh-top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start}.dvh-top h3{margin:0;font-size:18px}.dvh-top p{margin:4px 0 0;font-size:12.5px;color:var(--text2,#94a3b8);max-width:620px}'
     + '.dvh-ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.dvh-seg{display:inline-flex;border:1px solid var(--border,#334155);border-radius:11px;overflow:hidden}.dvh-seg button{min-height:40px;padding:0 14px;border:0;background:transparent;color:var(--text,#e2e8f0);font:inherit;font-weight:800;cursor:pointer}.dvh-seg button.on{background:#2563eb;color:#fff}'
     + '.dvh-b{min-height:40px;padding:0 14px;border-radius:11px;border:1px solid var(--border,#334155);background:var(--s2,#1e293b);color:var(--text,#e2e8f0);font:inherit;font-weight:800;cursor:pointer}.dvh-b.pri{background:#2563eb;border-color:#2563eb;color:#fff}.dvh-b[disabled]{opacity:.6}.dvh-in{min-height:40px;padding:0 10px;border-radius:10px;border:1px solid var(--border,#334155);background:var(--s2,#0b1220);color:var(--text,#e2e8f0);font:inherit;box-sizing:border-box;width:100%}.dvh-ctl .dvh-in{width:auto}'
-    + '.dvh-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}.dvh-card{border:1px solid var(--border,#334155);border-radius:14px;padding:12px 14px;background:var(--s1,#0f172a);display:grid;gap:3px}.dvh-card span{font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--text2,#94a3b8)}.dvh-card b{font-size:19px}.dvh-card small{font-size:12px;color:var(--text2,#94a3b8)}.dvh-card.v{border-color:rgba(59,130,246,.55)}.dvh-card.c{border-color:rgba(239,68,68,.5)}.dvh-card.m{border-color:rgba(16,185,129,.5)}'
+    + '.dvh-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}.dvh-card{border:1px solid var(--border,#334155);border-radius:14px;padding:12px 14px;background:var(--s1,#0f172a);display:grid;gap:3px}.dvh-card span{font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--text2,#94a3b8)}.dvh-card b{font-size:19px}.dvh-card small{font-size:12px;color:var(--text2,#94a3b8)}.dvh-card.v{border-color:rgba(59,130,246,.55)}.dvh-card.c{border-color:rgba(239,68,68,.5)}.dvh-card.m{border-color:rgba(16,185,129,.5)}.dvh-card.t{border-color:rgba(167,139,250,.5)}.dvh-tag.rj{background:rgba(167,139,250,.18);color:#a78bfa}.dvh-rj{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:6px}.dvh-rj li{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--border,#334155);border-radius:10px}.dvh-rj li span{color:var(--text2,#94a3b8);font-size:13px;flex:1}.dvh-t small{color:var(--text2,#94a3b8);font-size:11px}'
     + '.dvh-box{border:1px solid var(--border,#334155);border-radius:16px;padding:14px 16px;background:var(--s1,#0f172a)}.dvh-box h4{margin:0 0 10px;font-size:15px}.dvh-graf{position:relative;height:340px}.dvh-ins{margin:12px 0 4px;padding-left:18px;display:grid;gap:5px;font-size:13.5px}.dvh-leg{margin:6px 0 0;font-size:12px;color:var(--text2,#94a3b8)}'
     + '.dvh-tw{overflow:auto}.dvh-t{width:100%;border-collapse:collapse;font-size:13px;min-width:720px}.dvh-t th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--text2,#94a3b8);text-align:right;padding:8px;border-bottom:1px solid var(--border,#334155);white-space:nowrap}.dvh-t td{padding:8px;text-align:right;border-bottom:1px solid rgba(148,163,184,.12);white-space:nowrap}.dvh-t th:first-child,.dvh-t td:first-child{text-align:left}.dvh-t tr.tot td{font-weight:900;border-top:2px solid var(--border,#334155)}.dvh-t tr.fut td{color:var(--text2,#94a3b8);font-style:italic}.dvh-t a{color:#60a5fa;font-weight:800}.dvh-t .up{color:#10b981;font-weight:800}.dvh-t .dn{color:#ef4444;font-weight:800}'
     + '.dvh-tag{font-size:11px;font-weight:800;padding:2px 8px;border-radius:999px;background:rgba(148,163,184,.15)}.dvh-tag.planilha{background:rgba(245,158,11,.18);color:#f59e0b}.dvh-tag.sistema{background:rgba(59,130,246,.18);color:#60a5fa}.dvh-notas{margin:0;padding-left:18px;display:grid;gap:4px;font-size:13px}'
