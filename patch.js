@@ -88357,7 +88357,7 @@ window.__perTxt = function (p) {
   function aplicarMem(q) {
     var subs = (S.mem || []).filter(function (m) { return m.tipo === 'termo' && m.de && m.para; }).sort(function (a, b) { return b.de.length - a.de.length; });
     if (!subs.length) return q; var t = semAc(q), mudou = false;
-    subs.forEach(function (m) { if (t.indexOf(semAc(m.para)) >= 0) return; var re = new RegExp('(^|[^a-z0-9])' + semAc(m.de).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?=$|[^a-z0-9])', 'g'); if (re.test(t)) { t = t.replace(re, '$1' + m.para); mudou = true; ativ('Memória: “' + m.de + '” = ' + m.para, 'campo'); } });
+    subs.forEach(function (m) { if (t.indexOf(semAc(m.para)) >= 0) return; var re = new RegExp('(^|[^a-z0-9])' + semAc(m.de).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?=$|[^a-z0-9])', 'g'); if (re.test(t)) { t = t.replace(re, '$1' + (m.cat ? m.cat + ' ' : '') + m.para).replace(/\b(cliente|fornecedor) (do |da |o |a )?\1 /g, '$1 '); mudou = true; ativ('Memória: “' + m.de + '” = ' + m.para, 'campo'); } });
     return mudou ? t : q;
   }
   function marcarBadge(n) {

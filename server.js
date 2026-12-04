@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204182206';
-const SW_RUNTIME_VERSION = '20261204182206';
+const PATCH_RUNTIME_VERSION = '20261204182333';
+const SW_RUNTIME_VERSION = '20261204182333';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36248,7 +36248,7 @@ function _jvMemAplicar(texto, itens) {
   const subs = itens.filter((m) => m.tipo === 'termo' && m.de && m.para).sort((a, b) => b.de.length - a.de.length);
   if (!subs.length) return { texto, usados: [] };
   let t = _jvSemAcento(texto); const usados = [];
-  subs.forEach((m) => { if (t.includes(_jvSemAcento(m.para))) return; const re = new RegExp('(^|[^a-z0-9])' + _jvEsc(_jvSemAcento(m.de)) + '(?=$|[^a-z0-9])', 'g'); if (re.test(t)) { t = t.replace(re, '$1' + m.para); usados.push(m.de + ' → ' + m.para); } });
+  subs.forEach((m) => { if (t.includes(_jvSemAcento(m.para))) return; const re = new RegExp('(^|[^a-z0-9])' + _jvEsc(_jvSemAcento(m.de)) + '(?=$|[^a-z0-9])', 'g'); if (re.test(t)) { t = t.replace(re, '$1' + (m.cat ? m.cat + ' ' : '') + m.para).replace(/\b(cliente|fornecedor) (do |da |o |a )?\1 /g, '$1 '); usados.push(m.de + ' → ' + m.para); } });
   return usados.length ? { texto: t, usados } : { texto, usados };
 }
 function _jvMemFatos(itens) { return itens.filter((m) => m.tipo === 'fato' || m.tipo === 'preferencia').slice(-25).map((m) => '- ' + m.texto).join('\n'); }
@@ -36280,7 +36280,7 @@ async function _jvMemConversa(pergunta, n, user) {
   mm = orig.match(/^(?:jarvis,? )?(?:quando|se) eu (?:falar|disser|digo|falo|pedir)\s+["']?(.+?)["']?\s*,?\s+(?:eu )?(?:quero dizer|to falando d[eoa]|estou falando d[eoa]|significa|entende|entenda|e pra entender|e para entender|faz|faca|e)\s+["']?(.+?)["']?(?:\s+(?:para|pra) (?:todos|todo mundo|a empresa|empresa toda))?$/)
     || orig.match(/^(?:jarvis,? )?["']?(.+?)["']? (?:e (?:o )?apelido d[eoa]|significa|quer dizer|e o mesmo que)\s+["']?(.+?)["']?(?:\s+(?:para|pra) (?:todos|todo mundo|a empresa|empresa toda))?$/);
   if (mm && mm[1].length <= 40 && mm[2].length <= 80 && !/^\d+$/.test(mm[1]) && !/^(o que|que|qual|quais|quanto|quantos|quantas|como|onde|quem|isso|isto|esse|essa|ele|ela)\b/.test(mm[1])) {
-    let de = mm[1].trim(), para = mm[2].trim().replace(/^(o|a|os|as) (cliente|fornecedor) /, '').trim(); let obs = '';
+    let de = mm[1].trim(), para = mm[2].trim().replace(/^(o|a|os|as) (cliente|fornecedor) /, '').trim(); let obs = '', cat = '';
     // nunca inventar cliente: se parece nome de cliente/fornecedor, confere no cadastro real
     if (/\b(cliente|fornecedor)\b/.test(mm[2])) {
       const tab = /fornecedor/.test(mm[2]) ? 'fornecedores' : 'clientes';
@@ -36288,10 +36288,11 @@ async function _jvMemConversa(pergunta, n, user) {
         if (!l.length) return `Não achei ${tab === 'clientes' ? 'cliente' : 'fornecedor'} "${para}" no cadastro, então não vou criar esse apelido (não invento cadastro). Confira o nome e me ensine de novo.`;
         if (l.length > 1 && !l.some((x) => _jvSemAcento(x) === _jvSemAcento(para))) obs = `\n⚠️ Achei ${l.length} parecidos (${l.slice(0, 3).join(', ')}); vou usar o texto "${para}" — se quiser um específico, me ensine com o nome completo.`;
         else para = l.find((x) => _jvSemAcento(x) === _jvSemAcento(para)) || l[0];
+        cat = tab === 'clientes' ? 'cliente' : 'fornecedor';
       } catch (_) {}
     }
     const velho = itens.find((m) => m.tipo === 'termo' && _jvSemAcento(m.de) === _jvSemAcento(de) && (m.escopo === escopo) && (escopo === 'empresa' || String(m.uid) === uid));
-    if (velho) { velho.para = para; velho.status = status; velho.em = new Date().toISOString(); } else itens.push({ id: _jvId(), tipo: 'termo', de, para, escopo, status, uid, autor: user.nome, em: new Date().toISOString() });
+    if (velho) { velho.para = para; velho.cat = cat || undefined; velho.status = status; velho.em = new Date().toISOString(); } else itens.push({ id: _jvId(), tipo: 'termo', de, para, cat: cat || undefined, escopo, status, uid, autor: user.nome, em: new Date().toISOString() });
     await _jvMemGravar(itens); _jvAuditar(user, 'memoria_aprender', { de, para, escopo, status });
     return `✅ Aprendi: quando ${escopo === 'empresa' ? 'alguém falar' : 'você falar'} "${de}" eu entendo "${para}".` + (status === 'pendente' ? '\n⏳ Como vale para a empresa toda, fica valendo só para você até o administrador aprovar.' : '') + obs + '\nPara desfazer: "esquece ' + de + '".';
   }
