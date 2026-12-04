@@ -88227,8 +88227,8 @@ window.__perTxt = function (p) {
     if (!S.hist.length) { box.innerHTML = boasVindas(); mostrarPainel(-1); return; }
     box.innerHTML = S.hist.map(function (m, i) {
       if (m.de === 'eu') return '<div class="djv-m eu"><div class="djv-b">' + esc(m.t) + '</div></div>';
-      var p = partes(m.t), passos = p.itens.length && /^\d+\.\s/.test(p.itens[0]), longo = !passos && p.itens.length > 3;
-      var corpo = '<b class="djv-bt">' + esc(p.titulo) + '</b>' + (p.itens.length ? '<ul class="djv-ul pq">' + p.itens.slice(0, longo ? 3 : 99).map(linhaItem).join('') + '</ul>' : '') + (p.txts.length ? p.txts.map(function (t) { return '<p>' + esc(t) + '</p>'; }).join('') : '');
+      var p = partes(m.t), passos = p.itens.length && /^\d+\.\s/.test(p.itens[0]), longo = !m.narr && !passos && p.itens.length > 3;
+      var corpo = m.narr ? '<div class="djv-narr">' + esc(m.t).replace(/\n/g, '<br>') + '</div>' : '<b class="djv-bt">' + esc(p.titulo) + '</b>' + (p.itens.length ? '<ul class="djv-ul pq">' + p.itens.slice(0, longo ? 3 : 99).map(linhaItem).join('') + '</ul>' : '') + (p.txts.length ? p.txts.map(function (t) { return '<p>' + esc(t) + '</p>'; }).join('') : '');
       var res = m.res != null ? m.res : -1;
       if (m.acaoIdx != null && !m.feito) corpo += '<div class="djv-conf"><button type="button" class="djv-ok" data-exec="' + m.acaoIdx + '" data-exec-ok="1">✅ Fazer agora</button><button type="button" class="djv-mini" data-exec="' + m.acaoIdx + '">Cancelar</button></div>';
       if (m.senha && !m.feito) corpo += '<div class="djv-conf"><button type="button" class="djv-ok" data-senha="' + esc(m.senha) + '">🔒 Digitar a senha do Financeiro</button></div>';
