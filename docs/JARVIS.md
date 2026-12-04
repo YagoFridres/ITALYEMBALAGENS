@@ -1,5 +1,21 @@
 # J.A.R.V.I.S. — assistente do ERP
 
+## IA na nuvem gratuita (04/12/2026)
+
+Ordem: Groq → Cerebras → Cloudflare Workers AI → IA local (se houver) → motor do sistema (sempre funciona).
+Cada provedor para em 90% do limite grátis; erro 429/401/403 pausa o provedor e passa para o próximo.
+Gemini e OpenRouter (grátis) ficam fora das perguntas com dados da empresa. Chaves só no servidor
+(`configuracoes.jarvis_ia_segredos`, nunca devolvido pela API). Painel: Jarvis › Atalhos › Configurar inteligência.
+
+| Opção | Custo | Cartão | Limite grátis | Uso no Jarvis |
+|---|---|---|---|---|
+| Groq (gpt-oss-120b / llama-3.3-70b) | R$ 0 | não | 30/min, 1.000/dia, 200 mil tokens/dia | IA principal |
+| Groq Whisper large v3 turbo | R$ 0 | não | 7.200 s/hora, 28.800 s/dia | voz → texto (se autorizado) |
+| Cerebras | R$ 0 | não | ~1 mi tokens/dia | reserva |
+| Cloudflare Workers AI | R$ 0 | não | 10 mil neurons/dia (passou, falha; não cobra) | reserva |
+| Gemini / OpenRouter grátis | R$ 0 | não | baixo | só perguntas gerais (privacidade) |
+| Oracle Always Free | R$ 0 | sim | Arm até 2 OCPU / 12 GB | não usado |
+
 ## Arquitetura (custo zero de API)
 
 ```
