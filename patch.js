@@ -87942,48 +87942,59 @@ window.__perTxt = function (p) {
   var MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
   var IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   // iPhone (Safari e app instalado) e navegadores sem reconhecimento: grava e o SERVIDOR transcreve (whisper, grátis)
-  var MODO_OUVIR = (IOS || !SR) ? 'gravador' : 'nativo'; if (IOS) MOBILE = true;
+  if (IOS) MOBILE = true;
+  var MODO_OUVIR = (MOBILE || !SR) ? 'gravador' : 'nativo';
   var GRAV = null, AC = null;
   function audioCtx() { try { if (!AC) { var C = window.AudioContext || window.webkitAudioContext; AC = new C(); } if (AC.state !== 'running') AC.resume(); } catch (_) {} return AC; }
   function tokenApi() { try { return String(localStorage.getItem('token') || '').trim() || (typeof window.getStoredToken === 'function' ? window.getStoredToken() : ''); } catch (_) { return ''; } }
   function pararGravador() { if (!GRAV) return; var g = GRAV; GRAV = null; try { clearInterval(g.iv); } catch (_) {} try { if (g.mr && g.mr.state !== 'inactive') { g.mr.onstop = null; g.mr.stop(); } } catch (_) {} try { g.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (_) {} try { g.src.disconnect(); } catch (_) {} S.ouvindo = false; atualizarVoz(); }
   function ouvirGravador() {
-    if (GRAV || S.ouvindo) return; if (S.mudo) return estadoVoz('mudo');
+    if (GRAV || S.__abrindoMic) return; if (S.mudo) return estadoVoz('mudo');
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') { window.toast && window.toast('Este aparelho não deixa gravar áudio pelo navegador.', 'var(--red,#ef4444)'); diag('grav_sem_suporte'); return; }
-    S.ouvindo = true; atualizarVoz(); estadoVoz('escutando');
+    S.__abrindoMic = true; S.ouvindo = true; atualizarVoz(); if (!S.falando) estadoVoz('escutando');
+    try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch (_) {}
     navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }).then(function (st) {
-      if (!S.ouvindo || S.falando) { st.getTracks().forEach(function (t) { t.stop(); }); S.ouvindo = false; atualizarVoz(); return; }
+      S.__abrindoMic = false;
+      if (!S.conversa || S.mudo) { st.getTracks().forEach(function (t) { t.stop(); }); S.ouvindo = false; atualizarVoz(); return; }
       var ctx = audioCtx(), srcN = ctx.createMediaStreamSource(st);
       var an = ctx.createAnalyser(); an.fftSize = 1024; srcN.connect(an);
       var tipo = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/aac'].find(function (t) { try { return MediaRecorder.isTypeSupported(t); } catch (_) { return false; } }) || '';
-      var g = GRAV = { stream: st, src: srcN, an: an, buf: new Float32Array(an.fftSize), tipo: tipo, base: 0.01, ini: Date.now(), fala: 0, ultimo: 0, partes: [] };
-      function novoRec() { g.partes = []; g.fala = 0; g.ultimo = 0; g.ini = Date.now(); g.mr = new MediaRecorder(st, tipo ? { mimeType: tipo } : undefined); g.mr.ondataavailable = function (e) { if (e.data && e.data.size) g.partes.push(e.data); }; g.mr.start(250); }
-      novoRec(); diag('grav_ok', { tipo: tipo });
+      var g = GRAV = { stream: st, src: srcN, an: an, buf: new Float32Array(an.fftSize), tipo: tipo, base: 0.01, ini: Date.now(), fala: 0, ultimo: 0, partes: [], alto: 0 };
+      g.novoRec = function () { try { if (g.mr && g.mr.state !== 'inactive') { g.mr.onstop = null; g.mr.ondataavailable = null; g.mr.stop(); } } catch (_) {} g.partes = []; g.fala = 0; g.ultimo = 0; g.alto = 0; g.ini = Date.now(); g.mr = new MediaRecorder(st, tipo ? { mimeType: tipo } : undefined); g.mr.ondataavailable = function (e) { if (e.data && e.data.size) g.partes.push(e.data); }; g.mr.start(250); };
+      g.novoRec(); diag('grav_ok', { tipo: tipo });
       g.iv = setInterval(function () {
         if (GRAV !== g) return;
-        an.getFloatTimeDomainData ? an.getFloatTimeDomainData(g.buf) : null; var sum = 0; for (var i = 0; i < g.buf.length; i++) sum += g.buf[i] * g.buf[i]; var rms = Math.sqrt(sum / g.buf.length), agora = Date.now();
-        if (!g.fala && agora - g.ini < 400) { g.base = Math.max(g.base * 0.8 + rms * 0.2, 0.004); return; }
+        if (an.getFloatTimeDomainData) an.getFloatTimeDomainData(g.buf); var sum = 0; for (var i = 0; i < g.buf.length; i++) sum += g.buf[i] * g.buf[i]; var rms = Math.sqrt(sum / g.buf.length), agora = Date.now();
+        if (S.mudo) return;
+        // enquanto o Jarvis fala: só escuta se a pessoa falar POR CIMA (interrompe na hora)
+        if (S.falando) { if (rms > Math.max(0.045, g.base * 4)) g.alto++; else g.alto = Math.max(0, g.alto - 1); if (g.alto >= 4) { calarFala(); g.novoRec(); g.fala = agora; g.ultimo = agora; estadoVoz('escutando'); diag('interrompeu'); } return; }
+        if (!g.fala && agora - g.ini < 350) { g.base = Math.max(g.base * 0.8 + rms * 0.2, 0.004); return; }
         var lim = Math.max(0.018, g.base * 2.6);
         pulsarOrbe(rms * 12);
         if (rms > lim) { if (!g.fala) { g.fala = agora; estadoVoz('escutando'); var vt = document.querySelector('#djv [data-vz-txt]'); if (vt) { vt.textContent = '🎙 …'; vt.classList.add('eu'); } } g.ultimo = agora; }
         else if (!g.fala) g.base = g.base * 0.97 + rms * 0.03;
-        if (g.fala && ((agora - g.ultimo > 950 && g.ultimo - g.fala > 250) || agora - g.fala > 20000)) { enviarGravacao(g); return; }
-        if (!g.fala && agora - g.ini > 15000) { try { g.mr.onstop = null; g.mr.stop(); } catch (_) {} novoRec(); }
+        if (g.fala && ((agora - g.ultimo > 850 && g.ultimo - g.fala > 250) || agora - g.fala > 20000)) { enviarGravacao(g); return; }
+        if (!g.fala && agora - g.ini > 15000) g.novoRec();
       }, 60);
-    }).catch(function (e) { S.ouvindo = false; atualizarVoz(); diag('rec_erro', { erro: 'getUserMedia:' + (e && e.name) }); if (!S.__avisouMic) { S.__avisouMic = 1; window.toast && window.toast('Libere o microfone para o Jarvis: Ajustes › Safari › Microfone (ou toque em Permitir).', 'var(--red,#ef4444)'); } S.conversa = false; atualizarVoz(); });
+    }).catch(function (e) { S.__abrindoMic = false; S.ouvindo = false; atualizarVoz(); diag('rec_erro', { erro: 'getUserMedia:' + (e && e.name) }); if (!S.__avisouMic) { S.__avisouMic = 1; window.toast && window.toast('Libere o microfone para o Jarvis (toque em Permitir).', 'var(--red,#ef4444)'); } S.conversa = false; atualizarVoz(); });
   }
+  // manda o trecho falado para o servidor e JÁ volta a escutar (o microfone não fecha)
   function enviarGravacao(g) {
-    clearInterval(g.iv);
-    g.mr.onstop = function () {
-      var blob = new Blob(g.partes, { type: g.tipo || 'audio/mp4' }); pararGravador(); estadoVoz('processando');
-      var txt = document.querySelector('#djv [data-txt]'); if (txt) txt.value = 'ouvindo o que você disse…';
+    var partes = g.partes, mr = g.mr;
+    mr.ondataavailable = function (e) { if (e.data && e.data.size) partes.push(e.data); };
+    mr.onstop = function () {
+      var blob = new Blob(partes, { type: g.tipo || 'audio/mp4' });
+      estadoVoz('processando');
       var dica = ''; try { var pw2 = S.wiz && wizPasso(); dica = pw2 ? pw2.id : ''; } catch (_) {}
       fetch('/api/jarvis/ouvir?dica=' + encodeURIComponent(dica), { method: 'POST', headers: { 'Content-Type': blob.type || 'application/octet-stream', Authorization: 'Bearer ' + tokenApi() }, body: blob })
         .then(function (r) { return r.json(); })
-        .then(function (j) { if (txt) txt.value = ''; var t = String(j && j.texto || '').trim(); diag('grav_texto', { ok: !!t, ms: j && j.ms, erro: j && j.error }); if (t) enviar(t, { porVoz: true }); else if (S.conversa && !S.mudo) setTimeout(ouvir, 200); })
-        .catch(function () { if (txt) txt.value = ''; estadoVoz('desconectado'); if (S.conversa) setTimeout(ouvir, 1500); });
+        .then(function (j) { var t = String(j && j.texto || '').trim(); diag('grav_texto', { ok: !!t, ms: j && j.ms, erro: j && j.error }); if (t) enviar(t, { porVoz: true }); else if (!S.falando) estadoVoz('escutando'); })
+        .catch(function () { estadoVoz('desconectado'); });
     };
-    try { g.mr.stop(); } catch (_) {}
+    try { mr.stop(); } catch (_) {}
+    // novo gravador na hora, no mesmo microfone
+    g.mr = null; g.partes = []; g.fala = 0; g.ultimo = 0; g.alto = 0; g.ini = Date.now();
+    g.mr = new MediaRecorder(g.stream, g.tipo ? { mimeType: g.tipo } : undefined); g.mr.ondataavailable = function (e) { if (e.data && e.data.size) g.partes.push(e.data); }; g.mr.start(250);
   }
   // diagnóstico (uma vez por evento por sessão) — mostra no servidor por que a voz não sai/entra no aparelho
   var DIAGS = {};
@@ -88013,9 +88024,8 @@ window.__perTxt = function (p) {
     var tok = {}, i = 0; S.__falaTok = tok; S.falando = true; estadoVoz('respondendo'); escutarInterrupcao(true);
     // no celular o microfone aberto deixa a voz muda: escuta e fala em turnos (para de ouvir enquanto fala)
     if (MOBILE && rec) { try { rec.abort(); } catch (_) {} rec = null; S.ouvindo = false; atualizarVoz(); }
-    if (GRAV) pararGravador();
     var pulso = setInterval(function () { if (S.falando) pulsarOrbe(0.45 + Math.random() * 0.55); }, 140);
-    function fim() { if (S.__falaTok !== tok) return; clearInterval(pulso); S.__falaTok = null; S.falando = false; escutarInterrupcao(false); diag('falar_fim', { modo: S.__modoVoz }); if (S.conversa) estadoVoz(S.ouvindo ? 'escutando' : 'aguardando'); if (depois) depois(); if (S.conversa && !S.mudo && window.__djvAberto && !S.ouvindo) setTimeout(function () { if (S.conversa && !S.falando && !S.ouvindo) ouvir(); }, MOBILE ? 250 : 60); }
+    function fim() { if (S.__falaTok !== tok) return; clearInterval(pulso); try { if (GRAV && GRAV.novoRec) GRAV.novoRec(); } catch (_) {} S.__falaTok = null; S.falando = false; escutarInterrupcao(false); diag('falar_fim', { modo: S.__modoVoz }); if (S.conversa) estadoVoz(S.ouvindo ? 'escutando' : 'aguardando'); if (depois) depois(); if (S.conversa && !S.mudo && window.__djvAberto && !S.ouvindo) setTimeout(function () { if (S.conversa && !S.falando && !S.ouvindo) ouvir(); }, MOBILE ? 250 : 60); }
     // 1) voz do servidor (Piper), com o próximo pedaço já baixando enquanto toca o atual
     function porServidor() {
       S.__modoVoz = 'servidor';
@@ -88061,26 +88071,26 @@ window.__perTxt = function (p) {
   }
   function pulsarOrbe(k) { var o = document.querySelector('#djv .djv-orbe'); if (o) o.style.setProperty('--nv', String(Math.max(0, Math.min(1, k)))); }
   function abrirMic() {
-    if (MIC || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || true) return Promise.resolve(MIC);
+    if (MIC || MODO_OUVIR === 'gravador' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return Promise.resolve(MIC);
     return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(function (st) {
-      var Ctx = window.AudioContext || window.webkitAudioContext, ctx = new Ctx(), src = ctx.createMediaStreamSource(st), an = ctx.createAnalyser(); an.fftSize = 512; src.connect(an);
+      var ctx = audioCtx(), src = ctx.createMediaStreamSource(st), an = ctx.createAnalyser(); an.fftSize = 512; src.connect(an);
       MIC = { stream: st, ctx: ctx, an: an, buf: new Uint8Array(an.fftSize), alto: 0, base: 0.02 };
       (function loop() { if (!MIC) return; MIC.an.getByteTimeDomainData(MIC.buf); var sum = 0; for (var i = 0; i < MIC.buf.length; i++) { var x = (MIC.buf[i] - 128) / 128; sum += x * x; } var rms = Math.sqrt(sum / MIC.buf.length); MIC.nivel = rms;
         if (!S.falando) MIC.base = MIC.base * 0.97 + rms * 0.03;
-        if (S.ouvindo) pulsarOrbe(rms * 9);
+        if (!S.falando) pulsarOrbe(rms * 10);
         // interrupção: a pessoa fala por cima enquanto o Jarvis responde (o eco do alto-falante é cancelado pelo navegador)
-        if (S.falando && MIC.interromper && !S.mudo) { if (rms > Math.max(0.06, MIC.base * 3.2)) MIC.alto++; else MIC.alto = Math.max(0, MIC.alto - 1); if (MIC.alto > 7) { MIC.alto = 0; interromper(); } }
+        if (S.falando && MIC.interromper && !S.mudo) { if (rms > Math.max(0.06, MIC.base * 3.2)) MIC.alto++; else MIC.alto = Math.max(0, MIC.alto - 1); if (MIC.alto > 6) { MIC.alto = 0; diag('interrompeu'); interromper(); } }
         MIC.raf = requestAnimationFrame(loop); })();
       return MIC;
     }).catch(function () { return null; });
   }
-  function fecharMic() { if (!MIC) return; try { cancelAnimationFrame(MIC.raf); MIC.stream.getTracks().forEach(function (t) { t.stop(); }); MIC.ctx.close(); } catch (_) {} MIC = null; }
-  function escutarInterrupcao(on) { if (MIC) MIC.interromper = !!on && S.conversa; }
+  function fecharMic() { if (!MIC) return; try { cancelAnimationFrame(MIC.raf); MIC.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (_) {} MIC = null; }
+  function escutarInterrupcao(on) { if (MIC) { MIC.interromper = !!on && S.conversa; MIC.alto = 0; } }
   function interromper() { calarFala(); if (S.conversa && !S.mudo) { estadoVoz('escutando'); ouvir(); } }
   function modoVoz(on, op) {
     op = op || {}; var d = document.getElementById('djv'); if (!d) return;
     S.conversa = !!on; d.classList.toggle('voz-on', !!on && !op.semTela);
-    if (on) { S.voz = true; S.mudo = false; try { localStorage.setItem(VK, '1'); } catch (_) {} abrirMic(); estadoVoz('aguardando'); if (op.fala === '') { if (!S.mudo) ouvir(); } else falar(op.fala || (S.hist.length ? 'Pode falar.' : frasesAbertura()), function () { if (S.conversa && !S.mudo) ouvir(); }); }
+    if (on) { S.voz = true; S.mudo = false; try { localStorage.setItem(VK, '1'); } catch (_) {} abrirMic(); estadoVoz('aguardando'); if (!S.mudo) ouvir(); if (op.fala !== '') falar(op.fala || (S.hist.length ? 'Pode falar.' : frasesAbertura()), function () { if (S.conversa && !S.mudo) ouvir(); }); }
     else { pararOuvir(); try { speechSynthesis.cancel(); } catch (_) {} fecharMic(); }
     atualizarVoz(); render();
   }
@@ -88090,7 +88100,7 @@ window.__perTxt = function (p) {
   function ehEco(t) { var f = S.__falaAtual || ''; if (!f) return false; var ws = nrm(t).split(' ').filter(function (w) { return w.length > 2; }); if (!ws.length) return true; var hit = ws.filter(function (w) { return f.indexOf(w) >= 0; }).length; return hit / ws.length >= 0.6; }
   function calarFala() { S.__falaTok = null; try { speechSynthesis.cancel(); } catch (_) {} try { if (AUD) { AUD.pause(); AUD.onended = null; } } catch (_) {} S.falando = false; escutarInterrupcao(false); }
   function ouvir() {
-    if (MODO_OUVIR === 'gravador') { if (S.falando) return; if (S.ouvindo && !S.conversa) return pararGravador(); return ouvirGravador(); }
+    if (MODO_OUVIR === 'gravador') { if (S.ouvindo && !S.conversa) return pararGravador(); return ouvirGravador(); }
     if (!SR) { window.toast && window.toast('Este navegador não tem reconhecimento de voz. Use o Google Chrome.', 'var(--red,#ef4444)'); S.conversa = false; atualizarVoz(); return; }
     if (S.ouvindo) { if (S.conversa) return; return pararOuvir(); }
     if (S.mudo) return estadoVoz('mudo');
@@ -88122,7 +88132,7 @@ window.__perTxt = function (p) {
     var d = document.getElementById('djv'); if (!d) return;
     d.querySelectorAll('[data-mic]').forEach(function (m) { m.classList.toggle('on', !!S.ouvindo); m.title = S.ouvindo ? 'Ouvindo… toque para parar' : 'Falar com o Jarvis'; }); d.classList.toggle('falando', !!S.falando);
     var v = d.querySelector('[data-x="voz"]'); if (v) { v.classList.toggle('on', !!S.voz); v.textContent = S.voz ? '🔊 Voz ligada' : '🔈 Voz'; }
-    var c = d.querySelector('[data-x="conversa"]'); if (c) { c.classList.toggle('on', !!S.conversa); c.textContent = S.conversa ? '🗣 Conversando…' : '🗣 Conversar por voz'; }
+    var c = d.querySelector('[data-x="conversa"]'); if (c) { c.classList.toggle('on', !!S.conversa); c.textContent = S.conversa ? '🎙 Voz ligada' : '🎙 Voz desligada'; }
     d.classList.toggle('djv-ouvindo', !!S.ouvindo);
   }
   function dormir(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
@@ -88171,7 +88181,7 @@ window.__perTxt = function (p) {
     if (document.getElementById('djv')) return;
     var d = document.createElement('div'); d.id = 'djv'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Jarvis');
     d.innerHTML = '<div class="djv-top"><div class="djv-marca"><span class="djv-ava">🤖</span><div><b>Jarvis</b><small>Assistente do sistema · pergunte qualquer coisa sobre OFs, estoque, clientes, compras, qualidade…</small></div></div>'
-      + '<div class="djv-tbts"><button type="button" class="djv-tb" data-x="conversa" title="Conversa por voz: você fala, eu respondo falando e já fico ouvindo de novo">🗣 Conversar por voz</button><button type="button" class="djv-tb" data-x="voz" title="Responder também por áudio">🔈 Voz</button><button type="button" class="djv-tb" data-x="painel" title="Mostrar/esconder o painel">🗂 Painel</button><button type="button" class="djv-tb" data-x="limpar" title="Apaga só a conversa">🧹 Limpar conversa</button><button type="button" class="djv-tb fechar" data-x="fechar" title="Fechar (Esc)">✕</button></div></div>'
+      + '<div class="djv-tbts"><button type="button" class="djv-tb" data-x="conversa" title="Liga/desliga a conversa por voz (eu escuto e respondo falando)">🎙 Voz</button><button type="button" class="djv-tb" data-x="painel" title="Mostrar/esconder o painel">🗂 Painel</button><button type="button" class="djv-tb" data-x="limpar" title="Apaga só a conversa">🧹 Limpar conversa</button><button type="button" class="djv-tb fechar" data-x="fechar" title="Fechar (Esc)">✕</button></div></div>'
       + '<div class="djv-voz" data-estado="aguardando"><div class="djv-vz-top"><b>J.A.R.V.I.S.</b><small>Modo de voz · fale naturalmente, eu respondo e continuo ouvindo</small></div>'
       + '<div class="djv-orbe" aria-hidden="true"><i></i><i></i><i></i><span></span></div><div class="djv-vz-est" data-vz-est aria-live="polite">Pode falar…</div>'
       + '<div class="djv-vz-txt" data-vz-txt aria-live="polite"></div>'
@@ -88200,7 +88210,7 @@ window.__perTxt = function (p) {
       if (x === 'fechar') return fechar();
       if (x === 'maxi') { d.classList.remove('mini'); document.documentElement.classList.add('djv-on'); render(); return; }
       if (x === 'voz') { S.voz = !S.voz; try { localStorage.setItem(VK, S.voz ? '1' : '0'); } catch (_) {} if (!S.voz) { try { speechSynthesis.cancel(); } catch (_) {} if (S.conversa) modoVoz(false); } else falar('Certo, vou responder falando também.'); atualizarVoz(); return; }
-      if (x === 'conversa') return modoVoz(!S.conversa);
+      if (x === 'conversa') { if (S.conversa) { S.voz = false; try { localStorage.setItem(VK, '0'); calarFala(); } catch (_) {} return modoVoz(false); } return modoVoz(true, { fala: '' }); }
       if (x === 'ia') return telaIA();
       if (x === 'vz-mudo') { S.mudo = !S.mudo; if (S.mudo) { pararOuvir(); estadoVoz('mudo'); } else { estadoVoz('aguardando'); ouvir(); } b.classList.toggle('on', S.mudo); b.textContent = S.mudo ? '🎙 Ligar microfone' : '🔇 Silenciar'; return; }
       if (x === 'vz-fim') return modoVoz(false);
@@ -88464,7 +88474,7 @@ window.__perTxt = function (p) {
     return ano + '-' + String(mes).padStart(2, '0') + '-' + String(dia).padStart(2, '0');
   }
   function dataTxt(iso) { var p = String(iso || '').split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : iso; }
-  function ondaDe(t) { var s = ' ' + nrm(t) + ' '; if (/\b(bc|b c|be ce|be se|bece|dupla|duplo)\b/.test(s)) return 'BC'; if (/\b(tt|t t|te te|tete|tripla)\b/.test(s)) return 'TT'; if (/\b(c|ce|se)\b/.test(s)) return 'C'; if (/\b(b|be)\b/.test(s)) return 'B'; return null; }
+  function ondaDe(t) { var s0 = nrm(t), mo = s0.match(/\bonda\s+(b\s*c|be\s*ce|bc|tt|te\s*te|b|be|c|ce|se)\b/); if (mo) { var o0 = mo[1].replace(/\s/g, ''); return /^(bc|bece)$/.test(o0) ? 'BC' : /^(tt|tete)$/.test(o0) ? 'TT' : /^(c|ce|se)$/.test(o0) ? 'C' : 'B'; } var s = ' ' + s0 + ' '; if (/\b(bc|b c|be ce|be se|bece|dupla|duplo)\b/.test(s)) return 'BC'; if (/\b(tt|t t|te te|tete|tripla)\b/.test(s)) return 'TT'; if (/\b(c|ce|se)\b/.test(s)) return 'C'; if (/\b(b|be)\b/.test(s)) return 'B'; return null; }
   function medidasDe(t) { var s = nrm(t).replace(/\s*(por|x|vezes)\s*/g, ' x '); var l = numeros(s).filter(function (n) { return n >= 10; }); return l; }
   // procura parecida (cliente, fornecedor, opção de lista)
   function parecidos(txt, lista, campo) {
@@ -88519,18 +88529,33 @@ window.__perTxt = function (p) {
     if (/^(volta|voltar|corrig|errei|anterior)\b/.test(s)) { var k = w.i - 1; while (k > 0 && (w.def.passos[k].auto || (w.def.passos[k].se && !w.def.passos[k].se(w)))) k--; w.i = Math.max(-1, k - 1); wizProximo('Certo, voltando.'); return true; }
     if (/^(repete|repita|o que|como)\b/.test(s) && s.split(' ').length <= 3) { narrar(typeof p.pergunta === 'function' ? p.pergunta(w) : p.pergunta, { wizq: true }); return true; }
     if (pular(s) && p.opcional) { wizProximo('Pulei.'); return true; }
+    var ex = w.def.extras ? w.def.extras(txt, w, p) : null;
+    if (ex && ex.aplicou) {
+      Promise.resolve(ex.feito).then(function () {
+        var fala = ex.fala.join(' ');
+        if (ex.final) { S.wiz = null; narrar(fala || 'Certo.', { mudo: true }); return finalizar(w.def.tipoFim + '|' + ex.final); }
+        if (ex.cobre.indexOf(p.id) >= 0) return wizProximo(fala);
+        var resto = String(ex.resto || '').trim();
+        if (resto && resto.split(' ').filter(function (x) { return x.length > 1; }).length) return wizProcessar(resto, w, p, fala);
+        narrar(fala + ' ' + (typeof p.pergunta === 'function' ? p.pergunta(w) : p.pergunta), { wizq: true });
+      }).catch(wizFalha);
+      return true;
+    }
     // pergunta outra coisa no meio (ex.: "quero saber quantas chapas 1700 por 1700"): responde e depois volta para o campo
     var fora = /^(nao[, ]+)?(eu )?(quero saber|queria saber|me (fala|diz|mostra)|quantas?|quantos?|qual|quais|onde|tem (chapa|estoque)|existe|mostra|procura|busca|abre|abrir)\b/.test(s) || /\?$/.test(String(txt).trim()) || (/\b(nao e|nao era|errado)\b/.test(s) && s.split(' ').length > 4) || /\b(lanc\w*|faz\w*|fazer|nova|novo|cri\w*)\b.*\b(of|orcamento|compra)\b/.test(s);
     if (fora && !(p.id === 'mais' || p.id === 'fim')) { w.pausado = true; return false; }
-    var r, sg0 = p.sug ? p.sug(w) : null;
+    wizProcessar(txt, w, p, '');
+    return true;
+  }
+  function wizProcessar(txt, w, p, prefixo) {
+    var s = nrm(txt), r, sg0 = p.sug ? p.sug(w) : null, pre = prefixo ? prefixo + ' ' : '';
     if (sg0 && sg0.v != null && (sim(txt) || /\b(mesm[oa]s?|igual|repet\w*)\b/.test(s)) && numeros(txt).length === 0) r = { v: sg0.v };
     else { try { r = p.ler(txt, w); } catch (e) { r = { erro: 'Não entendi.' }; } }
     Promise.resolve(r).then(function (res) {
-      if (!res || res.erro) { narrar((res && res.erro) || 'Não entendi. ' + (typeof p.pergunta === 'function' ? p.pergunta(w) : p.pergunta), { wizq: true }); return; }
-      if (res.perguntar) { narrar(res.perguntar, { wizq: true }); return; }
-      return Promise.resolve(p.aplicar ? p.aplicar(res.v, w) : null).then(function (fala) { if (res.ir) { var k2 = w.def.passos.findIndex(function (x) { return x.id === res.ir; }); if (k2 >= 0) w.i = k2 - 1; } wizProximo(fala || res.fala || ''); });
+      if (!res || res.erro) { narrar(pre + ((res && res.erro) || 'Não entendi. ' + (typeof p.pergunta === 'function' ? p.pergunta(w) : p.pergunta)), { wizq: true }); return; }
+      if (res.perguntar) { narrar(pre + res.perguntar, { wizq: true }); return; }
+      return Promise.resolve(p.aplicar ? p.aplicar(res.v, w) : null).then(function (fala) { if (res.ir) { var k2 = w.def.passos.findIndex(function (x) { return x.id === res.ir; }); if (k2 >= 0) w.i = k2 - 1; } wizProximo([prefixo, fala || res.fala || ''].filter(Boolean).join(' ')); });
     }).catch(wizFalha);
-    return true;
   }
   function perguntaLivre(id, perg, campoFn, opc) { return { id: id, pergunta: perg, opcional: !!opc, ler: function (t) { var v = String(t || '').trim(); if (!v) return { erro: 'Não ouvi. ' + perg }; return { v: v }; }, aplicar: campoFn }; }
   function perguntaNumero(id, perg, aplicar, opc, min) { return { id: id, pergunta: perg, opcional: !!opc, ler: function (t) { var n = numero(t); if (n == null || (min && n < min)) return { erro: 'Não peguei o número. ' + perg }; return { v: n }; }, aplicar: aplicar }; }
@@ -88574,6 +88599,23 @@ window.__perTxt = function (p) {
       ler: function (t) { var s = nrm(t); if (/e-?mail|email|manda/.test(s)) return { v: 'email' }; if (/pdf|imprim/.test(s)) return { v: 'pdf' }; if (/salv|grava|sim|pode/.test(s)) return { v: 'salvar' }; if (nao(t)) return { v: 'ver' }; return { erro: 'Salvar, PDF, e-mail ou não?' }; },
       aplicar: function (o) { return finalizar('orc|' + o).then(function () { return ''; }); } }
   ] };
+  WIZ_ORC.tipoFim = 'orc';
+  WIZ_ORC.extras = function (txt, w, p) {
+    var ov = orcOv(); if (!ov) return null;
+    var s = nrm(txt), fala = [], cobre = [], seq = Promise.resolve(), resto = s, final = null;
+    var mn = s.match(/\bnome\s+(?:dele\s+|dela\s+|do orcamento\s+|desse orcamento\s+)?(?:de|como|para|pra|e|:)?\s*([a-z0-9][a-z0-9 .-]{1,60}?)(?=\s*(?:,|\be\s+(?:salv|ger|mand|envi|coloc|mud|pod))|$)/);
+    if (mn && p.id !== 'nome') { var nv = mn[1].trim().replace(/(^|\s)\S/g, function (x) { return x.toUpperCase(); }); seq = seq.then(function () { setVal(ov.querySelector('[data-k="nome"]'), nv); return dormir(250); }); fala.push('Coloquei o nome ' + nv + '.'); cobre.push('nome'); resto = resto.replace(mn[0], ' '); }
+    var mo = s.match(/\bobserva\w*\s+(?:de|:|que)?\s*(.{3,120})$/);
+    if (mo && p.id !== 'obs') { var ob = mo[1].trim(); seq = seq.then(function () { setVal(ov.querySelector('[data-k="obs"]'), ob); return dormir(200); }); fala.push('Anotei a observação.'); cobre.push('obs'); resto = resto.replace(mo[0], ' '); }
+    if (p.id !== 'params' && ov.querySelector('[data-ip="' + w.item + '|mg"]') && /\b(margem|comiss|impost|custo fixo|frete|quilometr|km|valor da onda)\b/.test(s)) {
+      var mud = parMudancas(txt, w.item);
+      if (mud.length) { mud.forEach(function (m) { seq = seq.then(function () { setVal(parEl(w.item, m.k), String(m.v)); return dormir(300); }); fala.push('Mudei ' + PAR_NOMES[m.k] + ' para ' + parFmt(m.k, String(m.v)) + '.'); }); resto = resto.replace(/\b(mud\w*|coloc\w*|poe|bota)?\s*(a |o )?(margem|comissao|impostos?|custo fixo|frete|quilometros?|km|valor da onda \w+)[^,]*?\d+([.,]\d+)?\s*(%|por cento|reais|km)?/g, ' '); }
+    }
+    if (p.id !== 'fim' && /\b(salv\w*|grav\w*)\b/.test(s) && !/\b(nao|sem)\s+(salv|grav)/.test(s)) { final = /\be-?mail|email|mand\w* (pro|para o) cliente/.test(s) ? 'email' : (/\bpdf|imprim/.test(s) ? 'pdf' : 'salvar'); fala.push(final === 'salvar' ? 'Vou salvar.' : final === 'pdf' ? 'Vou salvar e gerar o PDF.' : 'Vou salvar e abrir o e-mail.'); }
+    if (!fala.length) return null;
+    resto = resto.replace(/\b(pode|e|coloque?|coloca|tambem|ai|entao|por favor|esse orcamento|o orcamento)\b/g, ' ').replace(/[,.]/g, ' ').replace(/\s+/g, ' ').trim();
+    return { aplicou: true, feito: seq, fala: fala, cobre: cobre, final: final, resto: resto };
+  };
   // ---- parâmetros do item (valor das ondas, custo fixo, margem, comissão, impostos, frete) ----
   var PAR_NOMES = { vb: 'valor da onda B', vc: 'valor da onda C', vbc: 'valor da onda BC', cf: 'custo fixo', mg: 'margem', cvend: 'comissão', imp: 'impostos', vkm: 'frete por quilômetro', km: 'distância da entrega' };
   function parEl(i, k) { var ov = orcOv(); return ov && ov.querySelector('[data-ip="' + i + '|' + k + '"]'); }
@@ -88589,7 +88631,7 @@ window.__perTxt = function (p) {
       else if (/frete|valor (do )?km|km do frete/.test(x)) k = 'vkm'; else if (/\bkm\b|distanc/.test(x)) k = 'km';
       if (!k || !parEl(i, k)) return;
       var v = /^(vb|vc|vbc|vkm)$/.test(k) ? dinheiro(x.replace(/^.*?(?=\d|\b(um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|zero|cem|mil|vinte|trinta|quarenta|cinquenta)\b)/, '')) : numero(x);
-      if (v == null || isNaN(v)) return; out.push({ k: k, v: v });
+      if (v == null || isNaN(v)) return; if (k === 'km' && (v % 1 !== 0 || /reais|real|centavo|r\$|valor|preco/.test(x)) && parEl(i, 'vkm')) k = 'vkm'; out.push({ k: k, v: v });
     });
     return out;
   }
@@ -88709,11 +88751,70 @@ window.__perTxt = function (p) {
     if (p.id === 'chapa') p.sug = function (w) { return u(w).larg && u(w).comp ? { v: [u(w).larg, u(w).comp], fala: u(w).larg + ' por ' + u(w).comp } : null; };
     if (p.id === 'maquina') p.sug = function (w) { return u(w).maquina ? { v: u(w).maquina, fala: u(w).maquina } : null; };
   });
+  // ---------- CONCLUIR OF por voz (usa a mesma tela de conclusão do sistema) ----------
+  function dcc() { return document.getElementById('dcc-ov'); }
+  function dccF(f, ult) { var l = dcc() ? dcc().querySelectorAll('[data-f="' + f + '"]') : []; return ult ? l[l.length - 1] : l[0]; }
+  function dccTxt(f) { var e = dccF(f); if (!e) return ''; if (e.tagName === 'SELECT') { var o = e.options[e.selectedIndex]; return o && e.value ? String(o.text).replace(/\s*\(\d+x\)\s*$/, '').replace(/\s·.*$/, '') : ''; } return e.value; }
+  function escolherOpcao(sel, txt) { if (!sel) return null; var ops = Array.prototype.filter.call(sel.options, function (o) { return o.value; }).map(function (o) { return { v: o.value, t: o.text }; }); var p = parecidos(txt, ops, 't'); if (!p.length) p = parecidosSom(txt, ops, 't'); return p[0] || null; }
+  var WIZ_CONC = { titulo: 'Jarvis concluindo a OF…', tipoFim: 'conc',
+    inicio: function (w) {
+      return window.apiFetch('/api/jarvis/of?numero=' + encodeURIComponent(w.d.numero || '')).then(function (r) { return r.json(); }).then(function (j) {
+        var l = (j && j.ofs || []).filter(function (o) { return !/conclu|cancel/i.test(o.status || ''); });
+        if (!l.length) throw new Error((j && j.ofs && j.ofs.length) ? 'a OF ' + w.d.numero + ' já está concluída ou cancelada' : 'não achei a OF ' + w.d.numero);
+        var o = l[0]; w.d.of = o; window.dsConcluirOFs([o.id]);
+        return esperar(function () { return dccF('prod'); }, 10000);
+      });
+    },
+    passos: [
+    { id: 'resumo', auto: function (w) { var o = w.d.of; w.d.prod0 = Number(dccF('prod').value) || Number(o.qtd) || 0; var q = [w.d.prod0 + ' caixas', dccTxt('vu') ? 'a R$ ' + dccTxt('vu') : '', dccTxt('emp'), dccTxt('tipo') ? 'tipo ' + dccTxt('tipo').toLowerCase() : '', dccTxt('gram') ? 'papel ' + dccTxt('gram') : '', dccTxt('maq') ? 'na ' + dccTxt('maq') : ''].filter(Boolean); return 'Abri a conclusão da OF ' + o.of + ' do cliente ' + o.cliente + '. Está assim: ' + q.join(', ') + '.'; } },
+    { id: 'prod', sug: function (w) { return w.d.prod0 ? { v: w.d.prod0, fala: w.d.prod0 + ' caixas' } : null; }, pergunta: 'Quantas caixas foram produzidas?',
+      ler: function (t) { var n = numero(t); return n ? { v: n } : { erro: 'Fala quantas caixas foram produzidas, ou sim se foi o mesmo.' }; },
+      aplicar: function (n) { setVal(dccF('prod'), String(n)); return dormir(400).then(function () { var q = dccF('q'); if (q) setVal(q, String(n)); return dormir(300); }).then(function () { return n + ' caixas produzidas.'; }); } },
+    { id: 'tipo', se: function () { return !dccF('tipo').value; }, pergunta: 'Qual o tipo de caixa?', ler: function (t) { var o = escolherOpcao(dccF('tipo'), t); return o ? { v: o } : { erro: 'Não achei esse tipo. Fala de novo.' }; }, aplicar: function (o) { setVal(dccF('tipo'), o.v); return dormir(400).then(function () { return 'Tipo ' + o.t + '.'; }); } },
+    { id: 'gram', se: function () { return !dccF('gram').value; }, pergunta: 'Qual o papel, a gramatura usada?', ler: function (t) { var o = escolherOpcao(dccF('gram'), t); return o ? { v: o } : { erro: 'Não achei essa gramatura. Fala o código do papel, por exemplo FCM07.' }; }, aplicar: function (o) { setVal(dccF('gram'), o.v); return dormir(400).then(function () { return 'Papel ' + o.t.split(' · ')[0] + '.'; }); } },
+    { id: 'emp', se: function () { return !dccF('emp').value; }, pergunta: 'De qual empresa? Italy, Cartoeste ou Oestepack?', ler: function (t) { var o = escolherOpcao(dccF('emp'), t); return o ? { v: o } : { erro: 'Italy, Cartoeste ou Oestepack?' }; }, aplicar: function (o) { setVal(dccF('emp'), o.v); return dormir(400).then(function () { return o.t + '.'; }); } },
+    { id: 'maq', se: function () { return !dccF('maq').value; }, pergunta: 'Em qual máquina foi feita?', ler: function (t) { var s0 = nrm(t).replace(/impressora|imp\.?/g, 'imp'), n = numero(s0); var o = n ? (function () { var sel = dccF('maq'); var x = Array.prototype.find.call(sel.options, function (op) { return new RegExp('IMP 0?' + n + '$', 'i').test(op.value); }); return x ? { v: x.value, t: x.text } : null; })() : escolherOpcao(dccF('maq'), t); return o ? { v: o } : { erro: 'Fala a máquina, por exemplo IMP 3.' }; }, aplicar: function (o) { setVal(dccF('maq'), o.v); return dormir(400).then(function () { return 'Máquina ' + o.t + '.'; }); } },
+    { id: 'perda', pergunta: 'Teve caixa perdida? Diga quantas, ou não.', ler: function (t) { if (nao(t) || /\bnenhum|\bzero\b/.test(nrm(t))) return { v: 0 }; var n = numero(t); return n != null ? { v: n } : { erro: 'Quantas caixas perdidas? Ou diga não.' }; },
+      aplicar: function (n) { if (!n) return 'Sem perda.'; var maq = dccF('maq').value; dcc().querySelector('[data-add="perda"]').click(); return dormir(500).then(function () { setVal(dccF('q', true), String(n)); return dormir(250); }).then(function () { var ms = dcc().querySelectorAll('[data-f="maq"]'); if (ms.length > 1 && maq) setVal(ms[ms.length - 1], maq); return dormir(300); }).then(function () { return n + ' caixas perdidas' + (maq ? ' na ' + maq : '') + '.'; }); } },
+    { id: 'data', pergunta: function () { var d0 = (document.getElementById('dcc-data') || {}).value; return 'Data de faturamento ' + dataTxt(d0) + '. Pode ser, ou quer outra?'; }, ler: function (t) { if (sim(t)) return { v: null }; var d = dataDe(t); return d ? { v: d } : { erro: 'Fala a data, por exemplo hoje ou dia 30.' }; }, aplicar: function (d) { if (d) setVal(document.getElementById('dcc-data'), d); return d ? 'Data ' + dataTxt(d) + '.' : ''; } },
+    { id: 'fim', pergunta: function (w) { return 'Posso concluir a OF ' + w.d.of.of + ' com ' + dccF('prod').value + ' caixas?'; }, ler: function (t) { if (sim(t) || /\bconclu/.test(nrm(t))) return { v: true }; if (nao(t)) return { v: false }; return { erro: 'Concluo? Sim ou não.' }; },
+      aplicar: function (v, w) { if (!v) return 'Tudo bem, não concluí. A tela ficou aberta.'; dcc().querySelector('[data-salvar]').click(); return dormir(3500).then(function () { var ov = dcc(); if (ov && /falta preencher/i.test(document.body.innerText.slice(-3000))) return 'Não deu: está faltando algum campo, ficou marcado em vermelho na tela.'; return '✅ OF ' + w.d.of.of + ' concluída!'; }); } }
+  ] };
+  // ---------- RELATÓRIOS por voz ----------
+  var RELS = [
+    [/historico|por ano|desde 2011|anos/, 'vendas-historico-anos'], [/vend\w* (por|de cada|das) empresa|quanto vend|vendas do mes|vendas de|vendas no|vendas em|faturamento/, 'vendas-empresa-mes-ano'],
+    [/menos compr/, 'clientes-menos-compraram'], [/mais compr|melhores clientes|ranking de clientes/, 'clientes-mais-compraram'], [/inativ/, 'clientes-inativos'],
+    [/perda\w* por operador|operador/, 'perdas-operador'], [/perda\w* por cliente/, 'maior-perda-cliente'], [/perdid|perda/, 'caixas-perdidas'], [/tonelad/, 'toneladas-vendidas'],
+    [/estoque/, 'estoque-chapas'], [/entrada/, 'entradas'], [/saida/, 'saidas'], [/custo/, 'custo-por-of'], [/comparativ|compara/, 'comparativo-mensal'], [/evoluc/, 'evolucao-vendas'],
+    [/resumo anual|do ano/, 'resumo-anual'], [/semana|pedidos/, 'relatorio-semana'], [/maquina/, 'lucratividade-por-maquina'], [/tipo\w* de caixa/, 'tipos-caixa-rel'], [/pizza|salgad/, 'pizzas-salgados'],
+    [/papelao.*fornecedor|compras.*fornecedor/, 'papelao-por-fornecedor'], [/papelao|compras/, 'papelao-resumo-mes'], [/cidade|estado/, 'vendas-por-cidade-estado'], [/ramo/, 'vendas-por-ramo'], [/amostra/, 'amostras-do-mes'], [/faca/, 'facas-mais-utilizadas']
+  ];
+  function relatorioPorFrase(q) {
+    var s = nrm(q); if (!/\brelatorio/.test(s) || /\b(como|onde)\b/.test(s)) return false;
+    var id = null; RELS.some(function (r) { if (r[0].test(s.replace(/\brelatorio\w*\b/, ''))) { id = r[1]; return true; } return false; });
+    if (!id) { narrar('Qual relatório? Por exemplo: vendas por empresa de novembro, clientes que mais compraram, caixas perdidas, estoque de chapas, toneladas vendidas ou relatório da semana.'); return true; }
+    var MES = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'], mi = MES.findIndex(function (m) { return new RegExp('\\b' + m).test(s); }), ma = s.match(/\b(20[1-3]\d)\b/), hoje = new Date();
+    if (/\bmes passado\b/.test(s)) { mi = hoje.getMonth() - 1; if (mi < 0) mi = 11; }
+    var ano = ma ? Number(ma[1]) : hoje.getFullYear(); if (!ma && mi > hoje.getMonth()) ano--;
+    miniModo(true, 'Jarvis abrindo o relatório…');
+    narrar('📊 Abrindo o relatório' + (mi >= 0 ? ' de ' + MES[mi].replace('marco', 'março') + '/' + ano : (ma ? ' de ' + ano : '')) + '. Se pedir a senha do Financeiro, é só digitar.', { mudo: false });
+    try { window.go('relatorios'); } catch (_) {}
+    esperar(function () { return document.querySelector('[data-rr-open="' + id + '"]'); }, 90000).then(function (b) {
+      var per = document.getElementById('rr-periodo');
+      if (per && (mi >= 0 || ma)) { setVal(per, mi >= 0 ? 'mes' : 'ano'); return dormir(500).then(function () { var m = document.getElementById('rr-ref-mes'), a = document.getElementById('rr-ref-ano'); if (a) setVal(a, String(ano)); if (m && mi >= 0) setVal(m, String(mi + 1)); return dormir(600); }).then(function () { return document.querySelector('[data-rr-open="' + id + '"]') || b; }); }
+      return b;
+    }).then(function (b) { b.click(); narrar('Pronto, gerei o relatório. Dá para imprimir ou salvar em PDF pela própria tela.', { mudo: false }); })
+      .catch(function () { narrar('Não consegui abrir esse relatório (talvez a senha não foi digitada). Ele fica em Relatórios.'); });
+    return true;
+  }
   // inicia pela frase do usuário (aproveita o que ele já falou)
   function wizPorFrase(q) {
     var s = nrm(q); if (/\b(como|onde|ensina|explica)\b/.test(s)) return false;
-    var ehOf = /\b(lanc\w*|cri\w*|nova|novo|abr\w*|faz\w*|cadastr\w*|gera\w*)\b.*\b(of|ofs|ordem)\b/.test(s) && !/\bvoz\b/.test(s);
-    var ehOrc = /\borcament\w*\b/.test(s) && /\b(faz\w*|cri\w*|nov\w*|mont\w*|quero|gera\w*|preciso)\b/.test(s);
+    if (relatorioPorFrase(q)) return true;
+    var mc = s.match(/\b(conclu\w*|finaliz\w*|termin\w*|da\w* baixa\w*|baixar)\b.*?\b(?:of|ordem)\s*(?:n\w*\s*)?(\d{2,6})\b/);
+    if (mc) { narrar('Certo, vou concluir a OF ' + mc[2] + ' com você. Eu leio o que está preenchido e você confirma.', { mudo: true }); wizIniciar(WIZ_CONC, { numero: mc[2] }); return true; }
+    var ehOf = /\b(lanc\w*|cri\w*|nova|novo|abr\w*|faz\w*|cadastr\w*|gera\w*|quero|preciso)\b.*\b(of|ofs|ordem|ordem de fabricacao)\b/.test(s) && !/\bvoz\b/.test(s) && !/\b(of|ordem)\s*\d/.test(s) && !/\b(quantas|atrasad|abert|lista|mostra)\b/.test(s);
+    var ehOrc = /\borcament\w*\b/.test(s) && (/\b(faz\w*|cri\w*|nov\w*|mont\w*|quero|queria|gera\w*|preciso|vamos|bora|abr\w*|comec\w*|inici\w*|outro)\b/.test(s) || s.split(' ').length <= 3) && !/\b(do cliente|dos clientes|ultimos|quantos|lista|aberto|abertos)\b/.test(s);
     var ehCmp = (/\b(compra\w*|pedido)\b/.test(s) && /\b(chapa\w*|papelao|papel)\b/.test(s) && /\b(faz\w*|nova|novo|quero|preciso|lanc\w*|comprar|cri\w*)\b/.test(s)) || /\bnova compra\b/.test(s);
     if (!ehOf && !ehOrc && !ehCmp) return false;
     var pre = {}; var o = ondaDe(s.replace(/^.*\bonda\b/, '')); if (/\bonda\b/.test(s) && o) pre.onda = o;
@@ -88758,11 +88859,11 @@ window.__perTxt = function (p) {
     setTimeout(function () { var t = d.querySelector('[data-txt]'); if (t && window.innerWidth >= 900) t.focus(); }, 60);
     if (typeof q === 'string' && q.trim()) enviar(q);
     else {
-      var jaViu = false, jaSessao = false; try { jaViu = localStorage.getItem('ds_jarvis_apresentado') === '1'; jaSessao = sessionStorage.getItem('ds_jarvis_oi') === '1'; } catch (_) {}
+      var jaViu = false, jaSessao = false; try { jaViu = localStorage.getItem('ds_jarvis_apresentado') === '1'; jaSessao = sessionStorage.getItem('ds_jarvis_oi') === '1' || (Date.now() - Number(localStorage.getItem('ds_jarvis_oi_em') || 0) < 4 * 3600000); } catch (_) {}
       var n1 = nomeUser(), ap = jaSessao ? '' : (jaViu ? saudacao() + (n1 ? ', ' + n1 : '') + '! O que vamos fazer?' : apresentacao());
-      try { localStorage.setItem('ds_jarvis_apresentado', '1'); sessionStorage.setItem('ds_jarvis_oi', '1'); } catch (_) {}
+      try { localStorage.setItem('ds_jarvis_apresentado', '1'); sessionStorage.setItem('ds_jarvis_oi', '1'); if (ap) localStorage.setItem('ds_jarvis_oi_em', String(Date.now())); } catch (_) {}
       if (ap && S.hist.length) { S.hist = S.hist.filter(function (m) { return !m.efemero; }); S.hist.push({ de: 'ia', t: ap, efemero: true }); render(); }
-      if (S.voz) { if (SR || MODO_OUVIR === 'gravador') { if (ap) modoVoz(true, { semTela: true, fala: ap }); else { S.conversa = true; atualizarVoz(); ouvir(); } } else if (ap) falar(ap); }
+      if (S.voz) { if (SR || MODO_OUVIR === 'gravador') modoVoz(true, { fala: ap || '' }); else if (ap) falar(ap); }
     }
   }
   function fechar() { var d = document.getElementById('djv'); if (d) d.classList.remove('aberto', 'ver-painel', 'mini'); document.documentElement.classList.remove('djv-on'); window.__djvAberto = false; if (S.conversa) modoVoz(false); S.conversa = false; S.fin = false; pararOuvir(); try { speechSynthesis.cancel(); } catch (_) {} }
@@ -88833,7 +88934,7 @@ window.__perTxt = function (p) {
     + '.djv-mic{width:50px;height:50px;border-radius:50%;border:1px solid var(--border,#334155);background:var(--s1,#111827);color:inherit;font-size:20px;cursor:pointer;flex:0 0 auto}.djv-mic.on{background:#dc2626;border-color:#dc2626;color:#fff;animation:djvPulse 1.1s infinite}@keyframes djvPulse{0%{box-shadow:0 0 0 0 rgba(220,38,38,.55)}70%{box-shadow:0 0 0 14px rgba(220,38,38,0)}100%{box-shadow:0 0 0 0 rgba(220,38,38,0)}}'
     + '.djv-tb.on{background:#7c3aed;border-color:#7c3aed;color:#fff}.djv-preench{outline:3px solid #7c3aed!important;outline-offset:2px;transition:outline .2s}'
     + '@media (max-width:760px){.djv-tbts{flex-wrap:wrap;justify-content:flex-end;gap:6px}.djv-top{flex-wrap:wrap}.djv-tb[data-x="conversa"],.djv-tb[data-x="voz"],.djv-tb[data-x="painel"]{font-size:0;padding:0 11px}.djv-tb[data-x="conversa"]::before{content:"🗣";font-size:16px}.djv-tb[data-x="voz"]::before{content:"🔈";font-size:16px}.djv-tb[data-x="voz"].on::before{content:"🔊"}.djv-tb[data-x="painel"]::before{content:"🗂";font-size:16px}.djv-input{padding:10px 10px 12px;gap:8px}.djv-mic,.djv-enviar{width:46px;height:46px}.djv-input textarea{font-size:16px}.djv-conf>button{flex:1 1 140px}}'
-    + '#djv.mini{height:auto!important;max-height:170px;width:min(420px,calc(100vw - 28px));inset:auto auto 16px 16px;display:flex}#djv.mini .djv-corpo{flex:0 1 auto;min-height:0}#djv.mini .djv-chat{min-height:0}#djv.mini .djv-msgs{max-height:118px;padding:8px 12px;overflow:hidden}'
+    + '#djv.mini .djv-voz{display:none!important}#djv.mini{height:auto!important;max-height:170px;width:min(420px,calc(100vw - 28px));inset:auto auto 16px 16px;display:flex}#djv.mini .djv-corpo{flex:0 1 auto;min-height:0}#djv.mini .djv-chat{min-height:0}#djv.mini .djv-msgs{max-height:118px;padding:8px 12px;overflow:hidden}'
     + '#djv.mini .djv-m{display:none!important}#djv.mini .djv-m.ia:last-of-type,#djv.mini .djv-m:last-child{display:flex!important}#djv.mini .djv-b{max-height:96px;overflow:auto;font-size:14px}#djv.mini .djv-bv{display:none}'
     + '#djv.mini .djv-minibar .djv-mic.on{background:#dc2626;border-color:#dc2626;color:#fff;animation:djvPulse 1.1s infinite}#djv.mini.falando .djv-minibar b::after{content:" 🔊"}'
     + '@media (max-width:760px){#djv.mini{inset:calc(env(safe-area-inset-top,0px) + 6px) 6px auto 6px!important;width:auto!important;max-height:150px!important;border-radius:14px}#djv.mini .djv-msgs{max-height:92px}#djv.mini .djv-b{max-height:74px;font-size:13.5px}}'

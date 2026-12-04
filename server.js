@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204134320';
-const SW_RUNTIME_VERSION = '20261204134320';
+const PATCH_RUNTIME_VERSION = '20261204170511';
+const SW_RUNTIME_VERSION = '20261204170511';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36158,6 +36158,14 @@ app.post('/api/jarvis/voz', authMiddleware, async (req, res) => {
     // limpeza simples do cache (mantém ~800 arquivos)
     if (Math.random() < 0.02) { try { const d = _JV_PIPER.dir + '/cache'; const l = fs.readdirSync(d).map((n) => ({ n, t: fs.statSync(d + '/' + n).mtimeMs })).sort((a, b) => a.t - b.t); l.slice(0, Math.max(0, l.length - 800)).forEach((x) => { try { fs.unlinkSync(d + '/' + x.n); } catch (_) {} }); } catch (_) {} }
   } catch (e) { res.status(500).json({ ok: false, error: String(e && e.message || e) }); }
+});
+// OF pelo número (para concluir / abrir por voz)
+app.get('/api/jarvis/of', authMiddleware, async (req, res) => {
+  try {
+    const n = String(req.query.numero || '').replace(/\D/g, ''); if (!n) return res.json({ ok: true, ofs: [] });
+    const { data } = await supabase.from('ofs').select('*').eq('of', n).is('deleted_at', null).limit(5);
+    res.json({ ok: true, ofs: (data || []).map((o) => ({ id: o.id, of: o.of, cliente: o.cliNome || o.cliente_nome || '', status: o.status, qtd: o.qtd || o.quantidade, produto: o.descricao || o.prodDesc || '', entrega: o.data_entrega || o.ent || null, empresa: _jvEmpNome(_jvEmpDeOf(o)) })) });
+  } catch (e) { res.json({ ok: false, ofs: [] }); }
 });
 // última OF do cliente (o Jarvis sugere repetir os dados)
 app.get('/api/jarvis/ultima-of', authMiddleware, async (req, res) => {
