@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261205131648';
-const SW_RUNTIME_VERSION = '20261205131648';
+const PATCH_RUNTIME_VERSION = '20261205133359';
+const SW_RUNTIME_VERSION = '20261205133359';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36506,12 +36506,12 @@ function _jvAlteracaoOf(n, foco, hoje) {
   if (refOf && /\b(conclu\w*|finaliz\w*|da baixa|dar baixa|baixar)\b/.test(s)) return { texto: `✅ Vou concluir a OF ${foco.of} com você — confirmo a quantidade antes de gravar.`, acao_direta: { direta: true, tipo: 'concluir_of', of: foco.of } };
   if (!/\b(mud\w*|alter\w*|troc\w*|passa|passe|coloc\w*|bota|botar|marc\w*|desmarc\w*|tira|tirar|adia\w*|antecip\w*|muda)\b/.test(s)) return null;
   const P = (rot, de, para, patch, rota) => ({ texto: `✏️ Mudar ${rot} da OF ${foco.of}:\n• Hoje · ${de || '—'}\n• Vai ficar · ${para}\nConfirma? (sim / não)`, acao: { tipo: 'alterar_of', id: foco.id, of: foco.of, rotulo: rot, de, para, patch, rota: rota || '' } });
+  const mo = String(n).match(/\b(?:observa[çc][ãa]o|obs)\b\s*(?:para|pra|:|que|com)?\s*(.{2,200})$/i);
+  if (mo) { const troca = /\b(mud\w*|troc\w*|alter\w*|substitu\w*)\b/.test(s) || !foco.obs; const nv = troca ? mo[1].trim() : String(foco.obs).trim() + ' · ' + mo[1].trim(); return P('a observação', foco.obs, nv, { obs: nv }); }
   if (/\burgent/.test(s)) { const v = !/\b(desmarc\w*|tira\w*|nao (e |eh )?urgente|sem urgencia)\b/.test(s); return P('a urgência', foco.urgente ? 'urgente' : 'normal', v ? 'URGENTE' : 'normal', { urgente: v }, '/urgente'); }
   if (/\b(entrega|data|prazo|adia\w*|antecip\w*|dia)\b/.test(s)) { const d = _jvDataFalada(s, hoje); if (!d) return { texto: 'Para qual data? Ex.: "muda a entrega da OF ' + foco.of + ' para dia 20".' }; return P('a data de entrega', _jlData(foco.entrega), _jlData(d), { data_entrega: d, ent: d, motivo: 'Alterado pelo Jarvis a pedido do usuário' }); }
   const mq = s.replace(/impressora|imp\.?/g, 'imp').match(/\bimp\s*0?(\d)\b/); const mqo = mq ? 'IMP 0' + mq[1] : (/\briscador\b/.test(s) ? 'Riscador' : /\brotativa|corte vinco\b/.test(s) ? 'CORTE VINCO ROTATIVA' : null);
   if (mqo && /\b(maquina|imp|riscador|rotativa|passa|passe|troca|muda)\b/.test(s)) return P('a máquina', foco.maquinas, mqo, { maquina: mqo, motivo: 'Alterado pelo Jarvis a pedido do usuário' });
-  const mo = String(n).match(/\b(?:observa[çc][ãa]o|obs)\b\s*(?:para|pra|:|que|com)?\s*(.{2,200})$/i);
-  if (mo) { const troca = /\b(mud\w*|troc\w*|alter\w*|substitu\w*)\b/.test(s) || !foco.obs; const nv = troca ? mo[1].trim() : String(foco.obs).trim() + ' · ' + mo[1].trim(); return P('a observação', foco.obs, nv, { obs: nv }); }
   if (/\b(quantidade|qtd|caixas|produto|cliente|cor|cores|chapa|medida|valor|preco)\b/.test(s)) return { texto: `Esse campo (quantidade, produto, cliente, chapa, cores, valor) mexe em cálculo e na ficha — prefiro que você mude na tela. Quer que eu abra a OF ${foco.of}?`, acao: { tipo: 'abrir_of', id: foco.id, of: foco.of } };
   return null;
 }
