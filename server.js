@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261205131135';
-const SW_RUNTIME_VERSION = '20261205131135';
+const PATCH_RUNTIME_VERSION = '20261205131317';
+const SW_RUNTIME_VERSION = '20261205131317';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -35920,7 +35920,7 @@ const JARVIS_FERRAMENTAS = [
       if (a.vendedor) l = l.filter((o) => _jvMatchTexto([o.vendNome, o.vendedor], a.vendedor));
       if (a.maquina) l = l.filter((o) => _jvMatchTexto([o.maq, o.maquina, o.maquina_atual], a.maquina));
       const pe = {}; l.forEach((o) => { const n = _jvEmpNome(_jvEmpDeOf(o)); pe[n] = (pe[n] || 0) + 1; });
-      const ord = l.slice().sort((x, y) => String(x.data_entrega || x.ent || '9').localeCompare(String(y.data_entrega || y.ent || '9')));
+      const ord = sit === 'concluida' || sit === 'cancelada' ? l.slice().sort((x, y) => String(y.data_conclusao || y.updated_at || y.created_at || '').localeCompare(String(x.data_conclusao || x.updated_at || x.created_at || ''))) : l.slice().sort((x, y) => String(x.data_entrega || x.ent || '9').localeCompare(String(y.data_entrega || y.ent || '9')));
       return { total: l.length, caixas: l.reduce((s, o) => s + (Number(o.qtd || o.quantidade) || 0), 0), valor: c.fin ? l.reduce((s, o) => s + (Number(o.valor_total || o.valor_venda) || 0), 0) : undefined, por_empresa: pe, lista: ord.slice(0, 25).map((o) => { const k = _jvOfCompacta(o, hoje); if (!c.fin) delete k.valor; k.empresa = _jvEmpNome(_jvEmpDeOf(o)); return k; }), _ofs: l };
     } },
   { nome: 'resumo_gerencial', modulo: 'Gestão', financeiro: false, descricao: 'Analisa todos os setores e diz o que precisa de atenção hoje (atrasos, entregas, perdas, compras, estoque, inconsistências).', parametros: { type: 'object', properties: {} },
@@ -36400,8 +36400,9 @@ function _jvTxtOfs(r, f, fin) {
   const filtros = [f.empresa ? 'da ' + f.empresa : '', f.cliente ? 'do cliente ' + f.cliente.toUpperCase() : '', f.vendedor ? 'do vendedor ' + f.vendedor : '', f.maquina ? 'na ' + f.maquina : '', f.mes ? 'em ' + _jvMesTxt(f.mes) : (f.de ? (f.de === f.ate ? 'em ' + _jlData(f.de) : 'de ' + _jlData(f.de) + ' a ' + _jlData(f.ate)) : '')].filter(Boolean).join(' ');
   let t = `📋 ${_jlN(r.total)} OF${r.total === 1 ? '' : 's'} ${rot}${filtros ? ' ' + filtros : ''} · ${_jlN(r.caixas)} caixas` + (fin && r.valor ? ` · ${_jlRs(r.valor)}` : '');
   const pe = Object.entries(r.por_empresa || {}); if (!f.empresa && pe.length > 1) t += '\n' + pe.sort((a, b) => b[1] - a[1]).map(([k, v]) => `• ${k} · ${_jlN(v)} OF${v === 1 ? '' : 's'}`).join('\n');
-  if (r.lista && r.lista.length && r.total <= 12) t += '\n' + r.lista.map(_jlLinhaOf).join('\n');
-  else if (r.lista && r.lista.length) t += `\nAs ${Math.min(5, r.lista.length)} com entrega mais próxima:\n` + r.lista.slice(0, 5).map(_jlLinhaOf).join('\n');
+  const rec = f.situacao === 'concluida' || f.situacao === 'cancelada';
+  if (r.lista && r.lista.length && r.total <= 20) t += '\n' + r.lista.map(_jlLinhaOf).join('\n');
+  else if (r.lista && r.lista.length) t += `\nAs ${Math.min(12, r.lista.length)} ${rec ? 'mais recentes' : 'com entrega mais próxima'}:\n` + r.lista.slice(0, 12).map(_jlLinhaOf).join('\n') + `\n…e mais ${_jlN(r.total - Math.min(12, r.lista.length))}. Toque em Excel para baixar a lista ou abra a Central de OFs.`;
   return t;
 }
 // =====================================================================================================
@@ -36451,7 +36452,8 @@ function _jvCmpNum(c) { return /^\d+$/.test(String(c.numero_compra)) ? 'CMP-' + 
 async function _jvFichaOf(num, c) {
   const hoje = c.hoje; num = String(num).replace(/\D/g, '');
   let { data: rows } = await supabase.from('ofs').select('*').or(`of.eq.${num},numero.eq.${num},of_num.eq.${num}`).limit(5);
-  rows = (rows || []).filter((o) => o);
+  rows = (rows || []).filter((o) => o); const exatas = rows.filter((o) => String(o.of || '').replace(/\D/g, '') === num); if (exatas.length) rows = exatas;
+  rows.sort((x, y) => (_jvSituacao(x, hoje) === 'cancelada') - (_jvSituacao(y, hoje) === 'cancelada'));
   if (!rows.length) return { erro: 'OF ' + num + ' não encontrada' };
   const out = [];
   for (const o of rows) {
@@ -36534,6 +36536,7 @@ async function _jvEstoqueResumo(a, c) {
   const r = { chapas: 0, m2: 0, itens: l.length, por_fornecedor: {}, por_papel: {}, abaixo_minimo: 0 };
   l.forEach((x) => { const n = q(x), ar = _jvAreaChapa(x) * n; r.chapas += n; r.m2 += ar; const f = x.fornecedor || '—'; r.por_fornecedor[f] = r.por_fornecedor[f] || { chapas: 0, m2: 0 }; r.por_fornecedor[f].chapas += n; r.por_fornecedor[f].m2 += ar; const p = x.nomenclatura || '—'; r.por_papel[p] = (r.por_papel[p] || 0) + n; if (Number(x.estoque_minimo) > 0 && n < Number(x.estoque_minimo)) r.abaixo_minimo++; });
   r.maiores = l.slice().sort((x, y) => q(y) - q(x)).slice(0, 5).map((x) => ({ medida: x.tamanho, papel: x.nomenclatura, fornecedor: x.fornecedor, chapas: q(x) }));
+  r.maiores_m2 = undefined; const m2Bruto = r.m2; r.m2 = Math.round(r.m2); Object.values(r.por_fornecedor).forEach((v) => { v.m2 = Math.round(v.m2); });
   if (a.valor || c.fin) {
     if (!c.fin) return Object.assign(r, { precisa_senha: true });
     const P = await _jvPrecosM2(), pc = new Map(P.porCod), pf = new Map(P.porForn); let val = 0, m2Exato = 0;
@@ -36541,9 +36544,8 @@ async function _jvEstoqueResumo(a, c) {
     l.forEach((x) => { const cod = _jvNorm(String(x.nomenclatura || '').split(/[\s-]/)[0]).replace(/[^a-z0-9]/g, ''), fo = _jvNorm(x.fornecedor || ''); let p = null;
       for (const [k, v] of pc) { const [kc, kf] = k.split('|'); if (kf === fo && cod && (kc === cod || kc.endsWith(cod) || cod.endsWith(kc))) { p = v.v; break; } }
       const ar = _jvAreaChapa(x) * q(x); if (p) m2Exato += ar; else p = pf.get(fo) || P.media; const vv = ar * (p || 0); val += vv; const f = x.fornecedor || '—'; r.valor_por_fornecedor[f] = (r.valor_por_fornecedor[f] || 0) + vv; });
-    r.valor_estimado = Math.round(val * 100) / 100; r.cobertura_preco_exato_pct = r.m2 ? Math.round(m2Exato / r.m2 * 100) : 0;
+    r.valor_estimado = Math.round(val * 100) / 100; r.cobertura_preco_exato_pct = m2Bruto ? Math.round(m2Exato / m2Bruto * 100) : 0;
   }
-  r.m2 = Math.round(r.m2); Object.values(r.por_fornecedor).forEach((v) => { v.m2 = Math.round(v.m2); });
   return r;
 }
 function _jvTxtEstoque(r, fin) {
