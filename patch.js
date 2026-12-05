@@ -88726,8 +88726,9 @@ window.__perTxt = function (p) {
       if (p.goto) { var k = w.def.passos.findIndex(function (x) { return x.id === p.goto(w); }); if (k >= 0) { w.i = k - 1; continue; } }
       if (p.se && !p.se(w)) continue;
       if (p.auto) { var r = p.auto(w); if (r && typeof r.then === 'function') { r.then(function (fala) { wizProximo([prefixo, fala].filter(Boolean).join(' ')); }).catch(wizFalha); return; } if (r === false) continue; prefixo = [prefixo, r].filter(Boolean).join(' '); continue; }
-      if (p.ja && p.ja(w)) { // já veio no pedido: aplica direto
-        var v = p.ja(w); var ap = p.aplicar ? p.aplicar(v, w) : null;
+      var jv = p.ja ? p.ja(w) : null;
+      if (jv) { // já veio no pedido: aplica direto (ja é chamado uma vez só)
+        var v = jv; var ap = p.aplicar ? p.aplicar(v, w) : null;
         Promise.resolve(ap).then(function (fala2) { wizProximo([prefixo, fala2].filter(Boolean).join(' ')); }).catch(wizFalha); return;
       }
       var pv = p.pre ? p.pre(w) : null; if (pv) { wizProcessar(pv, w, p, prefixo || ''); return; }
