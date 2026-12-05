@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204231157';
-const SW_RUNTIME_VERSION = '20261204231157';
+const PATCH_RUNTIME_VERSION = '20261204231639';
+const SW_RUNTIME_VERSION = '20261204231639';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -35960,7 +35960,7 @@ const _JV_TABS = {
   ofs: 'Ordens de Fabricação (OFs) — prefira consultar_ofs/producao; aqui para filtros livres',
   clientes: 'cadastro de clientes', fornecedores: 'cadastro de fornecedores', vendedores: 'vendedores', empresas: 'empresas do grupo',
   amostras: 'amostras feitas para clientes', inconformidades: 'reclamações/inconformidades de qualidade', laudos_qualidade: 'laudos de qualidade emitidos',
-  caixas_perdidas: 'caixas perdidas na produção (quantidade, máquina, motivo)', perdas_producao: 'perdas de produção', relatorio_aparras: 'aparas de papelão',
+  caixas_perdidas: 'PERDAS de caixas na produção — use esta para perdas (campos: qtd_perdida, maquina, cliente, data, mes_referencia, operador)', perdas_producao: 'tabela antiga pouco usada (prefira caixas_perdidas)', relatorio_aparras: 'aparas de papelão',
   roteiro_entrega: 'roteiro de entregas', maquinas: 'máquinas da fábrica', passagens_maquina: 'passagens das OFs pelas máquinas', of_passagens: 'OF saiu de uma máquina (maquina, saiu_em)',
   apontamentos: 'apontamentos de produção', producao_sessoes: 'sessões de produção nas máquinas', tempos_reais: 'tempos reais de produção', sequenciamento_manual: 'fila manual das máquinas',
   chapas_estoque_v2: 'estoque de chapas de papelão', chapas_estoque_movimentos_v2: 'entradas e saídas do estoque de chapas', tintas_estoque: 'estoque de tintas', tintas_movimentos: 'movimentos de tintas',
