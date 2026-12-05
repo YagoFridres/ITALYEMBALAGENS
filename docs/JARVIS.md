@@ -57,6 +57,11 @@ Gemini e OpenRouter (grátis) ficam fora das perguntas com dados da empresa. Cha
   operador João" → tela "Registrar Perda / Inconformidade" (vai para caixas perdidas).
 * **Laudo**: "faz o laudo da OF 4319" → abre já preenchido pela OF/último laudo do produto; depois "gramatura 420, coluna 5,2,
   mullen 12, nota fiscal 1234 e inspetor Carlos".
+* **OF numa frase**: "lança uma OF para a Móveis Ripke, 3.500 caixas quatro tampas, produto caixa ripke 5, entrega dia 20,
+  na impressora 3" — o tipo falado não é trocado pela estimativa automática do produto.
+* **Fala → campo**: números como o reconhecimento escreve ("50.000", "400, 500, 600.", "dois mil e 500", "três e dez"),
+  "pular" em qualquer pergunta, "sim é esse" nunca vira texto de campo, "2 craft" = DUPLO KRAFT. Só quando as regras não
+  entendem, `/api/jarvis/entender` pede à IA grátis para reescrever a resposta no formato do campo (máx. 40 tokens, nunca inventa).
 * Em todos: no fim o Jarvis **lê tudo o que ficou inserido** (itens, medidas, preços, totais por onda, fornecedor, testes…)
   e só salva/registra quando a pessoa diz "sim". "Voltar" corrige, "não" deixa a tela aberta sem salvar.
 * **Alertas** a cada 30 min incluem OFs em risco, gargalo, clientes sumidos e compras atrasadas.
