@@ -88842,7 +88842,7 @@ window.__perTxt = function (p) {
       return Promise.resolve(p.aplicar ? p.aplicar(res.v, w) : null).then(function (fala) { if (res.ir) { var k2 = w.def.passos.findIndex(function (x) { return x.id === res.ir; }); if (k2 >= 0) w.i = k2 - 1; } wizProximo([prefixo, fala || res.fala || ''].filter(Boolean).join(' ')); });
     }).catch(wizFalha);
   }
-  function perguntaLivre(id, perg, campoFn, opc) { return { id: id, pergunta: perg, opcional: !!opc, ler: function (t) { var v = String(t || '').trim(); if (!v) return { erro: 'Não ouvi. ' + perg }; return { v: v }; }, aplicar: campoFn }; }
+  function perguntaLivre(id, perg, campoFn, opc) { return { id: id, pergunta: perg, opcional: !!opc, ler: function (t) { var v = String(t || '').trim().replace(/[\s.,;!]+$/, ''); if (!v) return { erro: 'Não ouvi. ' + perg }; return { v: v }; }, aplicar: campoFn }; }
   function perguntaNumero(id, perg, aplicar, opc, min) { return { id: id, pergunta: perg, opcional: !!opc, ler: function (t) { var n = numero(t); if (n == null || (min && n < min)) return { erro: 'Não peguei o número. ' + perg }; return { v: n }; }, aplicar: aplicar }; }
 
   // ---------- ORÇAMENTO ----------
@@ -88967,7 +88967,8 @@ window.__perTxt = function (p) {
     // 04/12: várias informações do item numa resposta só ("201, mil caixas, 400 por 500 por 600")
     if (/^(tipo|qtd|comp|larg|alt)$/.test(p.id)) {
       var sl = slotsORC(txt), it0 = sl.itens ? sl.itens[0] : {}, nk = (it0.tipo ? 1 : 0) + (it0.qtd ? 1 : 0) + (sl.medPre ? 1 : 0);
-      if (nk >= 2) { w.d.itens = w.d.itens || []; w.d.itens[w.item] = Object.assign({}, w.d.itens[w.item] || {}, it0); if (sl.medPre) w.d.medPre = sl.medPre; if (sl.parTxt && w.item === 0) w.d.parTxt = sl.parTxt; w.i -= 1; fala.push('Anotei.'); cobre.push(p.id); resto = ''; }
+      if (nk < 2 && sl.medPre && sl.medPre.length >= 2 && /^(tipo|qtd)$/.test(p.id)) { w.d.itens = w.d.itens || []; w.d.itens[w.item] = Object.assign({}, w.d.itens[w.item] || {}, { med: sl.medPre }); w.i -= 1; fala.push('Anotei as medidas ' + sl.medPre.join(' por ') + '.'); cobre.push(p.id); resto = ''; }
+      else if (nk >= 2) { w.d.itens = w.d.itens || []; w.d.itens[w.item] = Object.assign({}, w.d.itens[w.item] || {}, it0); if (sl.medPre) w.d.medPre = sl.medPre; if (sl.parTxt && w.item === 0) w.d.parTxt = sl.parTxt; w.i -= 1; fala.push('Anotei.'); cobre.push(p.id); resto = ''; }
     }
     if (!fala.length) return null;
     resto = resto.replace(/\b(pode|e|coloque?|coloca|tambem|ai|entao|por favor|esse orcamento|o orcamento)\b/g, ' ').replace(/[,.]/g, ' ').replace(/\s+/g, ' ').trim();
