@@ -43,8 +43,22 @@ Gemini e OpenRouter (grátis) ficam fora das perguntas com dados da empresa. Cha
   primeiro e agrupando tipo + cores para trocar menos a máquina).
 * **Comercial**: `clientes_sumidos`, `compras_atrasadas`, `precos_parecidos` (OFs + orçamentos), `orcamentos_sem_resposta`,
   `meta_mes` ("a meta do mês é 1,5 milhão" — admin com senha).
-* **Foto da OF**: botão de câmera no Jarvis → `/api/jarvis/ler-of` (visão grátis do Cloudflare) → abre a nova OF, preenche,
-  anexa a foto e pergunta o que faltar; nunca salva sem confirmação.
+* **Foto da OF**: retirado da tela em 05/12 (a pedido — as OFs em papel variam demais). O endpoint `/api/jarvis/ler-of` ficou sem uso.
+
+## Tudo falando (05/12/2026) — para usar no carro, só conferindo no fim
+
+* **Orçamento numa frase**: "faz um orçamento pro Móveis Ripke na onda B, item 1 mil caixas 201 de 400 por 500 por 600,
+  item 2 quinhentas caixas tipo 200 de 300 por 200 por 150 na onda C, margem 30, nome caixas cozinha, observação
+  pagamento 28 dias". Vários itens (`item 2`, `outra caixa`, `;`), onda por item, parâmetros valem para todos os itens,
+  nome e observação. O que não foi falado usa o padrão; só pergunta o que falta de verdade.
+* **Compra numa frase**: "faz uma compra de chapa da Trombini: 200 chapas 1660 por 2620 papel CHAB21 a 3,10; outra medida
+  100 chapas 1200 por 1800 papel FCM07 a 2,85" (fornecedor por som parecido, vários itens, papel, valor do m²).
+* **Perda / inconformidade**: "registra uma perda na OF 4319, 30 caixas na impressora 3, motivo borrou a impressão,
+  operador João" → tela "Registrar Perda / Inconformidade" (vai para caixas perdidas).
+* **Laudo**: "faz o laudo da OF 4319" → abre já preenchido pela OF/último laudo do produto; depois "gramatura 420, coluna 5,2,
+  mullen 12, nota fiscal 1234 e inspetor Carlos".
+* Em todos: no fim o Jarvis **lê tudo o que ficou inserido** (itens, medidas, preços, totais por onda, fornecedor, testes…)
+  e só salva/registra quando a pessoa diz "sim". "Voltar" corrige, "não" deixa a tela aberta sem salvar.
 * **Alertas** a cada 30 min incluem OFs em risco, gargalo, clientes sumidos e compras atrasadas.
 * **Lista em Excel** (botão nas respostas, feito no navegador) e **conversa continua em outro aparelho** (`/api/jarvis/historico`).
 * Laboratório (admin): `/api/jarvis/ferramenta` testa qualquer ferramenta.
