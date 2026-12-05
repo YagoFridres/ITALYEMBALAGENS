@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261205131517';
-const SW_RUNTIME_VERSION = '20261205131517';
+const PATCH_RUNTIME_VERSION = '20261205131648';
+const SW_RUNTIME_VERSION = '20261205131648';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36619,8 +36619,8 @@ async function _jvOrcamentosDet(a, c) {
 }
 function _jvTxtOrc(r, a) {
   if (!r.total) return '📝 Não achei orçamento com esse filtro.';
-  return `📝 ${_jlN(r.total)} orçamento${r.total === 1 ? '' : 's'}${a.cliente ? ' do cliente ' + String(a.cliente).toUpperCase() : ''} · ${_jlRs(r.valor)} · ${_jlN(r.convertidos_em_of)} viraram OF\n` + Object.entries(r.por_status).sort((x, y) => y[1].n - x[1].n).map(([k, v]) => `• ${k} · ${_jlN(v.n)} · ${_jlRs(v.v)}`).join('\n')
-    + '\nMais recentes:\n' + r.lista.slice(0, 6).map((x) => `• Nº ${x.numero || '—'} · ${x.cliente || '—'}${x.nome ? ' · ' + x.nome : ''} · ${_jlData(x.data)} · ${x.status || '—'}${x.quantidade ? ' · ' + _jlN(x.quantidade) + ' cx' : ''}${x.medidas ? ' · ' + x.medidas : ''}${x.onda ? ' · onda ' + x.onda : ''} · ${_jlRs(x.valor)}`).join('\n');
+  return `📝 ${_jlN(r.total)} orçamento${r.total === 1 ? '' : 's'}${a.cliente ? ' do cliente ' + String(a.cliente).toUpperCase() : ''}${a.de ? (a.de === a.ate ? ' em ' + _jlData(a.de) : ' de ' + _jlData(a.de) + ' a ' + _jlData(a.ate)) : ''}${a.status ? ' com status ' + a.status : ''} · ${_jlRs(r.valor)} · ${_jlN(r.convertidos_em_of)} viraram OF\n` + Object.entries(r.por_status).sort((x, y) => y[1].n - x[1].n).map(([k, v]) => `• ${k} · ${_jlN(v.n)} · ${_jlRs(v.v)}`).join('\n')
+    + '\nMais recentes:\n' + r.lista.slice(0, 6).map((x) => `• Nº ${x.numero || '—'} · ${x.cliente || '—'}${x.nome && x.nome !== x.medidas ? ' · ' + x.nome : ''} · ${_jlData(x.data)} · ${x.status || '—'}${x.quantidade ? ' · ' + _jlN(x.quantidade) + ' cx' : ''}${x.medidas ? ' · ' + x.medidas : ''}${x.onda ? ' · onda ' + x.onda : ''} · ${_jlRs(x.valor)}`).join('\n');
 }
 // cliente: OFs por situação (aberta / atrasada / concluída / cancelada)
 async function _jvOfsCliente(cliente, c) {
