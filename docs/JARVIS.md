@@ -68,6 +68,22 @@ Gemini e OpenRouter (grátis) ficam fora das perguntas com dados da empresa. Cha
 * **Lista em Excel** (botão nas respostas, feito no navegador) e **conversa continua em outro aparelho** (`/api/jarvis/historico`).
 * Laboratório (admin): `/api/jarvis/ferramenta` testa qualquer ferramenta.
 
+## Conhecimento profundo (05/12/2026) — por regras, sem gastar IA
+
+* **OF pelo número** ("me fala da OF 4319"): ficha completa (situação, produto, tipo, quantidade, produzidas/perdidas,
+  entrega, produção prevista, máquinas e por onde passou, chapa, cores, pedido, observação, perdas, laudo; valores só com
+  senha). Depois: "muda a entrega para dia 20", "passa para a IMP 02", "marca como urgente", "coloca na observação …"
+  → mostra **atual × novo** e só grava com "sim" (PATCH da própria tela, com auditoria). Quantidade/produto/valor: abre a OF.
+  "abre ela", "imprime a ficha", "conclui ela" (conclusão continua com confirmação da quantidade).
+* **OFs por situação**: em aberto, atrasadas, concluídas (mais recentes primeiro) e canceladas; cliente achado no meio da
+  frase ("ofs da Ripke em aberto"). Sem dizer a situação: separa em aberto / atrasadas / concluídas / canceladas.
+* **Estoque**: total de chapas e m², por fornecedor e papel, abaixo do mínimo; **valor estimado em R$** (senha) =
+  m² × preço do m² da última compra do mesmo papel e fornecedor (o estoque não guarda preço por chapa).
+* **Entradas e saídas** de chapas por período/medida (chapas_estoque_movimentos_v2), por origem e quem lançou.
+* **Compras de papelão**: última (com itens), pendentes, por fornecedor/número/período (valores com senha).
+* **Orçamentos** (senha): quantos, valor, por status, quantos viraram OF, por cliente/período.
+* Por escrito o assistente de cadastro fica no chat (pergunta por escrito); por voz usa o painel pequeno sobre a tela.
+
 ## Arquitetura (custo zero de API)
 
 ```
