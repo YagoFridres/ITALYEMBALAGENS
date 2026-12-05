@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261205111823';
-const SW_RUNTIME_VERSION = '20261205111823';
+const PATCH_RUNTIME_VERSION = '20261205112104';
+const SW_RUNTIME_VERSION = '20261205112104';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36139,6 +36139,40 @@ JARVIS_FERRAMENTAS.push(
 );
 app.post('/api/jarvis/precos-parecidos', authMiddleware, async (req, res) => {
   try { if (req.body?.fin !== true) return res.status(403).json({ ok: false, error: 'precisa_senha' }); res.json({ ok: true, r: await _jvPrecosParecidos(req.body || {}, { fin: true }) }); } catch (e) { res.status(500).json({ ok: false, error: String(e && e.message || e) }); }
+});
+// 05/12: quando as regras não entendem uma resposta falada no meio de um cadastro (orçamento, compra, OF…), a IA grátis
+// só "traduz" a fala para o formato do campo (ex.: "uns quatrocentos de comprimento cinco de largura…" → "400 por 500 por 600").
+// Curta (máx. 40 tokens), só quando as regras falham, nunca inventa, e para em 90% do limite grátis como o resto.
+async function _jvLLMSimples(sys, user, maxTok) {
+  const provs = await _jvProvedoresAtivos(true), seg = await _jvSegredos();
+  for (const id of provs) {
+    if (!_jvPodeUsar(id)) continue;
+    const P = _JV_PROV[id], u = _jvUso(id), chave = id === 'cloudflare' ? seg[id].token : seg[id];
+    const endpoint = id === 'cloudflare' ? `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(seg[id].conta)}/ai/v1/chat/completions` : P.base + '/chat/completions';
+    try {
+      const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 8000), t0 = Date.now(); u.req++; u.min.req++;
+      const r = await fetch(endpoint, { method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + chave }, body: JSON.stringify({ model: P.modelos[P.modelos.length - 1], temperature: 0, max_tokens: maxTok || 40, messages: [{ role: 'system', content: sys }, { role: 'user', content: user }] }) });
+      clearTimeout(to);
+      if (!r.ok) { const e = new Error('IA ' + r.status); e.status = r.status; throw e; }
+      const j = await r.json(), tk = Number((j.usage || {}).total_tokens) || 0; u.tok += tk; u.min.tok += tk; u.latSoma += Date.now() - t0; u.latN++; _jvSalvarUso();
+      return String((((j.choices || [])[0] || {}).message || {}).content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+    } catch (e) { _jvRegErro(id, e); }
+  }
+  return null;
+}
+app.post('/api/jarvis/entender', authMiddleware, async (req, res) => {
+  try {
+    const b = req.body || {}, resp = String(b.resposta || '').slice(0, 200), perg = String(b.pergunta || '').slice(0, 300);
+    if (!resp.trim()) return res.json({ ok: true, texto: null });
+    const ops = Array.isArray(b.opcoes) ? b.opcoes.slice(0, 40).map((x) => String(x).slice(0, 60)) : [];
+    const sys = 'Você corrige respostas faladas (reconhecimento de voz em português do Brasil, com erros de escuta) dadas a um assistente de uma fábrica de caixas de papelão ondulado. '
+      + 'Devolva SOMENTE a resposta reescrita no formato que o campo espera, curta, sem explicação: números sempre em algarismos (ex.: 50000, 3,10), medidas como "400 por 500 por 600", '
+      + 'onda como B, C, BC ou TT, tipo de caixa como 201/200/CH, papelão com o nome técnico (ex.: "2 craft" = DUPLO KRAFT, "craft" = KRAFT), confirmação como "sim" ou "não", desistência do campo como "pular". '
+      + 'Se houver lista de opções, devolva exatamente uma delas. Se não der para entender com segurança, devolva só "?". Nunca invente valores que a pessoa não falou.';
+    const user = `Pergunta feita: ${perg}\nCampo: ${String(b.campo || '').slice(0, 30)}${ops.length ? '\nOpções válidas: ' + ops.join(' | ') : ''}\nResposta ouvida: ${resp}`;
+    const t0 = Date.now(), t = await _jvLLMSimples(sys, user, 40); try { _jvMetReg(Date.now() - t0, t ? 'ia_campo' : 'ia_campo_falhou', ['entender']); } catch (_) {}
+    res.json({ ok: true, texto: t && t !== '?' && t.length < 120 ? t.replace(/^["'“]|["'”.]$/g, '') : null });
+  } catch (e) { res.json({ ok: true, texto: null }); }
 });
 // histórico da conversa por usuário (para continuar em outro aparelho) — só texto, últimas 40 mensagens
 app.get('/api/jarvis/historico', authMiddleware, async (req, res) => {

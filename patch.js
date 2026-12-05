@@ -88811,6 +88811,7 @@ window.__perTxt = function (p) {
     if (pular(s)) {
       if (p.id === 'fim') { narrar(typeof p.pergunta === 'function' ? p.pergunta(w) : p.pergunta, { wizq: true }); return true; }
       if (p.obrigatorio) { narrar('Essa eu preciso para continuar. ' + (typeof p.pergunta === 'function' ? p.pergunta(w) : p.pergunta), { wizq: true }); return true; }
+      if (p.id === 'chapa') w.d.__semPapelao = true;
       if (PULAR_COMO_NAO.test(p.id)) { w.d.__parMais = false; w.d.__lauMais = false; if (p.id === 'mais' || p.id === 'params' || p.id === 'campos') { wizProcessar('não', w, p, 'Pulei.'); return true; } }
       wizProximo('Pulei.'); return true;
     }
@@ -88837,12 +88838,28 @@ window.__perTxt = function (p) {
     if (sg0 && sg0.v != null && (sim(txt) || /\b(mesm[oa]s?|igual|repet\w*)\b/.test(s)) && numeros(txt).length === 0) r = { v: sg0.v };
     else { try { r = p.ler(txt, w); } catch (e) { r = { erro: 'Não entendi.' }; } }
     Promise.resolve(r).then(function (res) {
+      if ((!res || res.erro) && w.__iaDe !== txt && /[a-z]{3}/.test(s) && s.split(' ').length >= 2 && window.apiFetch) {
+        var pg = typeof p.pergunta === 'function' ? p.pergunta(w) : p.pergunta, ops = p.opcoes ? p.opcoes(w) : null;
+        ativ('Não entendi pelas regras — pedindo ajuda à IA grátis para entender "' + txt + '"', 'campo');
+        return window.apiFetch('/api/jarvis/entender', { method: 'POST', body: { pergunta: String(pg || '').slice(-300), campo: p.id, resposta: txt, opcoes: ops } }).then(function (rr) { return rr.json(); }).catch(function () { return null; }).then(function (j) {
+          var nt = j && j.texto; if (nt && nrm(nt) !== s && S.wiz === w) { ativ('Entendi como: ' + nt, 'campo'); w.__iaDe = nt; wizProcessar(nt, w, p, prefixo); return; }
+          narrar(pre + ((res && res.erro) || 'Não entendi. ' + pg), { wizq: true });
+        });
+      }
       if (!res || res.erro) { narrar(pre + ((res && res.erro) || 'Não entendi. ' + (typeof p.pergunta === 'function' ? p.pergunta(w) : p.pergunta)), { wizq: true }); return; }
       if (res.perguntar) { narrar(pre + res.perguntar, { wizq: true }); return; }
       return Promise.resolve(p.aplicar ? p.aplicar(res.v, w) : null).then(function (fala) { if (res.ir) { var k2 = w.def.passos.findIndex(function (x) { return x.id === res.ir; }); if (k2 >= 0) w.i = k2 - 1; } wizProximo([prefixo, fala || res.fala || ''].filter(Boolean).join(' ')); });
     }).catch(wizFalha);
   }
-  function perguntaLivre(id, perg, campoFn, opc) { return { id: id, pergunta: perg, opcional: !!opc, ler: function (t) { var v = String(t || '').trim().replace(/[\s.,;!]+$/, ''); if (!v) return { erro: 'Não ouvi. ' + perg }; return { v: v }; }, aplicar: campoFn }; }
+  function soConfirma(t) { var s0 = nrm(t).replace(/[,.!;]/g, ' ').replace(/\s+/g, ' ').trim(); return sim(t) && s0.split(' ').length <= 5 && /^(sim|isso|pode|pode ser|claro|ok|okay|beleza|certo|correto|exato|positivo|aham|uhum|quero|e esse|esse mesmo|isso mesmo|e isso)( (e|eh|é) (esse|essa|isso|ele|ela))?( (mesmo|mesma|ai|aí))?( sim)?$/.test(s0.replace(/,/g, '')); }
+  function papelaoFala(v) {
+    var t = ' ' + String(v || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '') + ' ';
+    t = t.replace(/\b(CRAFT|CRAFIT|KRAFIT|CRAF|KRAF|CRAFF|KRAFF|KRAFTI|CRAFTI)\b/g, 'KRAFT').replace(/\b(2|DOIS|DUAS|DUPLA)\s+(KRAFT|BRANCO|BRANCA|MIOLO)\b/g, 'DUPLO $2')
+      .replace(/\b(3|TRES|TRIPLA)\s+(KRAFT|BRANCO)\b/g, 'TRIPLO $2').replace(/\bUAITI?\s*TOP\b|\bWHITE\s*TOPE?\b/g, 'WHITE TOP').replace(/\bTEST\s*LINER\b|\bTESTE\s*LAINER\b/g, 'TESTLINER');
+    return t.replace(/\s+/g, ' ').trim();
+  }
+  function perguntaLivre(id, perg, campoFn, opc) { return { id: id, pergunta: perg, opcional: !!opc, ler: function (t) { var v = String(t || '').trim().replace(/[\s.,;!]+$/, ''); if (!v) return { erro: 'Não ouvi. ' + perg };
+      if (soConfirma(v)) return { perguntar: 'Certo, pode falar.' }; if (nao(v) && nrm(v).split(' ').length <= 3) return { v: 'não' }; return { v: v }; }, aplicar: campoFn }; }
   function perguntaNumero(id, perg, aplicar, opc, min) { return { id: id, pergunta: perg, opcional: !!opc, ler: function (t) { var n = numero(t); if (n == null || (min && n < min)) return { erro: 'Não peguei o número. ' + perg }; return { v: n }; }, aplicar: aplicar }; }
 
   // ---------- ORÇAMENTO ----------
@@ -88911,7 +88928,7 @@ window.__perTxt = function (p) {
       aplicar: function (o, w) { w.d.onda = o; window.dsOrc.novo(); return esperar(function () { return document.querySelector('[data-po="' + o + '"]'); }, 8000).then(function (b) { b.click(); return dormir(250); }).then(function () { return esperar(function () { var b = document.querySelector('[data-ok]'); return b && !b.disabled ? b : null; }, 3000); }).then(function (b) { b.click(); return esperar(function () { return orcOv() && orcOv().querySelector('[data-k="cliente_nome"]'); }, 8000); }).then(function () { return 'Onda ' + o + ', abri o orçamento.'; }); } },
     { id: 'cliente', pergunta: 'Para qual cliente é o orçamento?', ja: function (w) { return w.d.cliente_nome && !w.d.__cliOk ? null : null; }, pre: function (w) { var c = w.d.cliTxt; w.d.cliTxt = null; return c || null; },
       ler: function (t, w) {
-        if (w.d.__opcoes) { var s = nrm(t), ord = ['primeiro', 'segundo', 'terceiro'].findIndex(function (x) { return s.indexOf(x) >= 0; }); var esc0 = ord >= 0 ? w.d.__opcoes[ord] : parecidos(t, w.d.__opcoes, 'nome')[0]; if (sim(t) && w.d.__opcoes.length === 1) esc0 = w.d.__opcoes[0]; if (nao(t) && w.d.__opcoes.length === 1 && !w.d.__livre) { w.d.__opcoes = null; return { perguntar: 'Então me fala o nome do cliente de novo.' }; } if (w.d.__livre && sim(t)) { var lv = w.d.__livre; w.d.__opcoes = null; w.d.__livre = null; return { v: { nome: lv } }; } if (w.d.__livre && nao(t)) { w.d.__opcoes = null; w.d.__livre = null; return { perguntar: 'Então fala o nome do cliente de novo, devagar.' }; } if (esc0) { w.d.__opcoes = null; return { v: esc0 }; } }
+        if (w.d.__opcoes) { var s = nrm(t), ord = ['primeiro', 'segundo', 'terceiro'].findIndex(function (x) { return s.indexOf(x) >= 0; }); var esc0 = ord >= 0 ? w.d.__opcoes[ord] : parecidos(t, w.d.__opcoes, 'nome')[0]; if (sim(t) && w.d.__opcoes.length >= 1 && (w.d.__opcoes.length === 1 || soConfirma(t))) esc0 = w.d.__opcoes[0]; if (nao(t) && w.d.__opcoes.length > 1 && nrm(t).split(' ').length <= 3) { w.d.__opcoes = null; return { perguntar: 'Então me fala o nome do cliente de novo.' }; } if (nao(t) && w.d.__opcoes.length === 1 && !w.d.__livre) { w.d.__opcoes = null; return { perguntar: 'Então me fala o nome do cliente de novo.' }; } if (w.d.__livre && sim(t)) { var lv = w.d.__livre; w.d.__opcoes = null; w.d.__livre = null; return { v: { nome: lv } }; } if (w.d.__livre && nao(t)) { w.d.__opcoes = null; w.d.__livre = null; return { perguntar: 'Então fala o nome do cliente de novo, devagar.' }; } if (esc0) { w.d.__opcoes = null; return { v: esc0 }; } }
         return clientes().then(function (l) { var p = acharCliente(t, l).slice(0, 3); w.d.__opcoes = p; w.d.__livre = null;
           // certeza alta e sem concorrente próximo: já usa (dá para dizer "voltar" se não for)
           if (p.length && p[0].__sc >= 84 && (!p[1] || p[1].__sc <= p[0].__sc - 10)) { w.d.__opcoes = null; return { v: p[0] }; }
@@ -89009,8 +89026,8 @@ window.__perTxt = function (p) {
     var P = WIZ_ORC.passos, ix = function (id) { return P.findIndex(function (x) { return x.id === id; }); };
     P.splice(ix('resitem'), 0, PASSO_VM, PASSO_PAR);
     P.splice(ix('nome') + 1, 0,
-      perguntaLivre('chapa', 'Qual o papelão utilizado, o que sai escrito no orçamento? Por exemplo duplo kraft. Se não quiser, diga pular.', function (v) { if (nao(v)) return ''; setVal(orcOv().querySelector('[data-k="chapa"]'), String(v).toUpperCase()); return 'Papelão ' + v + '.'; }, true),
-      perguntaLivre('chapa_interno', 'E o papelão de uso interno, que não sai na impressão? Se não quiser, diga pular.', function (v) { if (nao(v)) return ''; var el = orcOv().querySelector('[data-k="chapa_interno"]'); setVal(el, String(v).toUpperCase()); return dormir(900).then(function () { var b = orcOv().querySelector('[data-sug="chapa"] [data-pick]'); if (b && !orcOv().querySelector('[data-sug="chapa"]').hidden) { var nm = b.innerText.split('\n')[0]; b.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); return 'Achei no estoque e escolhi ' + nm + '.'; } return 'Anotei ' + v + '.'; }); }, true));
+      perguntaLivre('chapa', 'Qual o papelão utilizado, o que sai escrito no orçamento? Por exemplo duplo kraft. Se não quiser, diga pular.', function (v, w) { if (nao(v)) { w.d.__semPapelao = true; return ''; } v = papelaoFala(v); setVal(orcOv().querySelector('[data-k="chapa"]'), v); return 'Papelão ' + v + '.'; }, true),
+      Object.assign(perguntaLivre('chapa_interno', 'E o papelão de uso interno, que não sai na impressão? Se não quiser, diga pular.', function (v) { if (nao(v)) return ''; v = papelaoFala(v); var el = orcOv().querySelector('[data-k="chapa_interno"]'); setVal(el, v); return dormir(900).then(function () { var b = orcOv().querySelector('[data-sug="chapa"] [data-pick]'); if (b && !orcOv().querySelector('[data-sug="chapa"]').hidden) { var nm = b.innerText.split('\n')[0]; b.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); return 'Achei no estoque e escolhi ' + nm + '.'; } return 'Anotei ' + v + '.'; }); }, true), { se: function (w) { return !w.d.__semPapelao && !w.d.rapido; } }));
     // antes do fim: quais ondas vão para a impressão (quando tem mais de uma)
     P.splice(ix('obs'), 0, { id: 'imp', se: function () { try { return window.dsOrc.estado().ondas.length > 1; } catch (_) { return false; } },
       pergunta: function () { var E = window.dsOrc.estado(); return 'O orçamento tem as ondas ' + E.ondas.join(', ') + '. Quais vão para a impressão? Pode dizer todas.'; },
@@ -89141,6 +89158,8 @@ window.__perTxt = function (p) {
 
   // OF: quem repetiu a última pula o que já foi preenchido; cada pergunta lembra o valor da última OF
   WIZ_OF.passos.forEach(function (p) {
+    if (p.id === 'tipo') p.opcoes = function () { return TIPOS_OF || []; };
+    if (p.id === 'maquina') p.opcoes = function () { return Array.prototype.map.call(ofEl('of-r-maquina').options, function (o) { return o.value; }).filter(Boolean); };
     var u = function (w) { return w.d.ult || {}; }, BRL = function (v) { return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); };
     var CAMPO = { tipo: 'of-r-tipo', produto: 'of-r-produto', vlunit: 'of-r-vlunit', chapa: 'of-r-larg', maquina: 'of-r-maquina' };
     if (CAMPO[p.id]) p.se = function (w) { var el = ofEl(CAMPO[p.id]); return !(w.d.rep && el && String(el.value || '').trim() && String(el.value) !== '0'); };
