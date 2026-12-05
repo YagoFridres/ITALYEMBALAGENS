@@ -88847,7 +88847,7 @@ window.__perTxt = function (p) {
       return pega(!!cli).then(function (r) { return r && r.encontrados ? { r: r, cli: true } : pega(false).then(function (r2) { return { r: r2, cli: false }; }); }).then(function (x) {
         var r = x && x.r; if (!r || !r.encontrados) return base;
         var u = r.ultimos[0], BRL = function (n) { return Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 4 }); };
-        return base + ' 💡 ' + (x.cli ? 'Esse cliente já comprou' : 'Já vendemos') + ' medida parecida: OF ' + u.of + ' (' + (u.medidas || '') + (x.cli ? '' : ', ' + u.cliente) + ', ' + u.data.split('-').reverse().join('/') + ') a ' + BRL(u.valor_unitario) + (r.encontrados > 1 ? '; em ' + r.encontrados + ' OFs parecidas o preço foi de ' + BRL(r.minimo) + ' a ' + BRL(r.maximo) : '') + '.';
+        return base + ' 💡 ' + (x.cli ? 'Esse cliente já teve' : 'Já tivemos') + ' medida parecida: ' + (u.of ? 'OF ' + u.of : 'orçamento ' + u.orcamento) + ' (' + (u.medidas || '') + (u.onda ? ', onda ' + u.onda : '') + (x.cli ? '' : ', ' + u.cliente) + ', ' + u.data.split('-').reverse().join('/') + ') a ' + BRL(u.valor_unitario) + (r.encontrados > 1 ? '; em ' + r.encontrados + ' parecidos o preço foi de ' + BRL(r.minimo) + ' a ' + BRL(r.maximo) : '') + '.';
       }).catch(function () { return base; }); }); } },
     { id: 'mais', pergunta: 'Quer adicionar outro item?', ler: function (t) { if (sim(t) || /\b(mais|outro|adiciona)\b/.test(nrm(t))) return { v: true }; if (nao(t)) return { v: false }; return { erro: 'Quer outro item? Responda sim ou não.' }; },
       aplicar: function (v, w) { w.d.__mais = v; } },
