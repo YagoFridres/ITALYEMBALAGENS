@@ -88632,28 +88632,74 @@ window.__perTxt = function (p) {
   // =====================================================================================
   function nrm(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9,./x\s-]/g, ' ').replace(/\s+/g, ' ').trim(); }
   var UN = { zero: 0, um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, onze: 11, doze: 12, treze: 13, quatorze: 14, catorze: 14, quinze: 15, dezesseis: 16, dezessete: 17, dezoito: 18, dezenove: 19, vinte: 20, trinta: 30, quarenta: 40, cinquenta: 50, sessenta: 60, setenta: 70, oitenta: 80, noventa: 90, cem: 100, cento: 100, duzentos: 200, duzentas: 200, trezentos: 300, trezentas: 300, quatrocentos: 400, quinhentos: 500, quinhentas: 500, seiscentos: 600, setecentos: 700, oitocentos: 800, novecentos: 900 };
-  // "dois mil e quinhentos", "1.500", "1,5 mil", "2 mil" → número
+  // 05/12: números como o reconhecimento de voz escreve: "50.000", "400, 500, 600", "600.", "400x500", "dois mil e 500", "1,5 mil"
+  function falaNum(t) {
+    return nrm(t)
+      .replace(/(\d)\.(?=\d{3}(?!\d))/g, '$1')                    // 50.000 / 1.500.000 → milhar
+      .replace(/(\d{2,}),(?=\d{3}(?!\d))/g, '$1 ')                 // 400,500,600 → lista (vírgula + 3 dígitos)
+      .replace(/(\d)\s*(?:mm|cm|cx|un|und|pcs|m2|kg|%)(?![a-z])/g, '$1 ')
+      .replace(/(\d)\s*[x\/-]\s*(?=\d)/g, '$1 por ')               // 400x500, 400/500, 400-500
+      .replace(/(\d)[.,;:]+(?!\d)/g, '$1 ')                         // "600." "400," no fim
+      .replace(/\b(item|itens)\s+(\d{1,2})\s+(?=mil\b)/g, '$1 $2 ; ')    // "item 2 mil caixas" = item 2, mil caixas
+      .replace(/(\d+(?:[.,]\d+)?)\s*(milhoes|milhao)\b/g, function (m, a) { return String(Math.round(parseFloat(a.replace(',', '.')) * 1e6)); })
+      .replace(/(\d+(?:[.,]\d+)?)\s*mil\b/g, function (m, a) { return String(Math.round(parseFloat(a.replace(',', '.')) * 1000)); })
+      .replace(/\s+/g, ' ').trim();
+  }
+  function _mag(v) { if (v >= 1000) return v % 1000 ? _mag(v % 1000) : 1000; if (v >= 100) return v % 100 ? (v % 100 >= 10 && v % 10 === 0 ? 10 : (v % 10 ? 1 : 10)) : 100; if (v >= 20) return v % 10 ? 1 : 10; return 1; }
   function numeros(t) {
-    var s = nrm(t).replace(/(\d)\.(\d{3})\b/g, '$1$2').replace(/(\d)\.(\d{3})\b/g, '$1$2'), out = [];
-    s = s.replace(/(\d+(?:,\d+)?)\s*mil\b/g, function (m, a) { return String(Math.round(parseFloat(a.replace(',', '.')) * 1000)); });
-    var w = s.split(' '), acc = null, grupo = 0;
-    function fecha() { if (acc != null) { out.push(acc + grupo); acc = null; grupo = 0; } }
+    var w = falaNum(t).split(' '), out = [], acc = null, grupo = 0, ult = 0;
+    function fecha() { if (acc != null) { out.push(acc + grupo); acc = null; grupo = 0; ult = 0; } }
+    function cabe(v) { return acc != null && (ult === 0 || v < _mag(ult)) && (grupo === 0 || v < _mag(grupo)); }
     for (var i = 0; i < w.length; i++) {
       var x = w[i];
-      if (/^\d+(,\d+)?$/.test(x)) { fecha(); out.push(parseFloat(x.replace(',', '.'))); continue; }
+      if (/^\d+([.,]\d+)?$/.test(x)) { var dv = parseFloat(x.replace(',', '.'));
+        if (acc != null && w[i - 1] === 'e' && dv < 1000 && Number.isInteger(dv) && cabe(dv)) { grupo += dv; ult = dv; continue; } // "dois mil e 500"
+        fecha(); out.push(dv); continue; }
       if (x === 'e' && acc != null) continue;
-      if (UN[x] != null) { if (acc == null) { acc = 0; grupo = 0; } grupo += UN[x]; continue; }
-      if (x === 'mil') { if (acc == null) { acc = 0; grupo = 1; } acc += (grupo || 1) * 1000; grupo = 0; continue; }
+      if (UN[x] != null) { var v = UN[x]; if (acc != null && !cabe(v)) fecha(); if (acc == null) { acc = 0; grupo = 0; } grupo += v; ult = v; continue; }
+      if (x === 'mil') { if (acc == null) { acc = 0; grupo = 1; } acc += (grupo || 1) * 1000; grupo = 0; ult = 1000; continue; }
+      if (x === 'milhao' || x === 'milhoes') { if (acc == null) { acc = 0; grupo = 1; } acc = (acc + (grupo || 1)) * 1e6; grupo = 0; ult = 1e6; continue; }
+      if (x === 'meia' && acc == null && /^(duzi|duz)/.test(w[i + 1] || '')) { acc = 0; grupo = 6; ult = 6; continue; }
       fecha();
     }
     fecha();
     return out;
   }
+  // o número logo antes de uma palavra ("cinquenta mil caixas", "dois mil e quinhentas chapas", "50.000 caixas")
+  function numAntes(t, palavras) {
+    var s0 = falaNum(t), re = new RegExp('\\b(?:' + palavras + ')\\b', 'g'), m, ok = function (x) { return /^\d+([.,]\d+)?$/.test(x) || UN[x] != null || x === 'e' || x === 'mil' || x === 'milhao' || x === 'milhoes'; };
+    while ((m = re.exec(s0))) {
+      var tk = s0.slice(0, m.index).trim().split(' '), k = tk.length;
+      while (k > 0 && ok(tk[k - 1])) k--;
+      while (k < tk.length && tk[k] === 'e') k++;
+      if (k < tk.length && tk[k]) { var l = numeros(tk.slice(k).join(' ')); if (l.length) return l[l.length - 1]; }
+    }
+    return null;
+  }
+  // número da OF falado em algarismos ou por extenso ("OF quatro mil trezentos e dezenove")
+  function ofNumDe(t) { var s0 = falaNum(t), m = s0.match(/\b(?:of|ordem(?: de fabricacao)?)\s*(?:n\w*\s*|numero\s*)?((?:\d+|[a-z]+)(?:\s+(?:\d+|[a-z]+)){0,7})/); if (!m) return null; var tk = m[1].split(' '); if (!/^\d/.test(tk[0]) && UN[tk[0]] == null && tk[0] !== 'mil') return null; var n = numero(m[1]); return n && n >= 10 && n < 1000000 ? String(n) : null; }
+
+  // "400, 500, 600" / "400 500 600" / "medidas 400 500 600" → "400 por 500 por 600" (para achar as medidas na frase)
+  function medFala(t) {
+    var s0 = falaNum(t);
+    return s0.replace(/(\d{2,4})((?:\s+\d{2,4}){1,3})(?!\d)/g, function (m, a, resto, off, all) {
+      var antes = all.slice(0, off), depois = all.slice(off + m.length), l = [a].concat(resto.trim().split(/\s+/));
+      if (/\b(por|x|vezes)\s*$/.test(antes) || /^\s*(por|x|vezes)\b/.test(depois)) { // encosta numa medida com "por": só separa o tipo da frente
+        return l.length >= 2 && /^(20\d|30\d|40\d)$/.test(l[0]) && !/\b(por|x|vezes)\s*$/.test(antes) ? l[0] + ' ' + l.slice(1).join(' por ') : m; }
+      if (/^\s*(caixas?|cx|chapas?|folhas?|unidades|pecas|reais|por cento)\b/.test(depois)) { var u = l.pop(); return (l.length >= 2 ? l.join(' por ') : l.join(' ')) + ' ' + u; }
+      var tp = ''; if (l.length === 4 && /^(20\d|30\d|40\d)$/.test(l[0])) tp = l.shift() + ' ';
+      if (l.length > 3) return m;
+      return tp + l.join(' por ');
+    });
+  }
+
   function numero(t) { var l = numeros(t); return l.length ? l[0] : null; }
-  function dinheiro(t) { var s = nrm(t); var m = s.match(/(\d+)[,.](\d{1,2})\b/); if (m) return parseFloat(m[1] + '.' + m[2]); var r = s.match(/^(.+?)\s*reais?(?:\s*e\s*(.+?))?(?:\s*centavos?)?$/); if (r) { var a = numero(r[1]) || 0, b = r[2] ? (numero(r[2]) || 0) : 0; return a + b / 100; } var c = s.match(/(.+?)\s*centavos?/); if (c) return (numero(c[1]) || 0) / 100; return numero(s); }
+  function dinheiro(t) { var s = nrm(t).replace(/(\d)\.(?=\d{3}(?!\d))/g, '$1'); var m = s.match(/(\d+)[,.](\d{1,2})\b/);
+    if (!m && !/\b(reais?|centavos?|mil)\b/.test(s)) { var l2 = numeros(s); if (l2.length === 2 && l2[1] < 100 && l2[0] < 100 && /\d\s+e\s+\d|[a-z]\s+e\s+[a-z\d]/.test(falaNum(s))) return l2[0] + l2[1] / 100; } if (m) return parseFloat(m[1] + '.' + m[2]); var r = s.match(/^(.+?)\s*reais?(?:\s*e\s*(.+?))?(?:\s*centavos?)?$/); if (r) { var a = numero(r[1]) || 0, b = r[2] ? (numero(r[2]) || 0) : 0; return a + b / 100; } var c = s.match(/(.+?)\s*centavos?/); if (c) return (numero(c[1]) || 0) / 100; return numero(s); }
   function sim(t) { return /^(sim|isso|pode|pode ser|claro|confirmo|confirma|ok|okay|beleza|bora|manda|faz|faca|certo|correto|exato|positivo|aham|uhum|e esse|esse mesmo|isso mesmo|quero)\b/.test(nrm(t)); }
   function nao(t) { return /^(nao|negativo|nenhum|nenhuma|nada|sem|dispensa|deixa|agora nao)\b/.test(nrm(t)); }
-  function pular(t) { return /\b(pula|pular|pule|proximo|depois|deixa em branco|em branco|tanto faz|nao sei)\b/.test(nrm(t)); }
+  function pular(t) { var s0 = nrm(t); return s0.split(' ').length <= 6 && !/\d/.test(s0) && /\b(pul\w*|pule|proxim[oa]|passa|pode passar|depois|deixa em branco|em branco|tanto faz|nao sei|sei la|nao precisa|deixa pra la)\b/.test(s0); }
+  var PULAR_COMO_NAO = /^(params|mais|imp|campos|ops|motivo|repetir|urgente|perda|data|empresa|obs|nome)$/;
   function dataDe(t) {
     var s = nrm(t), h = new Date(); h.setHours(12, 0, 0, 0);
     var iso = function (d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -88675,8 +88721,8 @@ window.__perTxt = function (p) {
     return ano + '-' + String(mes).padStart(2, '0') + '-' + String(dia).padStart(2, '0');
   }
   function dataTxt(iso) { var p = String(iso || '').split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : iso; }
-  function ondaDe(t) { var s0 = nrm(t), mo = s0.match(/\bonda\s+(b\s*c|be\s*ce|bc|tt|te\s*te|b|be|c|ce|se)\b/); if (mo) { var o0 = mo[1].replace(/\s/g, ''); return /^(bc|bece)$/.test(o0) ? 'BC' : /^(tt|tete)$/.test(o0) ? 'TT' : /^(c|ce|se)$/.test(o0) ? 'C' : 'B'; } var s = ' ' + s0 + ' '; if (/\b(bc|b c|be ce|be se|bece|dupla|duplo)\b/.test(s)) return 'BC'; if (/\b(tt|t t|te te|tete|tripla)\b/.test(s)) return 'TT'; if (/\b(c|ce|se)\b/.test(s)) return 'C'; if (/\b(b|be)\b/.test(s)) return 'B'; return null; }
-  function medidasDe(t) { var s = nrm(t).replace(/\s*(por|x|vezes)\s*/g, ' x '); var l = numeros(s).filter(function (n) { return n >= 10; }); return l; }
+  function ondaDe(t) { var s0 = nrm(t), mo = s0.match(/\bonda\s+(b\s*c|be\s*ce|bc|tt|te\s*te|b|be|c|ce|se)\b/); if (mo) { var o0 = mo[1].replace(/\s/g, ''); return /^(bc|bece)$/.test(o0) ? 'BC' : /^(tt|tete)$/.test(o0) ? 'TT' : /^(c|ce|se)$/.test(o0) ? 'C' : 'B'; } var s = ' ' + s0 + ' '; if (/\b(bc|b c|be ce|be se|bece|dupla|duplo)\b/.test(s)) return 'BC'; if (/\b(tt|t t|te te|tete|tripla)\b/.test(s)) return 'TT'; if (/^\s*(c|ce|se|sei|cê)\s*$/.test(s) || /\b(c|ce)\b/.test(s)) return 'C'; if (/\b(b|be|bê|bem)\b/.test(s.replace(/\btudo bem\b/g, ''))) return 'B'; return null; }
+  function medidasDe(t) { var s = falaNum(t).replace(/\s*\b(por|x|vezes)\b\s*/g, ' por '); var l = numeros(s).filter(function (n) { return n >= 10 && n < 10000; }); return l.slice(0, 3); }
   // procura parecida (cliente, fornecedor, opção de lista)
   function parecidos(txt, lista, campo) {
     var q = nrm(txt).replace(/\b(o|a|os|as|do|da|de|cliente|fornecedor|empresa|e o|e a)\b/g, ' ').replace(/\s+/g, ' ').trim(); if (!q) return [];
@@ -88761,7 +88807,13 @@ window.__perTxt = function (p) {
     if (/^(cancela|cancelar|para|parar|pare|esquece|deixa pra la|sair)\b/.test(s) && !/\bof\s*\d/.test(s)) { S.wiz = null; S.filaCmd = []; narrar('Tudo bem, parei por aqui. Nada foi salvo. A tela ficou aberta caso queira continuar.'); return true; }
     if (/^(volta|voltar|corrig|errei|anterior)\b/.test(s)) { var k = w.i - 1; while (k > 0 && (w.def.passos[k].auto || (w.def.passos[k].se && !w.def.passos[k].se(w)))) k--; w.i = Math.max(-1, k - 1); wizProximo('Certo, voltando.'); return true; }
     if (/^(repete|repita|o que|como)\b/.test(s) && s.split(' ').length <= 3) { narrar(typeof p.pergunta === 'function' ? p.pergunta(w) : p.pergunta, { wizq: true }); return true; }
-    if (pular(s) && p.opcional) { wizProximo('Pulei.'); return true; }
+    // 05/12: "pular" vale em qualquer pergunta (antes só nas opcionais)
+    if (pular(s)) {
+      if (p.id === 'fim') { narrar(typeof p.pergunta === 'function' ? p.pergunta(w) : p.pergunta, { wizq: true }); return true; }
+      if (p.obrigatorio) { narrar('Essa eu preciso para continuar. ' + (typeof p.pergunta === 'function' ? p.pergunta(w) : p.pergunta), { wizq: true }); return true; }
+      if (PULAR_COMO_NAO.test(p.id)) { w.d.__parMais = false; w.d.__lauMais = false; if (p.id === 'mais' || p.id === 'params' || p.id === 'campos') { wizProcessar('não', w, p, 'Pulei.'); return true; } }
+      wizProximo('Pulei.'); return true;
+    }
     var ex = w.def.extras ? w.def.extras(txt, w, p) : null;
     if (ex && ex.aplicou) {
       Promise.resolve(ex.feito).then(function () {
@@ -88796,13 +88848,12 @@ window.__perTxt = function (p) {
   // ---------- ORÇAMENTO ----------
   // 04/12: lê o pedido inteiro: "orçamento para o cliente móveis ripke na onda B, 1000 caixas 201, 400 por 500 por 600, margem 30"
   function slotsORC(q) {
-    var t = String(q || ''), s = nrm(t), o = {};
-    var mc = t.match(/\b(?:cliente|para\s+(?:o|a)|pro|pra)\s+(?:cliente\s+)?(.+?)(?=\s*(?:,|;|\.|\bna\s+onda\b|\bonda\b|\bcom\s+(?:as?\s+)?(?:medidas?|tamanhos?)\b|\bcom\b|\bmedidas?\b|\btamanhos?\b|\bno\s+tamanho\b|\bde\s+\d|\d|\bquantidade\b|\btipo\b|\bmeia\s+caixa\b|\bnormal\b|\bmargem\b|\bcomiss|\be\s+(?:quero|com|na|onda)\b|$))/i);
+    var t = String(q || ''), s = medFala(t), o = {};
+    var mc = t.match(/\b(?:cliente|para\s+(?:o\s+|a\s+)?|pro|pra)\s*(?:cliente\s+)?(.+?)(?=\s*(?:,|;|\.|\bna\s+onda\b|\bonda\b|\bcom\s+(?:as?\s+)?(?:medidas?|tamanhos?)\b|\bcom\b|\bmedidas?\b|\btamanhos?\b|\bno\s+tamanho\b|\bde\s+\d|\d|\bquantidade\b|\btipo\b|\bmeia\s+caixa\b|\bnormal\b|\bmargem\b|\bcomiss|\be\s+(?:quero|com|na|onda)\b|$))/i);
     if (mc) { var cn = mc[1].replace(/\b(na|no|e|em|de|do|da)\s*$/i, '').trim(); if (cn.length >= 2 && !/^(fazer|faz|mim|voce|você|ele|ela|hoje|amanha|amanhã)$/i.test(cn)) o.cliTxt = cn; }
     var mm = s.replace(/(\d)\s*mm\b/g, '$1').match(/(\d{2,4}(?:[.,]\d+)?)\s*(?:por|x|vezes)\s*(\d{2,4}(?:[.,]\d+)?)(?:\s*(?:por|x|vezes)\s*(\d{2,4}(?:[.,]\d+)?))?/);
     if (mm) o.medPre = [mm[1], mm[2], mm[3]].filter(Boolean).map(function (x) { return Number(String(x).replace(',', '.')); });
-    var it = {}, mq = s.match(/\b(\d[\d.]*(?:\s*mil)?|mil|dois mil|tres mil|cinco mil|dez mil)\s*(caixas|cx|unidades|pecas)\b/);
-    if (mq) { var qn = numero(mq[1]); if (qn) it.qtd = qn; }
+    var it = {}, qn = numAntes(s, 'caixas?|cx|unidades|pecas'); if (qn) it.qtd = qn;
     if (/\bchapas?\b/.test(s) && !/\bpapelao\b/.test(s)) it.tipo = 'CH'; else if (/\bmeia caixa\b/.test(s)) it.tipo = '200'; else if (/\bnormal\b/.test(s)) it.tipo = '201'; else { var mt = s.match(/\b(?:tipo|modelo|caixa)\s+(\d{3})\b/) || s.match(/\b(20[0-9]|30[0-9]|40[0-9])\b(?!\s*(?:por|x|mm))/); if (mt && !(o.medPre || []).some(function (n) { return String(n) === mt[1]; })) it.tipo = mt[1]; }
     if (it.qtd || it.tipo) o.itens = [it];
     if (/\b(margem|comiss\w*|impost\w*|custo fixo|frete|quilometr\w*|km|valor da onda)\b/.test(s)) o.parTxt = t.replace(/^.*?(?=\b(margem|comiss|impost|custo fixo|frete|quil|km|valor da onda))/i, '');
@@ -88818,9 +88869,9 @@ window.__perTxt = function (p) {
     var seg = s.split(/\s*(?:;|\bitem\s+(?:\d+|um|dois|tres|quatro|cinco)\b|\b(?:primeir[oa]|segund[oa]|terceir[oa]|quart[oa])\s+(?:item|caixa)\b|\boutr[oa]\s+(?:item|caixa|medida)\b|\bmais\s+uma\s+caixa\b|\be\s+outr[oa]\b)\s*/).filter(function (x) { return x && x.trim(); });
     var out = [];
     seg.forEach(function (x) {
-      var mm = x.replace(/(\d)\s*mm\b/g, '$1').match(/(\d{2,4}(?:[.,]\d+)?)\s*(?:por|x|vezes)\s*(\d{2,4}(?:[.,]\d+)?)(?:\s*(?:por|x|vezes)\s*(\d{2,4}(?:[.,]\d+)?))?/); if (!mm) return;
+      x = medFala(x); var mm = x.match(/(\d{2,4}(?:[.,]\d+)?)\s*(?:por|x|vezes)\s*(\d{2,4}(?:[.,]\d+)?)(?:\s*(?:por|x|vezes)\s*(\d{2,4}(?:[.,]\d+)?))?/); if (!mm) return;
       var it = { med: [mm[1], mm[2], mm[3]].filter(Boolean).map(function (v) { return Number(String(v).replace(',', '.')); }) };
-      var mq = x.match(/\b((?:\d[\d.]*|[a-z]+(?:\s+e\s+[a-z]+)?)(?:\s+mil)?)\s+(caixas|cx|unidades|pecas)\b/); if (mq) { var qn = numero(mq[1]); if (qn) it.qtd = qn; }
+      var qn = numAntes(x, 'caixas?|cx|unidades|pecas'); if (qn) it.qtd = qn;
       if (/\bchapas?\b/.test(x)) it.tipo = 'CH'; else if (/\bmeia caixa\b/.test(x)) it.tipo = '200'; else if (/\bnormal\b/.test(x)) it.tipo = '201'; else { var mt = x.match(/\b(?:tipo|modelo|caixa)\s+(\d{3})\b/); if (mt) it.tipo = mt[1]; else { mt = x.match(/\b(20[0-9]|30[0-9]|40[0-9])\b(?!\s*(?:por|x|mm|caixas|cx))/); if (mt && it.med.indexOf(Number(mt[1])) < 0) it.tipo = mt[1]; } }
       if (/\bonda\b/.test(x)) { var on = ondaDe(x.replace(/^.*\bonda\b/, '')); if (on) it.onda = on; }
       out.push(it);
@@ -88828,7 +88879,7 @@ window.__perTxt = function (p) {
     return out;
   }
   var TIPOS_FALA = 'Por exemplo: duzentos e um normal, duzentos meia caixa, ou chapa.';
-  function tipoDe(t) { var s = nrm(t); if (/\bchapa|\bcantoneira/.test(s)) return 'CH'; if (/\bmeia caixa\b/.test(s)) return '200'; if (/\bnormal\b/.test(s)) return '201'; var m = s.match(/\b(\d{3})\b/); if (m) return m[1]; var n = numero(s); return n && n >= 100 && n < 1000 ? String(n) : null; }
+  function tipoDe(t) { var s = falaNum(t); if (/\bchapa|\bcantoneira/.test(s)) return 'CH'; if (/\bmeia caixa\b/.test(s)) return '200'; if (/\bnormal\b/.test(s)) return '201'; var m = s.match(/(?:^|\s)(\d{3})(?=\s|$)/); if (m) return m[1]; var ln = numeros(s).filter(function (n) { return n >= 100 && n < 1000; }); return ln.length ? String(ln[0]) : null; }
   function orcOv() { return document.getElementById('ds-orc-ov'); }
   function orcResumoItem(i) { var r = orcOv() && orcOv().querySelector('[data-res="' + i + '"]'); var t = r ? String(r.innerText || '') : ''; var m = t.match(/R\$\s?[\d.,]+\s*(?:por caixa|\/\s*cx|un)/i) || t.match(/R\$\s?[\d.,]+/); return m ? m[0] : ''; }
   // 05/12: lê de volta TUDO o que está no orçamento (para conferir no carro, só ouvindo)
@@ -88856,7 +88907,7 @@ window.__perTxt = function (p) {
     if (por.length === 1) return por[0].v;
     var ms = s.match(/R\$\s?[\d.,]+/g) || []; return ms.length ? ms[ms.length - 1] : ''; }
   var WIZ_ORC = { titulo: 'Jarvis montando o orçamento…', passos: [
-    { id: 'onda', pergunta: 'Vamos lá! Qual onda você vai usar? B, C, BC ou TT?', ja: function (w) { return w.d.onda; }, ler: function (t) { var o = ondaDe(t); return o ? { v: o } : { erro: 'Não entendi a onda. Fala B, C, BC ou TT.' }; },
+    { id: 'onda', obrigatorio: true, pergunta: 'Vamos lá! Qual onda você vai usar? B, C, BC ou TT?', ja: function (w) { return w.d.onda; }, ler: function (t) { var o = ondaDe(t); return o ? { v: o } : { erro: 'Não entendi a onda. Fala B, C, BC ou TT.' }; },
       aplicar: function (o, w) { w.d.onda = o; window.dsOrc.novo(); return esperar(function () { return document.querySelector('[data-po="' + o + '"]'); }, 8000).then(function (b) { b.click(); return dormir(250); }).then(function () { return esperar(function () { var b = document.querySelector('[data-ok]'); return b && !b.disabled ? b : null; }, 3000); }).then(function (b) { b.click(); return esperar(function () { return orcOv() && orcOv().querySelector('[data-k="cliente_nome"]'); }, 8000); }).then(function () { return 'Onda ' + o + ', abri o orçamento.'; }); } },
     { id: 'cliente', pergunta: 'Para qual cliente é o orçamento?', ja: function (w) { return w.d.cliente_nome && !w.d.__cliOk ? null : null; }, pre: function (w) { var c = w.d.cliTxt; w.d.cliTxt = null; return c || null; },
       ler: function (t, w) {
@@ -88977,14 +89028,14 @@ window.__perTxt = function (p) {
   // ---------- COMPRA DE PAPELÃO ----------
   // 05/12: "compra de papelão da Adami: 200 chapas 1660 por 2620 papel CHAB21 a 3,10; 100 chapas 1200 por 1800 FCM07"
   function slotsCMP(q) {
-    var t = String(q || ''), s = nrm(t), o = {};
-    var mf = t.match(/\b(?:fornecedor|da|do|com a|com o|na|no)\s+([A-Za-zÀ-ú][A-Za-zÀ-ú0-9 .&-]{1,40}?)(?=\s*(?:,|;|:|\.|\b\d|\bde\s+\d|\bcom\b|\bchapas?\b|\bmedida|\bpapel|$))/i);
+    var t = String(q || ''), s = medFala(t), o = {};
+    var mf = t.match(/\b(?:fornecedor|da|do|com a|com o|na|no)\s+([A-Za-zÀ-ú][A-Za-zÀ-ú0-9 .&-]{1,40}?)(?=\s*(?:,|;|:|\.|\b\d|\bde\s+\d|\bcom\b|\bchapas?\b|\bmedida|\bpapel|\b(?:uma?|dois|duas|tres|três|quatro|cinco|seis|sete|oito|nove|dez|cem|cento|duzent\w*|trezent\w*|quatrocent\w*|quinhent\w*|seiscent\w*|setecent\w*|oitocent\w*|novecent\w*|mil|vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)\b|$))/i);
     if (mf && !/^(papelao|papel|chapa|chapas|compra|medida|empresa)$/i.test(nrm(mf[1]).trim())) o.fornTxt = mf[1].trim();
     var seg = s.split(/\s*(?:;|\bitem\s+(?:\d+|um|dois|tres)\b|\boutr[oa]\s+(?:item|chapa|medida)\b|\be\s+mais\b)\s*/), its = [];
     seg.forEach(function (x) {
       var mm = x.match(/(\d{3,4})\s*(?:por|x|vezes)\s*(\d{3,4})/); if (!mm) return;
       var it = { med: [Number(mm[1]), Number(mm[2])] };
-      var mq = x.match(/\b(\d[\d.]*(?:\s*mil)?|mil|cem|duzentas|trezentas|quinhentas)\s*(chapas?|folhas?|unidades)\b/); if (mq) { var qn = numero(mq[1]); if (qn) it.qtd = qn; }
+      var qn = numAntes(x, 'chapas?|folhas?|unidades'); if (qn) it.qtd = qn;
       var mp = x.match(/\b((?:fcm|chab|chadc|kkb|ad|ch|kb|fc)\s*-?\s*\d{2,3}[a-z]?)\b/) || x.match(/\bpapel\s+([a-z0-9]{3,10})\b/); if (mp) it.po = mp[1].replace(/\s|-/g, '').toUpperCase();
       var mv = x.match(/(?:\ba\s+|valor\s+(?:de\s+)?|r\$\s*|metro\s+(?:a\s+)?)(\d+[,.]\d{1,2}|\d+\s*reais(?:\s*e\s*\d+)?)/); if (mv) { var v = dinheiro(mv[1]); if (v && v < 100) it.valor = v; }
       its.push(it);
@@ -89010,7 +89061,7 @@ window.__perTxt = function (p) {
   var WIZ_CMP = { titulo: 'Jarvis montando a compra…',
     inicio: function () { if (typeof window.papelaoAbrirComprasChapas === 'function') window.papelaoAbrirComprasChapas(); else if (window.go) window.go('compras-papelao'); return esperar(function () { return document.getElementById('ccpx-body-btn-nova') || botaoTexto(/nova compra/i); }, 12000).then(function (b) { b.click(); return esperar(function () { return document.getElementById('ccpx-fornecedor-prompt-input'); }, 8000); }); },
     passos: [
-    { id: 'forn', pre: function (w) { var f = w.d.fornTxt; w.d.fornTxt = null; return f || null; }, pergunta: 'Abri a compra de papelão. Qual é o fornecedor?',
+    { id: 'forn', obrigatorio: true, pre: function (w) { var f = w.d.fornTxt; w.d.fornTxt = null; return f || null; }, pergunta: 'Abri a compra de papelão. Qual é o fornecedor?',
       ler: function (t, w) {
         var sel = document.getElementById('ccpx-fornecedor-prompt-select'), ops = sel ? Array.prototype.map.call(sel.options, function (o) { return o.value; }).filter(Boolean) : [];
         if (w.d.__fop) { if (sim(t)) { var v0 = w.d.__fop; w.d.__fop = null; return { v: v0 }; } if (nao(t)) { w.d.__fop = null; return { perguntar: 'Então fala o nome do fornecedor de novo.' }; } }
@@ -89142,9 +89193,9 @@ window.__perTxt = function (p) {
   function motivoDe(t) { var s0 = nrm(t); for (var i = 0; i < MOTIVOS.length; i++) if (MOTIVOS[i][0].test(s0)) return MOTIVOS[i][1]; return null; }
   function slotsPERDA(q) {
     var t = String(q || ''), s0 = nrm(t), o = {};
-    var mo = s0.match(/\b(?:of|ordem)\s*(?:n\w*\s*)?(\d{2,6})\b/); if (mo) o.numero = mo[1];
-    var mq = s0.match(/\b((?:\d[\d.]*|[a-z]+(?:\s+e\s+[a-z]+)?)(?:\s+mil)?)\s+(caixas|cx|pecas|unidades)\b/); if (mq) { var n = numero(mq[1]); if (n) o.qtd = n; }
-    var mm = maqDe(s0.replace(/\b(?:of|ordem)\s*(?:n\w*\s*)?\d+/, '')); if (mm) o.maq = mm;
+    var on = ofNumDe(t); if (on) o.numero = on;
+    var n = numAntes(s0, 'caixas?|cx|pecas|unidades'); if (n) o.qtd = n;
+    var mm = maqDe(s0.replace(/\b(?:of|ordem)\s*(?:n\w*\s*)?[\d.]+/, '')); if (mm) o.maq = mm;
     var mt = t.match(/\b(?:motivo|por causa d[eao]s?|porque|pois|defeito)\s*(?::|de|foi|e)?\s*(.{3,80}?)(?=\s*(?:,|;|\.|\boperador|\bna\s+(?:imp|impressora|rotativa|coladeira)|$))/i);
     if (mt) { o.motivoTxt = mt[1].trim(); o.motivo = motivoDe(mt[1]) || mt[1].trim(); } else { var mk = motivoDe(s0.replace(/\b(caixas? perdidas?|perda|perdemos|perdeu)\b/g, '')); if (mk) o.motivo = mk; }
     var mop = t.match(/\boperador(?:es|a)?\s*(?::|foi|era|e)?\s*(.{2,80}?)(?=\s*(?:;|\.|\bmotivo|\bna\s+(?:imp|impressora)|$))/i); if (mop) o.opsTxt = mop[1].trim();
@@ -89225,8 +89276,8 @@ window.__perTxt = function (p) {
   }
   var WIZ_LAUDO = { titulo: 'Jarvis montando o laudo…',
     passos: [
-    { id: 'of', ja: function (w) { return w.d.numero || null; }, pergunta: 'De qual OF é o laudo? Fala o número.',
-      ler: function (t) { var m = nrm(t).match(/(\d{2,6})/); return m ? { v: m[1] } : { erro: 'Fala o número da OF.' }; },
+    { id: 'of', obrigatorio: true, ja: function (w) { return w.d.numero || null; }, pergunta: 'De qual OF é o laudo? Fala o número.',
+      ler: function (t) { var n = numero(t); return n && n >= 10 ? { v: String(n) } : { erro: 'Fala o número da OF.' }; },
       aplicar: function (n, w) { w.d.numero = n; window.dsLaudoNovo(); var q;
         return esperar(function () { return q = document.getElementById('dlq-ofq'); }, 6000).then(function () { setVal(q, String(n)); return esperar(function () { var bs = document.querySelectorAll('#dlq-ofl [data-of]'); return Array.prototype.filter.call(bs, function (b) { return new RegExp('^OF\\s*' + n + '\\b').test((b.querySelector('b') || {}).textContent || ''); })[0]; }, 12000); })
           .then(function (b) { b.click(); return esperar(lauRaiz, 12000); })
@@ -89486,11 +89537,11 @@ window.__perTxt = function (p) {
     if (/\b(cadastr\w*|cri\w*|nov[oa]|adicion\w*|inclu\w*)\b.*\bfornecedor\b/.test(s) && !/\b(compra|orcamento)\b/.test(s)) { var mf = String(q).match(/\bfornecedor\s+(?:nov[oa]\s+)?(?:chamad[oa]\s+|de nome\s+|com o nome\s+|com nome\s+)?([A-Za-zÀ-ú0-9][A-Za-zÀ-ú0-9 .&-]{2,50})$/i); narrar('Vamos cadastrar o fornecedor. Eu pergunto e vou preenchendo.', { mudo: true }); wizIniciar(WIZ_FORN, { nome: mf && !/^(novo|nova)$/i.test(mf[1].trim()) ? mf[1].trim() : null }); return true; }
     if (/\b(cadastr\w*|cri\w*|nov[oa]|adicion\w*|inclu\w*)\b.*\bcliente\b/.test(s) && !/\b(orcamento|amostra|of)\b/.test(s)) { var mn = String(q).match(/\bcliente\s+(?:nov[oa]\s+)?(?:chamad[oa]\s+|de nome\s+|com o nome\s+|com nome\s+)?([A-Za-zÀ-ú0-9][A-Za-zÀ-ú0-9 .&-]{2,50})$/i); narrar('Vamos cadastrar o cliente. Eu pergunto e vou preenchendo.', { mudo: true }); wizIniciar(WIZ_CLI, { nome: mn && !/^(novo|nova)$/i.test(mn[1].trim()) ? mn[1].trim() : null }); return true; }
     if (/\bamostras?\b/.test(s) && /\b(faz\w*|cri\w*|nova|novo|lanc\w*|abr\w*|cadastr\w*|quero|preciso|registr\w*)\b/.test(s) && !/\b(quantas|lista|mostra|relatorio)\b/.test(s)) { var ma0 = String(q).match(/\b(?:para|pra|pro|do cliente|da cliente)\s+(?:a |o )?([A-Za-zÀ-ú0-9][A-Za-zÀ-ú0-9 .&-]{1,40})$/i); narrar('Vamos criar a amostra.', { mudo: true }); wizIniciar(WIZ_AMO, { cli: ma0 ? ma0[1].trim() : null }); return true; }
-    var mc = s.match(/\b(conclu\w*|finaliz\w*|termin\w*|da\w* baixa\w*|baixar)\b.*?\b(?:of|ordem)\s*(?:n\w*\s*)?(\d{2,6})\b/);
+    var mc = /\b(conclu\w*|finaliz\w*|termin\w*|da\w* baixa\w*|baixar)\b.*?\b(?:of|ordem)\b/.test(s) && ofNumDe(q) ? [0, 0, ofNumDe(q)] : null;
     if (mc) { narrar('Certo, vou concluir a OF ' + mc[2] + ' com você. Eu leio o que está preenchido e você confirma.', { mudo: true }); wizIniciar(WIZ_CONC, { numero: mc[2] }); return true; }
     // 05/12: perda / inconformidade e laudo falados
     var ehLau = /\blaudo\b/.test(s) && /\b(faz\w*|fac[ao]|cri\w*|nov[oa]|ger\w*|mont\w*|emit\w*|quero|preciso|abr\w*|lanc\w*)\b/.test(s) && !/\b(quantos|lista|ultimos|mostra)\b/.test(s);
-    if (ehLau) { var nl = (s.match(/\b(?:of|ordem)\s*(?:n\w*\s*)?(\d{2,6})\b/) || [])[1]; narrar('Certo, vou montar o laudo. No fim eu leio tudo para você conferir antes de salvar.', { mudo: true }); wizIniciar(WIZ_LAUDO, { numero: nl || null }); return true; }
+    if (ehLau) { var nl = ofNumDe(q); narrar('Certo, vou montar o laudo. No fim eu leio tudo para você conferir antes de salvar.', { mudo: true }); wizIniciar(WIZ_LAUDO, { numero: nl || null }); return true; }
     var ehPerda = (/\b(perd\w*|inconformidade\w*|refugo)\b/.test(s) && /\b(registr\w*|lanc\w*|anot\w*|cri\w*|nov[oa]|abr\w*|faz\w*|teve|tivemos|deu|perdemos|perdeu|perdi|quero|preciso)\b/.test(s)) && !/\b(quantas|quantos|quais|lista|mostra|relatorio|ranking|mais perd\w*|total|mes|semana)\b/.test(s);
     if (ehPerda) { var sp = slotsPERDA(q); ativ('Entendi da perda: ' + [sp.numero && 'OF ' + sp.numero, sp.qtd && sp.qtd + ' caixas', sp.maq, sp.motivo && 'motivo ' + sp.motivo, sp.opsTxt && 'operador ' + sp.opsTxt].filter(Boolean).join(' · '), 'campo');
       narrar('Certo, vou registrar a perda. Pergunto só o que faltar e no fim leio tudo para você conferir.', { mudo: true }); wizIniciar(WIZ_PERDA, sp); return true; }
