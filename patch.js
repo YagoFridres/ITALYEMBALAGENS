@@ -88870,7 +88870,7 @@ window.__perTxt = function (p) {
     if (mc) { var cn = mc[1].replace(/\b(na|no|e|em|de|do|da)\s*$/i, '').trim(); if (cn.length >= 2 && !/^(fazer|faz|mim|voce|você|ele|ela|hoje|amanha|amanhã)$/i.test(cn)) o.cliTxt = cn; }
     var mm = s.replace(/(\d)\s*mm\b/g, '$1').match(/(\d{2,4}(?:[.,]\d+)?)\s*(?:por|x|vezes)\s*(\d{2,4}(?:[.,]\d+)?)(?:\s*(?:por|x|vezes)\s*(\d{2,4}(?:[.,]\d+)?))?/);
     if (mm) o.medPre = [mm[1], mm[2], mm[3]].filter(Boolean).map(function (x) { return Number(String(x).replace(',', '.')); });
-    var it = {}, qn = numAntes(s, 'caixas?|cx|unidades|pecas'); if (qn) it.qtd = qn;
+    var it = {}, qn = numAntes(s, 'caixas|cx|unidades|pecas'); if (qn) it.qtd = qn;
     if (/\bchapas?\b/.test(s) && !/\bpapelao\b/.test(s)) it.tipo = 'CH'; else if (/\bmeia caixa\b/.test(s)) it.tipo = '200'; else if (/\bnormal\b/.test(s)) it.tipo = '201'; else { var mt = s.match(/\b(?:tipo|modelo|caixa)\s+(\d{3})\b/) || s.match(/\b(20[0-9]|30[0-9]|40[0-9])\b(?!\s*(?:por|x|mm))/); if (mt && !(o.medPre || []).some(function (n) { return String(n) === mt[1]; })) it.tipo = mt[1]; }
     if (it.qtd || it.tipo) o.itens = [it];
     if (/\b(margem|comiss\w*|impost\w*|custo fixo|frete|quilometr\w*|km|valor da onda)\b/.test(s)) o.parTxt = t.replace(/^.*?(?=\b(margem|comiss|impost|custo fixo|frete|quil|km|valor da onda))/i, '');
@@ -88888,7 +88888,7 @@ window.__perTxt = function (p) {
     seg.forEach(function (x) {
       x = medFala(x); var mm = x.match(/(\d{2,4}(?:[.,]\d+)?)\s*(?:por|x|vezes)\s*(\d{2,4}(?:[.,]\d+)?)(?:\s*(?:por|x|vezes)\s*(\d{2,4}(?:[.,]\d+)?))?/); if (!mm) return;
       var it = { med: [mm[1], mm[2], mm[3]].filter(Boolean).map(function (v) { return Number(String(v).replace(',', '.')); }) };
-      var qn = numAntes(x, 'caixas?|cx|unidades|pecas'); if (qn) it.qtd = qn;
+      var qn = numAntes(x, 'caixas|cx|unidades|pecas'); if (qn) it.qtd = qn;
       if (/\bchapas?\b/.test(x)) it.tipo = 'CH'; else if (/\bmeia caixa\b/.test(x)) it.tipo = '200'; else if (/\bnormal\b/.test(x)) it.tipo = '201'; else { var mt = x.match(/\b(?:tipo|modelo|caixa)\s+(\d{3})\b/); if (mt) it.tipo = mt[1]; else { mt = x.match(/\b(20[0-9]|30[0-9]|40[0-9])\b(?!\s*(?:por|x|mm|caixas|cx))/); if (mt && it.med.indexOf(Number(mt[1])) < 0) it.tipo = mt[1]; } }
       if (/\bonda\b/.test(x)) { var on = ondaDe(x.replace(/^.*\bonda\b/, '')); if (on) it.onda = on; }
       out.push(it);
