@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204232256';
-const SW_RUNTIME_VERSION = '20261204232256';
+const PATCH_RUNTIME_VERSION = '20261204232332';
+const SW_RUNTIME_VERSION = '20261204232332';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36107,7 +36107,8 @@ async function _jvSimularFila(a, c) {
   const fila = l.filter((o) => !o.deleted_at && _jvSituacao(o, hoje) !== 'concluida' && !/cancel/i.test(o.status || '') && _jvMaqPrincipal(o) && _jvMaqChave(_jvMaqPrincipal(o)) === k);
   if (!fila.length) return { erro: 'não achei OFs em aberto nessa máquina', maquina: a.maquina };
   const fx = (v) => { if (v == null) return ''; if (typeof v === 'object') v = JSON.stringify(v); return String(v).replace(/[\[\]"{}]/g, '').trim().toUpperCase(); };
-  const set = (o) => [fx(o.tipo_caixa || o.tipo), fx(o.chp) || ((o.caixa_comprimento || o.dim_comprimento) ? [o.caixa_comprimento || o.dim_comprimento, o.caixa_largura || o.dim_largura, o.caixa_altura || o.dim_altura].join('x') : ''), fx(o.cores_impressao), fx(o.gramatura_id) ? 'papel ' + fx(o.gramatura_id).slice(0, 8) : ''].filter(Boolean).join('|') || '—';
+  const cores = (o) => { let v = o.cores_impressao; if (typeof v === 'string') { try { v = JSON.parse(v); } catch (_) { return fx(v); } } return Array.isArray(v) ? v.map((x) => fx(x && (x.nome || x.cor || x))).filter(Boolean).sort().join('+') : fx(v); };
+  const set = (o) => [fx(o.tipo_caixa || o.tipo), cores(o)].filter(Boolean).join(' · ') || '—'; // preparação da impressora: tipo + cores (clichê/tinta)
   const urg = (o) => o.urg === true || o.urg === 'true' || o.urgente === true;
   const ent = (o) => String(o.data_entrega || o.ent || '9999-12-31').slice(0, 10);
   const atual = fila.slice().sort((x, y) => (Number(x.ordem_maquina || x.prioridade_ordem || 9e9) - Number(y.ordem_maquina || y.prioridade_ordem || 9e9)) || ent(x).localeCompare(ent(y)));
