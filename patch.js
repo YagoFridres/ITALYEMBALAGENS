@@ -88196,7 +88196,7 @@ window.__perTxt = function (p) {
       + '<div class="djv-minibar"><b data-minitit>Jarvis</b><button type="button" class="djv-ic djv-mic" data-mic title="Falar / interromper"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg></button><button type="button" class="djv-ic" data-x="maxi" title="Abrir"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button><button type="button" class="djv-ic fechar" data-x="fechar" title="Fechar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>'
       + '<div class="djv-corpo"><aside class="djv-areas"><h4>Atalhos</h4>' + AREAS.map(function (a) { return '<section><h5>' + esc(a[1]) + '</h5>' + a[2].map(function (q) { return '<button type="button" class="djv-ex" data-q="' + esc(q) + '">' + esc(q) + '</button>'; }).join('') + '</section>'; }).join('')
       + '<button type="button" class="djv-ex djv-ia-bt" data-x="avisos">Avisos para usuários</button><button type="button" class="djv-ex djv-ia-bt" data-x="mem">Memória e automações</button><button type="button" class="djv-ex djv-ia-bt" data-x="lab">Laboratório de inteligência</button><button type="button" class="djv-ex djv-ia-bt" data-x="ia">Configurar inteligência</button></aside>'
-      + '<main class="djv-chat"><div class="djv-msgs" data-msgs></div><form class="djv-input" data-form><textarea rows="1" placeholder="Pergunte ou peça qualquer coisa…" data-txt></textarea><input type="file" accept="image/*" data-arq hidden><button type="button" class="djv-mic djv-anexo" data-anexo title="Mandar foto da OF / pedido"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3"/></svg></button><button type="button" class="djv-mic" data-mic title="Falar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg></button><button type="submit" class="djv-enviar" title="Enviar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></form></main>'
+      + '<main class="djv-chat"><div class="djv-msgs" data-msgs></div><form class="djv-input" data-form><textarea rows="1" placeholder="Pergunte ou peça qualquer coisa…" data-txt></textarea><button type="button" class="djv-mic" data-mic title="Falar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg></button><button type="submit" class="djv-enviar" title="Enviar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></form></main>'
       + '<aside class="djv-painel" data-painel><div class="djv-ph"><b>Resultados</b></div><div class="djv-pc" data-pc></div></aside>'
       + '<aside class="djv-ativ" data-ativ><div class="djv-ph"><b>Atividade</b><small>o que o Jarvis fez de verdade</small></div><ol class="djv-al" data-al></ol></aside></div>'
       + '<nav class="djv-tabs"><button type="button" data-x="tab-chat" class="on"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z"/></svg><span>Chat</span></button><button type="button" data-x="tab-voz"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg><span>Voz</span></button><button type="button" data-x="ativ"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span>Atividade</span></button></nav>';
@@ -88206,8 +88206,7 @@ window.__perTxt = function (p) {
     txt.addEventListener('input', function () { txt.style.height = 'auto'; txt.style.height = Math.min(140, txt.scrollHeight) + 'px'; });
     txt.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar(txt.value); } });
     d.querySelector('[data-form]').addEventListener('submit', function (e) { e.preventDefault(); enviar(txt.value); });
-    var arqIn = d.querySelector('[data-arq]'); d.querySelector('[data-anexo]').addEventListener('click', function () { arqIn.click(); });
-    arqIn.addEventListener('change', function () { var f = arqIn.files && arqIn.files[0]; arqIn.value = ''; if (f) lerImagemOF(f); });
+
     d.addEventListener('click', function (e) {
       if (d.classList.contains('mini') && e.target.closest('.djv-msgs') && !e.target.closest('button')) { d.classList.remove('mini'); document.documentElement.classList.add('djv-on'); render(); return; }
       var b = e.target.closest('[data-q],[data-x],[data-acao],[data-copiar],[data-imprimir],[data-ver],[data-mic],[data-exec],[data-senha],[data-fim],[data-fb]'); if (!b) return;
@@ -88807,12 +88806,48 @@ window.__perTxt = function (p) {
     if (/\bchapas?\b/.test(s) && !/\bpapelao\b/.test(s)) it.tipo = 'CH'; else if (/\bmeia caixa\b/.test(s)) it.tipo = '200'; else if (/\bnormal\b/.test(s)) it.tipo = '201'; else { var mt = s.match(/\b(?:tipo|modelo|caixa)\s+(\d{3})\b/) || s.match(/\b(20[0-9]|30[0-9]|40[0-9])\b(?!\s*(?:por|x|mm))/); if (mt && !(o.medPre || []).some(function (n) { return String(n) === mt[1]; })) it.tipo = mt[1]; }
     if (it.qtd || it.tipo) o.itens = [it];
     if (/\b(margem|comiss\w*|impost\w*|custo fixo|frete|quilometr\w*|km|valor da onda)\b/.test(s)) o.parTxt = t.replace(/^.*?(?=\b(margem|comiss|impost|custo fixo|frete|quil|km|valor da onda))/i, '');
+    // 05/12: vários itens ("item 1 … item 2 …", "outra caixa …", "; …") — cada um com tipo, quantidade, medidas e onda
+    var multi = itensORC(s); if (multi.length > 1) { o.itens = multi; o.medPre = null; o.itensFixos = true; }
+    else if (o.medPre && o.itens && o.itens[0]) { o.itens[0].med = o.medPre; o.itensFixos = true; } else if (o.medPre) { o.itens = [{ med: o.medPre }]; o.itensFixos = true; }
+    var mn = s.match(/\bnome\s+(?:do orcamento\s+|dele\s+)?(?:de|como|e|:)?\s*([a-z0-9][a-z0-9 .-]{1,50}?)(?=\s*(?:,|;|\.|\bobserva|\be\s+(?:salv|ger|mand|envi)|\bmargem|\bcomiss|$))/); if (mn) o.nome = mn[1].trim().replace(/(^|\s)\S/g, function (x) { return x.toUpperCase(); });
+    var mo = t.match(/\bobserva\w*\s*(?:de|:|que)?\s*(.{3,160}?)(?=\s*(?:\be\s+(?:salv|ger|mand|envi)\w*|$))/i); if (mo) o.obs = mo[1].trim();
     return o;
+  }
+  function itensORC(s) {
+    var seg = s.split(/\s*(?:;|\bitem\s+(?:\d+|um|dois|tres|quatro|cinco)\b|\b(?:primeir[oa]|segund[oa]|terceir[oa]|quart[oa])\s+(?:item|caixa)\b|\boutr[oa]\s+(?:item|caixa|medida)\b|\bmais\s+uma\s+caixa\b|\be\s+outr[oa]\b)\s*/).filter(function (x) { return x && x.trim(); });
+    var out = [];
+    seg.forEach(function (x) {
+      var mm = x.replace(/(\d)\s*mm\b/g, '$1').match(/(\d{2,4}(?:[.,]\d+)?)\s*(?:por|x|vezes)\s*(\d{2,4}(?:[.,]\d+)?)(?:\s*(?:por|x|vezes)\s*(\d{2,4}(?:[.,]\d+)?))?/); if (!mm) return;
+      var it = { med: [mm[1], mm[2], mm[3]].filter(Boolean).map(function (v) { return Number(String(v).replace(',', '.')); }) };
+      var mq = x.match(/\b(\d[\d.]*(?:\s*mil)?|mil|dois mil|tres mil|cinco mil|dez mil)\s*(caixas|cx|unidades|pecas)\b/); if (mq) { var qn = numero(mq[1]); if (qn) it.qtd = qn; }
+      if (/\bchapas?\b/.test(x)) it.tipo = 'CH'; else if (/\bmeia caixa\b/.test(x)) it.tipo = '200'; else if (/\bnormal\b/.test(x)) it.tipo = '201'; else { var mt = x.match(/\b(?:tipo|modelo|caixa)\s+(\d{3})\b/) || x.match(/\b(20[0-9]|30[0-9]|40[0-9])\b(?!\s*(?:por|x|mm|caixas|cx))/); if (mt && it.med.indexOf(Number(mt[1])) < 0) it.tipo = mt[1]; }
+      if (/\bonda\b/.test(x)) { var on = ondaDe(x.replace(/^.*\bonda\b/, '')); if (on) it.onda = on; }
+      out.push(it);
+    });
+    return out;
   }
   var TIPOS_FALA = 'Por exemplo: duzentos e um normal, duzentos meia caixa, ou chapa.';
   function tipoDe(t) { var s = nrm(t); if (/\bchapa|\bcantoneira/.test(s)) return 'CH'; if (/\bmeia caixa\b/.test(s)) return '200'; if (/\bnormal\b/.test(s)) return '201'; var m = s.match(/\b(\d{3})\b/); if (m) return m[1]; var n = numero(s); return n && n >= 100 && n < 1000 ? String(n) : null; }
   function orcOv() { return document.getElementById('ds-orc-ov'); }
   function orcResumoItem(i) { var r = orcOv() && orcOv().querySelector('[data-res="' + i + '"]'); var t = r ? String(r.innerText || '') : ''; var m = t.match(/R\$\s?[\d.,]+\s*(?:por caixa|\/\s*cx|un)/i) || t.match(/R\$\s?[\d.,]+/); return m ? m[0] : ''; }
+  // 05/12: lê de volta TUDO o que está no orçamento (para conferir no carro, só ouvindo)
+  function resumoOrcamento() {
+    var ov = orcOv(); if (!ov) return 'Pronto!';
+    var g = function (sel) { var e = ov.querySelector(sel); if (!e) return ''; if (e.tagName === 'SELECT') { var o = e.options[e.selectedIndex]; return o ? (o.text || e.value) : ''; } return String(e.value || '').trim(); };
+    var E = null; try { E = window.dsOrc.estado(); } catch (_) {}
+    var n = ov.querySelectorAll('[data-it$="|qtd"]').length, lin = [];
+    lin.push('📋 Conferência do orçamento:');
+    lin.push('• Cliente · ' + (g('[data-k="cliente_nome"]') || '—') + (g('[data-k="nome"]') ? ' · nome ' + g('[data-k="nome"]') : ''));
+    for (var i = 0; i < n; i++) {
+      var tp = g('[data-it="' + i + '|tipo"]'), q = g('[data-it="' + i + '|qtd"]'), c = g('[data-it="' + i + '|comp"]'), l = g('[data-it="' + i + '|larg"]'), a = g('[data-it="' + i + '|alt"]');
+      var on = E && E.itens && E.itens[i] && E.itens[i].onda ? ' · onda ' + E.itens[i].onda : (i === 0 && E && E.ondas && E.ondas.length === 1 ? ' · onda ' + E.ondas[0] : '');
+      var par = ['mg', 'cvend', 'imp', 'cf', 'km'].map(function (k) { var el = parEl(i, k); return el ? PAR_NOMES[k] + ' ' + parFmt(k, el.value) : ''; }).filter(Boolean).join(', ');
+      lin.push('• Item ' + (i + 1) + ' · ' + (tp || '—') + on + ' · ' + (q ? Number(q).toLocaleString('pt-BR') + ' caixas' : 'sem quantidade') + ' · ' + [c, l, a].filter(Boolean).join(' × ') + ' mm · ' + (orcResumoItem(i) || 'sem preço') + (par ? '\n   (' + par + ')' : ''));
+    }
+    var ob = g('[data-k="obs"]'); if (ob) lin.push('• Observação · ' + ob);
+    var tt = orcTotal(); if (tt) lin.push('• Total · ' + tt);
+    return lin.join('\n');
+  }
   function orcTotal() { var t = orcOv() && orcOv().querySelector('[data-tots]'); var s = t ? String(t.innerText || '') : ''; var ms = s.match(/R\$\s?[\d.,]+/g) || []; return ms.length ? ms[ms.length - 1] : ''; }
   var WIZ_ORC = { titulo: 'Jarvis montando o orçamento…', passos: [
     { id: 'onda', pergunta: 'Vamos lá! Qual onda você vai usar? B, C, BC ou TT?', ja: function (w) { return w.d.onda; }, ler: function (t) { var o = ondaDe(t); return o ? { v: o } : { erro: 'Não entendi a onda. Fala B, C, BC ou TT.' }; },
@@ -88834,9 +88869,9 @@ window.__perTxt = function (p) {
       ler: function (t) { var v = tipoDe(t); return v ? { v: v } : { erro: 'Não peguei o tipo. ' + TIPOS_FALA }; },
       aplicar: function (v, w) { var sel = orcOv().querySelector('[data-it="' + w.item + '|tipo"]'); if (sel && Array.prototype.some.call(sel.options, function (o) { return o.value === v; })) { setVal(sel, v); w.d.__ch = v === 'CH'; return dormir(400).then(function () { return 'Tipo ' + (v === 'CH' ? 'chapa' : v) + '.'; }); } return 'Não tenho o tipo ' + v + ' na lista, deixei o padrão.'; } },
     Object.assign(perguntaNumero('qtd', 'Quantas caixas?', function (n, w) { setVal(orcOv().querySelector('[data-it="' + w.item + '|qtd"]'), String(n)); return n.toLocaleString('pt-BR') + ' caixas.'; }, false, 1), { ja: function (w) { var it = (w.d.itens || [])[w.item]; return it && it.qtd; } }),
-    { id: 'comp', ja: function (w) { return w.d.medPre || null; }, pergunta: 'Qual o comprimento, em milímetros? Pode falar as três medidas juntas, tipo 300 por 200 por 150.',
+    { id: 'comp', ja: function (w) { var it = (w.d.itens || [])[w.item]; return (it && it.med) || w.d.medPre || null; }, pergunta: 'Qual o comprimento, em milímetros? Pode falar as três medidas juntas, tipo 300 por 200 por 150.',
       ler: function (t) { var l = medidasDe(t); return l.length ? { v: l } : { erro: 'Não peguei a medida. Fala o comprimento em milímetros.' }; },
-      aplicar: function (l, w) { w.d.medPre = null; var ov = orcOv(), i = w.item, ks = ['comp', 'larg', 'alt'], fala = []; w.d.__med = l.length; ks.forEach(function (k, j) { if (l[j] != null) { var el = ov.querySelector('[data-it="' + i + '|' + k + '"]'); if (el) { setVal(el, String(l[j])); fala.push(l[j]); } } }); return dormir(300).then(function () { return fala.join(' por ') + ' milímetros.'; }); } },
+      aplicar: function (l, w) { w.d.medPre = null; var itx = (w.d.itens || [])[w.item]; if (itx) itx.med = null; var ov = orcOv(), i = w.item, ks = ['comp', 'larg', 'alt'], fala = []; w.d.__med = l.length; ks.forEach(function (k, j) { if (l[j] != null) { var el = ov.querySelector('[data-it="' + i + '|' + k + '"]'); if (el) { setVal(el, String(l[j])); fala.push(l[j]); } } }); return dormir(300).then(function () { return fala.join(' por ') + ' milímetros.'; }); } },
     perguntaNumero('larg', 'E a largura?', function (n, w) { setVal(orcOv().querySelector('[data-it="' + w.item + '|larg"]'), String(n)); w.d.__med = 2; return 'Largura ' + n + '.'; }, false, 1),
     perguntaNumero('alt', 'E a altura?', function (n, w) { setVal(orcOv().querySelector('[data-it="' + w.item + '|alt"]'), String(n)); w.d.__med = 3; return 'Altura ' + n + '.'; }, false, 1),
     { id: 'resitem', auto: function (w) { return dormir(700).then(function () { var v = orcResumoItem(w.item); var base = 'Calculei o item ' + (w.item + 1) + (v ? ': ' + v : '') + '.';
@@ -88849,12 +88884,13 @@ window.__perTxt = function (p) {
         var u = r.ultimos[0], BRL = function (n) { return Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 4 }); };
         return base + ' 💡 ' + (x.cli ? 'Esse cliente já teve' : 'Já tivemos') + ' medida parecida: ' + (u.of ? 'OF ' + u.of : 'orçamento ' + u.orcamento) + ' (' + (u.medidas || '') + (u.onda ? ', onda ' + u.onda : '') + (x.cli ? '' : ', ' + u.cliente) + ', ' + u.data.split('-').reverse().join('/') + ') a ' + BRL(u.valor_unitario) + (r.encontrados > 1 ? '; em ' + r.encontrados + ' parecidos o preço foi de ' + BRL(r.minimo) + ' a ' + BRL(r.maximo) : '') + '.';
       }).catch(function () { return base; }); }); } },
-    { id: 'mais', pergunta: 'Quer adicionar outro item?', ler: function (t) { if (sim(t) || /\b(mais|outro|adiciona)\b/.test(nrm(t))) return { v: true }; if (nao(t)) return { v: false }; return { erro: 'Quer outro item? Responda sim ou não.' }; },
-      aplicar: function (v, w) { w.d.__mais = v; } },
-    { id: 'ondaitem', se: function (w) { return w.d.__mais; }, pergunta: 'Qual a onda desse novo item?', ler: function (t) { var o = ondaDe(t); return o ? { v: o } : { erro: 'Fala B, C, BC ou TT.' }; },
+    { id: 'mais', ja: function (w) { if (w.d.itens && w.d.itens.length > w.item + 1) return 'sim'; if (w.d.itensFixos) return 'nao'; return null; }, pergunta: 'Quer adicionar outro item?', ler: function (t) { if (sim(t) || /\b(mais|outro|adiciona)\b/.test(nrm(t))) return { v: true }; if (nao(t)) return { v: false }; return { erro: 'Quer outro item? Responda sim ou não.' }; },
+      aplicar: function (v, w) { w.d.__mais = v === true || v === 'sim'; return v === 'sim' ? 'Agora o item ' + (w.item + 2) + '.' : ''; } },
+    { id: 'ondaitem', se: function (w) { return w.d.__mais; }, ja: function (w) { var it = (w.d.itens || [])[w.item + 1]; return it ? (it.onda || w.d.onda) : null; }, pergunta: 'Qual a onda desse novo item?', ler: function (t) { var o = ondaDe(t); return o ? { v: o } : { erro: 'Fala B, C, BC ou TT.' }; },
       aplicar: function (o, w) { var ov = orcOv(); ov.querySelector('[data-add]').click(); return esperar(function () { return ov.querySelector('.doe-io-pop [data-pio="' + o + '"]'); }, 4000).then(function (b) { b.click(); return dormir(200); }).then(function () { ov.querySelector('.doe-io-pop [data-pio-ok]').click(); w.item++; w.d.__med = 0; return esperar(function () { return ov.querySelector('[data-it="' + w.item + '|comp"]'); }, 4000); }).then(function () { var k = w.def.passos.findIndex(function (x) { return x.id === 'tipo'; }); w.i = k - 1; return 'Item ' + (w.item + 1) + ', onda ' + o + '.'; }); } },
     perguntaLivre('obs', 'Alguma observação para sair no orçamento, como prazo ou pagamento? Se não, diga não.', function (v) { if (nao(v)) return ''; setVal(orcOv().querySelector('[data-k="obs"]'), v); return 'Observação anotada.'; }, true),
-    { id: 'fim', pergunta: function () { var t = orcTotal(); return 'Pronto!' + (t ? ' O total ficou ' + t + '.' : '') + ' Quer que eu salve, salve e gere o PDF, ou salve e envie por e-mail? Ou diga não para deixar sem salvar.'; },
+    { id: 'extrasFala', auto: function (w) { var ov = orcOv(), f = []; if (!ov) return ''; if (w.d.nome) { setVal(ov.querySelector('[data-k="nome"]'), w.d.nome); f.push('nome ' + w.d.nome); w.d.nome = null; } if (w.d.obs) { setVal(ov.querySelector('[data-k="obs"]'), w.d.obs); f.push('observação'); w.d.obs = null; } return f.length ? 'Coloquei ' + f.join(' e ') + '.' : ''; } },
+    { id: 'fim', pergunta: function (w) { return resumoOrcamento() + '\nEstá tudo certo? Quer que eu salve, salve e gere o PDF, ou salve e envie por e-mail? Se algo estiver errado, diga voltar ou me fale o que mudar. Ou diga não para deixar sem salvar.'; },
       ler: function (t) { var s = nrm(t); if (/e-?mail|email|manda/.test(s)) return { v: 'email' }; if (/pdf|imprim/.test(s)) return { v: 'pdf' }; if (/salv|grava|sim|pode/.test(s)) return { v: 'salvar' }; if (nao(t)) return { v: 'ver' }; return { erro: 'Salvar, PDF, e-mail ou não?' }; },
       aplicar: function (o) { return finalizar('orc|' + o).then(function () { return ''; }); } }
   ] };
@@ -88932,35 +88968,68 @@ window.__perTxt = function (p) {
   WIZ_ORC.passos.forEach(function (p) { if (p.id === 'larg') p.se = function (w) { return (w.d.__med || 0) < 2; }; if (p.id === 'alt') p.se = function (w) { return (w.d.__med || 0) < 3 && !w.d.__ch; }; if (p.id === 'cliente') p.ja = null; });
 
   // ---------- COMPRA DE PAPELÃO ----------
+  // 05/12: "compra de papelão da Adami: 200 chapas 1660 por 2620 papel CHAB21 a 3,10; 100 chapas 1200 por 1800 FCM07"
+  function slotsCMP(q) {
+    var t = String(q || ''), s = nrm(t), o = {};
+    var mf = t.match(/\b(?:fornecedor|da|do|com a|com o|na|no)\s+([A-Za-zÀ-ú][A-Za-zÀ-ú0-9 .&-]{1,40}?)(?=\s*(?:,|;|:|\.|\b\d|\bde\s+\d|\bcom\b|\bchapas?\b|\bmedida|\bpapel|$))/i);
+    if (mf && !/^(papelao|papel|chapa|chapas|compra|medida|empresa)$/i.test(nrm(mf[1]).trim())) o.fornTxt = mf[1].trim();
+    var seg = s.split(/\s*(?:;|\bitem\s+(?:\d+|um|dois|tres)\b|\boutr[oa]\s+(?:item|chapa|medida)\b|\be\s+mais\b)\s*/), its = [];
+    seg.forEach(function (x) {
+      var mm = x.match(/(\d{3,4})\s*(?:por|x|vezes)\s*(\d{3,4})/); if (!mm) return;
+      var it = { med: [Number(mm[1]), Number(mm[2])] };
+      var mq = x.match(/\b(\d[\d.]*(?:\s*mil)?|mil|cem|duzentas|trezentas|quinhentas)\s*(chapas?|folhas?|unidades)\b/); if (mq) { var qn = numero(mq[1]); if (qn) it.qtd = qn; }
+      var mp = x.match(/\b((?:fcm|chab|chadc|kkb|ad|ch|kb|fc)\s*-?\s*\d{2,3}[a-z]?)\b/) || x.match(/\bpapel\s+([a-z0-9]{3,10})\b/); if (mp) it.po = mp[1].replace(/\s|-/g, '').toUpperCase();
+      var mv = x.match(/(?:\ba\s+|valor\s+(?:de\s+)?|r\$\s*|metro\s+(?:a\s+)?)(\d+[,.]\d{1,2}|\d+\s*reais(?:\s*e\s*\d+)?)/); if (mv) { var v = dinheiro(mv[1]); if (v && v < 100) it.valor = v; }
+      its.push(it);
+    });
+    if (its.length) { o.itens = its; o.itensFixos = true; }
+    return o;
+  }
+  function resumoCompra() {
+    var sh = cmpShell(); if (!sh) return 'Pronto, a compra está montada.';
+    var rows = sh.querySelectorAll('[data-ccpx-item-row]'), lin = ['📋 Conferência da compra:'];
+    var fi = document.querySelector('.ccpx-fs-shell [data-ccpx-fornecedor], #ccpx-fornecedor-nome, .ccpx-fs-shell .ccpx-forn-nome'); lin.push('• Fornecedor · ' + ((fi && (fi.value || fi.textContent) || '').trim() || (S.wiz && S.wiz.d.__fornNome) || '—'));
+    Array.prototype.forEach.call(rows, function (r, i) {
+      var g = function (f) { var e = r.querySelector('[data-field="' + f + '"]'); return e ? String(e.value || '').trim() : ''; };
+      var vl = r.querySelector('[data-field*="valor"],[data-field*="preco"]');
+      lin.push('• Item ' + (i + 1) + ' · ' + (g('quantidade') || '?') + ' chapas · ' + g('largura') + ' × ' + g('comprimento') + ' mm' + (g('po') ? ' · papel ' + g('po') : '') + (vl && vl.value ? ' · R$ ' + vl.value + ' o m²' : ''));
+    });
+    var t = document.getElementById('ccpx-total-geral'); if (t && /[1-9]/.test(t.textContent)) lin.push('• Total · ' + t.textContent.trim());
+    return lin.join('\n');
+  }
   function cmpShell() { return document.querySelector('.ccpx-fs-shell'); }
   function cmpRow(i) { var sh = cmpShell(); return sh && sh.querySelectorAll('[data-ccpx-item-row]')[i]; }
   var WIZ_CMP = { titulo: 'Jarvis montando a compra…',
     inicio: function () { if (typeof window.papelaoAbrirComprasChapas === 'function') window.papelaoAbrirComprasChapas(); else if (window.go) window.go('compras-papelao'); return esperar(function () { return document.getElementById('ccpx-body-btn-nova') || botaoTexto(/nova compra/i); }, 12000).then(function (b) { b.click(); return esperar(function () { return document.getElementById('ccpx-fornecedor-prompt-input'); }, 8000); }); },
     passos: [
-    { id: 'forn', pergunta: 'Abri a compra de papelão. Qual é o fornecedor?',
+    { id: 'forn', pre: function (w) { var f = w.d.fornTxt; w.d.fornTxt = null; return f || null; }, pergunta: 'Abri a compra de papelão. Qual é o fornecedor?',
       ler: function (t, w) {
         var sel = document.getElementById('ccpx-fornecedor-prompt-select'), ops = sel ? Array.prototype.map.call(sel.options, function (o) { return o.value; }).filter(Boolean) : [];
         if (w.d.__fop) { if (sim(t)) { var v0 = w.d.__fop; w.d.__fop = null; return { v: v0 }; } if (nao(t)) { w.d.__fop = null; return { perguntar: 'Então fala o nome do fornecedor de novo.' }; } }
-        var p = parecidos(t, ops); if (p.length) { w.d.__fop = p[0]; return { perguntar: 'É a ' + p[0] + '?' }; }
+        var pa = acharCliente(t, ops.map(function (x) { return { nome: x }; })); if (pa.length && pa[0].__sc >= 84 && (!pa[1] || pa[1].__sc <= pa[0].__sc - 10)) { w.d.__fop = null; return { v: pa[0].nome }; }
+        var p = pa.length ? pa.map(function (x) { return x.nome; }) : parecidos(t, ops); if (p.length) { w.d.__fop = p[0]; return { perguntar: 'É a ' + p[0] + '?' }; }
         w.d.__fop = String(t).trim().toUpperCase(); return { perguntar: 'Não achei nos já usados. Uso o fornecedor ' + w.d.__fop + '?' };
       },
-      aplicar: function (nome) { setVal(document.getElementById('ccpx-fornecedor-prompt-input'), nome); return dormir(300).then(function () { document.getElementById('ccpx-fornecedor-prompt-next').click(); return esperar(function () { return cmpRow(0); }, 10000); }).then(function () { return 'Fornecedor ' + nome + '.'; }); } },
+      aplicar: function (nome, w) { w.d.__fornNome = nome; setVal(document.getElementById('ccpx-fornecedor-prompt-input'), nome); return dormir(300).then(function () { document.getElementById('ccpx-fornecedor-prompt-next').click(); return esperar(function () { return cmpRow(0); }, 10000); }).then(function () { return 'Fornecedor ' + nome + '.'; }); } },
     { id: 'item', auto: function (w) { return 'Item ' + (w.item + 1) + '.'; } },
-    { id: 'medida', ja: function (w) { if (w.item === 0 && w.d.__medPre) { var m = w.d.__medPre; w.d.__medPre = null; return m; } return null; }, pergunta: 'Qual a medida da chapa? Largura por comprimento, em milímetros.', ler: function (t) { var l = medidasDe(t); return l.length >= 2 ? { v: l } : (l.length === 1 ? { v: l } : { erro: 'Fala largura por comprimento, por exemplo 1660 por 2620.' }); },
-      aplicar: function (l, w) { var r = cmpRow(w.item); setVal(r.querySelector('[data-field="largura"]'), String(l[0])); if (l[1]) setVal(r.querySelector('[data-field="comprimento"]'), String(l[1])); w.d.__l = l; return dormir(250).then(function () { return l[1] ? perguntaServidor('tem chapa ' + l[0] + 'x' + l[1]).then(function (j) { var t = String(j && j.resposta || '').split('\n')[0].replace(/^[^\wÀ-ú]+/, ''); return 'Chapa ' + l[0] + ' por ' + l[1] + '. ' + (t ? 'No estoque: ' + t + '.' : ''); }).catch(function () { return 'Chapa ' + l[0] + ' por ' + l[1] + '.'; }) : 'Largura ' + l[0] + '.'; }); } },
+    { id: 'medida', ja: function (w) { var it = (w.d.itens || [])[w.item]; if (it && it.med) return it.med; return w.item === 0 && w.d.__medPre ? w.d.__medPre : null; }, pergunta: 'Qual a medida da chapa? Largura por comprimento, em milímetros.', ler: function (t) { var l = medidasDe(t); return l.length >= 2 ? { v: l } : (l.length === 1 ? { v: l } : { erro: 'Fala largura por comprimento, por exemplo 1660 por 2620.' }); },
+      aplicar: function (l, w) { w.d.__medPre = null; var itx = (w.d.itens || [])[w.item]; if (itx) itx.med = null; var r = cmpRow(w.item); setVal(r.querySelector('[data-field="largura"]'), String(l[0])); if (l[1]) setVal(r.querySelector('[data-field="comprimento"]'), String(l[1])); w.d.__l = l; return dormir(250).then(function () { return l[1] ? perguntaServidor('tem chapa ' + l[0] + 'x' + l[1]).then(function (j) { var t = String(j && j.resposta || '').split('\n')[0].replace(/^[^\wÀ-ú]+/, ''); return 'Chapa ' + l[0] + ' por ' + l[1] + '. ' + (t ? 'No estoque: ' + t + '.' : ''); }).catch(function () { return 'Chapa ' + l[0] + ' por ' + l[1] + '.'; }) : 'Largura ' + l[0] + '.'; }); } },
     perguntaNumero('comp', 'E o comprimento?', function (n, w) { setVal(cmpRow(w.item).querySelector('[data-field="comprimento"]'), String(n)); w.d.__l = [w.d.__l[0], n]; return 'Comprimento ' + n + '.'; }, false, 10),
     perguntaLivre('po', 'Qual o papel, a nomenclatura? Se não tiver, diga pular.', function (v, w) { if (nao(v)) return ''; var el = cmpRow(w.item).querySelector('[data-field="po"]'); if (el) setVal(el, String(v).toUpperCase().replace(/\s+/g, '')); return 'Papel ' + v + '.'; }, true),
     perguntaNumero('qtd', 'Quantas chapas?', function (n, w) { setVal(cmpRow(w.item).querySelector('[data-field="quantidade"]'), String(n)); return n.toLocaleString('pt-BR') + ' chapas.'; }, false, 1),
     { id: 'valor', se: function (w) { var r = cmpRow(w.item); return !!(r && r.querySelector('[data-field*="valor"],[data-field*="preco"]')); }, opcional: true, pergunta: 'Qual o valor do metro quadrado? Se não souber, diga pular.',
       ler: function (t) { var v = dinheiro(t); return v ? { v: v } : { erro: 'Fala o valor, por exemplo três reais e dez.' }; },
       aplicar: function (v, w) { var el = cmpRow(w.item).querySelector('[data-field*="valor"],[data-field*="preco"]'); setVal(el, String(v).replace('.', ',')); return 'Valor ' + v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) + '.'; } },
-    { id: 'mais', pergunta: 'Mais algum item nessa compra?', ler: function (t) { if (sim(t) || /\b(mais|outro)\b/.test(nrm(t))) return { v: true }; if (nao(t)) return { v: false }; return { erro: 'Sim ou não?' }; },
-      aplicar: function (v, w) { if (!v) return ''; var sh = cmpShell(), add = sh.querySelector('#ccpx-add-item') || document.getElementById('ccpx-add-item'); add.click(); w.item++; return esperar(function () { return cmpRow(w.item); }, 4000).then(function () { var k = w.def.passos.findIndex(function (x) { return x.id === 'item'; }); w.i = k - 1; return ''; }); } },
-    { id: 'fim', pergunta: function () { var t = document.getElementById('ccpx-total-geral'); return 'Pronto, a compra está montada' + (t && /[1-9]/.test(t.textContent) ? ', total ' + t.textContent.trim() : '') + '. Quer que eu salve, abra para imprimir em PDF, ou salve e envie por e-mail ao fornecedor? Ou diga não para deixar sem salvar.'; },
+    { id: 'mais', ja: function (w) { if (w.d.itens && w.d.itens.length > w.item + 1) return 'sim'; if (w.d.itensFixos) return 'nao'; return null; }, pergunta: 'Mais algum item nessa compra?', ler: function (t) { if (sim(t) || /\b(mais|outro)\b/.test(nrm(t))) return { v: true }; if (nao(t)) return { v: false }; return { erro: 'Sim ou não?' }; },
+      aplicar: function (v, w) { if (!v || v === 'nao') return ''; var sh = cmpShell(), add = sh.querySelector('#ccpx-add-item') || document.getElementById('ccpx-add-item'); add.click(); w.item++; return esperar(function () { return cmpRow(w.item); }, 4000).then(function () { var k = w.def.passos.findIndex(function (x) { return x.id === 'item'; }); w.i = k - 1; return ''; }); } },
+    { id: 'fim', pergunta: function () { return resumoCompra() + '\nEstá tudo certo? Quer que eu salve, abra para imprimir em PDF, ou salve e envie por e-mail ao fornecedor? Se algo estiver errado, diga voltar. Ou diga não para deixar sem salvar.'; },
       ler: function (t) { var s = nrm(t); if (/e-?mail|email|manda/.test(s)) return { v: 'email' }; if (/pdf|imprim/.test(s)) return { v: 'pdf' }; if (/salv|grava|sim|pode/.test(s)) return { v: 'salvar' }; if (nao(t)) return { v: 'ver' }; return { erro: 'Salvar, PDF, e-mail ou não?' }; },
       aplicar: function (o) { return finalizar('cmp|' + o).then(function () { return ''; }); } }
   ] };
-  WIZ_CMP.passos.forEach(function (p) { if (p.id === 'comp') p.se = function (w) { return !(w.d.__l && w.d.__l[1]); }; });
+  WIZ_ORC.passos.forEach(function (p) { if (p.id === 'nome' || p.id === 'obs') { var k = p.id; p.ja = function (w) { var v = w.d[k]; w.d[k] = null; return v || null; }; } });
+  WIZ_CMP.passos.forEach(function (p) { if (p.id === 'comp') p.se = function (w) { return !(w.d.__l && w.d.__l[1]); };
+    var IT = function (k) { return function (w) { var it = (w.d.itens || [])[w.item]; return it && it[k] != null ? it[k] : null; }; };
+    if (p.id === 'po') p.ja = IT('po'); if (p.id === 'qtd') p.ja = IT('qtd'); if (p.id === 'valor') p.ja = IT('valor'); });
 
   // ---------- NOVA OF (OF rápida) ----------
   function ofEl(id) { return document.getElementById(id); }
@@ -89279,6 +89348,7 @@ window.__perTxt = function (p) {
   // ============ VÁRIOS PEDIDOS NUMA FALA SÓ ============
   S.filaCmd = [];
   function separarPedidos(q) {
+    if (/\borcament|\bcompra\w*\b.*\b(chapa|papel)|\b(chapa|papel)\w*\b.*\bcompra/.test(nrm(q))) return [q];
     var partes = String(q).split(/\s*(?:;|\.\s+(?=[A-ZÀ-Úa-z])|\be depois\b|\bdepois disso\b|\be tambem\b|\be também\b|\balém disso\b|\balem disso\b|\be em seguida\b)\s*/i).filter(function (x) { return x && x.trim().length > 2; });
     var out = [];
     partes.forEach(function (p) { p.split(/\s+e\s+(?=(?:lanc|lanç|conclu|cancel|faz|faç|cri|mud|passa|coloc|troc|abr|ger|cadastr|marc|alter|me (?:fala|diz|mostra)|quanto|quantas|qual))/i).forEach(function (x) { if (x.trim()) out.push(x.trim()); }); });
@@ -89308,7 +89378,8 @@ window.__perTxt = function (p) {
       else go();
       return true;
     }
-    if (ehCmp) { narrar('Certo, vamos fazer a compra de papelão juntos. Diga voltar, pular ou cancelar quando quiser.', { mudo: true }); wizIniciar(WIZ_CMP, pre); return true; }
+    if (ehCmp) { var sc = slotsCMP(q); Object.assign(pre, sc); if (sc.fornTxt || sc.itens) ativ('Entendi da compra: ' + [sc.fornTxt && 'fornecedor ' + sc.fornTxt, sc.itens && sc.itens.length + ' item(ns)'].filter(Boolean).join(' · '), 'campo');
+      narrar(sc.fornTxt || sc.itens ? 'Certo, já vou preenchendo a compra com o que você falou e pergunto só o que faltar. No fim eu leio tudo para você conferir.' : 'Certo, vamos fazer a compra de papelão juntos. Diga voltar, pular ou cancelar quando quiser.', { mudo: true }); wizIniciar(WIZ_CMP, pre); return true; }
     pre.pre = slotsOF(q); delete pre.pre.tipo; pre.pre.cliente = pre.pre.cliente || null;
     narrar('Vamos lançar a OF. Eu pergunto e vou preenchendo. Diga voltar, pular ou cancelar quando quiser.', { mudo: true }); wizIniciar(WIZ_OF, pre); return true;
   }
