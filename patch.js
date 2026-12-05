@@ -88720,7 +88720,7 @@ window.__perTxt = function (p) {
       return { c: c, sc: best };
     }).filter(function (r) { return r.sc >= 62; }).sort(function (a, b) { return b.sc - a.sc || String(a.c.nome).length - String(b.c.nome).length; }).slice(0, 5).map(function (r) { r.c.__sc = r.sc; return r.c; });
   }
-  window.__djvTeste = { fon: fon, acharCliente: acharCliente, slotsORC: function (q) { return slotsORC(q); } };
+  window.__djvTeste = { fon: fon, acharCliente: acharCliente, slotsORC: function (q) { return slotsORC(q); }, slotsCMP: function (q) { return slotsCMP(q); }, slotsPERDA: function (q) { return slotsPERDA(q); } };
   var CACHE_CLI = null;
   function clientes() { if (CACHE_CLI) return Promise.resolve(CACHE_CLI); return window.apiFetch('/api/clientes').then(function (r) { return r.json(); }).then(function (j) { CACHE_CLI = (j && (j.data || j)) || []; return CACHE_CLI; }).catch(function () { return []; }); }
   function setVal(el, v) { digitar(el, v); }
@@ -88807,6 +88807,7 @@ window.__perTxt = function (p) {
     if (it.qtd || it.tipo) o.itens = [it];
     if (/\b(margem|comiss\w*|impost\w*|custo fixo|frete|quilometr\w*|km|valor da onda)\b/.test(s)) o.parTxt = t.replace(/^.*?(?=\b(margem|comiss|impost|custo fixo|frete|quil|km|valor da onda))/i, '');
     // 05/12: vários itens ("item 1 … item 2 …", "outra caixa …", "; …") — cada um com tipo, quantidade, medidas e onda
+    if (o.parTxt) o.parTxt = o.parTxt.replace(/[,;.]?\s*\b(nome|observa|obs\b|e salv|salva|item\s+\d|outra caixa).*$/i, '').trim() || null;
     var multi = itensORC(s); if (multi.length > 1) { o.itens = multi; o.medPre = null; o.itensFixos = true; }
     else if (o.medPre && o.itens && o.itens[0]) { o.itens[0].med = o.medPre; o.itensFixos = true; } else if (o.medPre) { o.itens = [{ med: o.medPre }]; o.itensFixos = true; }
     var mn = s.match(/\bnome\s+(?:do orcamento\s+|dele\s+)?(?:de|como|e|:)?\s*([a-z0-9][a-z0-9 .-]{1,50}?)(?=\s*(?:,|;|\.|\bobserva|\be\s+(?:salv|ger|mand|envi)|\bmargem|\bcomiss|$))/); if (mn) o.nome = mn[1].trim().replace(/(^|\s)\S/g, function (x) { return x.toUpperCase(); });
@@ -89126,6 +89127,120 @@ window.__perTxt = function (p) {
     { id: 'fim', pergunta: function (w) { return 'Posso concluir a OF ' + w.d.of.of + ' com ' + dccF('prod').value + ' caixas?'; }, ler: function (t) { if (sim(t) || /\bconclu/.test(nrm(t))) return { v: true }; if (nao(t)) return { v: false }; return { erro: 'Concluo? Sim ou não.' }; },
       aplicar: function (v, w) { if (!v) return 'Tudo bem, não concluí. A tela ficou aberta.'; dcc().querySelector('[data-salvar]').click(); return dormir(3500).then(function () { var ov = dcc(); if (ov && /falta preencher/i.test(document.body.innerText.slice(-3000))) return 'Não deu: está faltando algum campo, ficou marcado em vermelho na tela.'; return '✅ OF ' + w.d.of.of + ' concluída!'; }); } }
   ] };
+
+  // ---------- 05/12: PERDA / INCONFORMIDADE e LAUDO por voz ----------
+  function maqDe(t) {
+    var s0 = nrm(t).replace(/\bimpressora\b|\bimp\.?\b/g, 'imp');
+    var m = s0.match(/\bimp\s*0?(\d)\b/) || s0.match(/\bimp\s*(um|dois|tres|quatro|cinco)\b/); if (m) { var n = { um: 1, dois: 2, tres: 3, quatro: 4, cinco: 5 }[m[1]] || Number(m[1]); if (n >= 1 && n <= 5) return 'IMP 0' + n; }
+    if (/\brotativa\b|\bcorte (e )?vinco\b|\bcvr\b/.test(s0)) return 'CORTE VINCO ROTATIVA';
+    if (/\bcorte plana\b|\bplana\b/.test(s0)) return 'Corte Plana';
+    var c = s0.match(/\bcoladeira\s*0?(\d|um|dois)\b/); if (c) return 'Coladeira 0' + ({ um: 1, dois: 2 }[c[1]] || c[1]);
+    if (/\briscador\b/.test(s0)) return 'Riscador'; if (/\bacabamento\b/.test(s0)) return 'Acabamento';
+    return null;
+  }
+  var MOTIVOS = [[/impress|borr|cor errad|manch|registro/, 'Erro de impressão'], [/\bcorte\b|cortou|faca/, 'Corte incorreto'], [/dobra|vinco/, 'Dobra errada'], [/\bcola\b|colag|descol/, 'Cola mal aplicada'], [/papel|chapa|materia.prima|umid|empenad/, 'Matéria-prima com defeito'], [/configur|regulag|ajuste|acerto/, 'Configuração incorreta'], [/acident|caiu|amass|rasg/, 'Acidente operacional']];
+  function motivoDe(t) { var s0 = nrm(t); for (var i = 0; i < MOTIVOS.length; i++) if (MOTIVOS[i][0].test(s0)) return MOTIVOS[i][1]; return null; }
+  function slotsPERDA(q) {
+    var t = String(q || ''), s0 = nrm(t), o = {};
+    var mo = s0.match(/\b(?:of|ordem)\s*(?:n\w*\s*)?(\d{2,6})\b/); if (mo) o.numero = mo[1];
+    var mq = s0.match(/\b((?:\d[\d.]*|[a-z]+(?:\s+e\s+[a-z]+)?)(?:\s+mil)?)\s+(caixas|cx|pecas|unidades)\b/); if (mq) { var n = numero(mq[1]); if (n) o.qtd = n; }
+    var mm = maqDe(s0.replace(/\b(?:of|ordem)\s*(?:n\w*\s*)?\d+/, '')); if (mm) o.maq = mm;
+    var mt = t.match(/\b(?:motivo|por causa d[eao]s?|porque|pois|defeito)\s*(?::|de|foi|e)?\s*(.{3,80}?)(?=\s*(?:,|;|\.|\boperador|\bna\s+(?:imp|impressora|rotativa|coladeira)|$))/i);
+    if (mt) { o.motivoTxt = mt[1].trim(); o.motivo = motivoDe(mt[1]) || mt[1].trim(); } else { var mk = motivoDe(s0.replace(/\b(caixas? perdidas?|perda|perdemos|perdeu)\b/g, '')); if (mk) o.motivo = mk; }
+    var mop = t.match(/\boperador(?:es|a)?\s*(?::|foi|era|e)?\s*(.{2,80}?)(?=\s*(?:;|\.|\bmotivo|\bna\s+(?:imp|impressora)|$))/i); if (mop) o.opsTxt = mop[1].trim();
+    return o;
+  }
+  function incOv() { return document.getElementById('modal-nova-inconformidade'); }
+  function incV(id) { var e = document.getElementById(id); return e ? String(e.value || '').trim() : ''; }
+  function incOps() { return Array.prototype.map.call(document.querySelectorAll('#inconf-operadores-chips input:checked'), function (c) { return c.value; }); }
+  function resumoPerda() {
+    var l = ['📋 Conferência da perda / inconformidade:'];
+    if (incV('inconf-of-numero')) l.push('• OF · ' + incV('inconf-of-numero') + (incV('inconf-cliente') ? ' · ' + incV('inconf-cliente') : '') + (incV('inconf-produto') ? ' · ' + incV('inconf-produto') : ''));
+    l.push('• Máquina · ' + (incV('inconf-maquina') || '— falta'));
+    l.push('• Caixas perdidas · ' + (incV('inconf-qtd') ? Number(incV('inconf-qtd')).toLocaleString('pt-BR') : '— falta'));
+    l.push('• Motivo · ' + (incV('inconf-motivo') || '—'));
+    if (incV('inconf-tipo-caixa')) l.push('• Tipo de caixa · ' + incV('inconf-tipo-caixa'));
+    l.push('• Operadores · ' + (incOps().join(', ') || '—'));
+    if (S.fin && Number(incV('inconf-vl-total'))) l.push('• Valor perdido · ' + Number(incV('inconf-vl-total')).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
+    return l.join('\n');
+  }
+  function acharOperadores(txt) {
+    var ops = Array.prototype.map.call(document.querySelectorAll('#inconf-operadores-list option'), function (o) { return { nome: o.value }; });
+    var partes = String(txt || '').split(/\s*(?:,|;|\be\b)\s*/).filter(function (x) { return x && x.trim().length > 1; }), ach = [], falt = [];
+    partes.forEach(function (p) { var r = ops.length ? acharCliente(p, ops) : []; if (r.length && r[0].__sc >= 70) ach.push(r[0].nome); else falt.push(p.trim()); });
+    return { ach: ach, falt: falt };
+  }
+  var WIZ_PERDA = { titulo: 'Jarvis registrando a perda…',
+    inicio: function (w) {
+      var abre = function (o) { return Promise.resolve(window.abrirModalInconformidade(o ? o.id : null, o ? o.of : null, null)).then(function () { return esperar(function () { return document.getElementById('inconf-qtd'); }, 8000); }); };
+      if (!w.d.numero) return abre(null);
+      return window.apiFetch('/api/jarvis/of?numero=' + encodeURIComponent(w.d.numero)).then(function (r) { return r.json(); }).then(function (j) { var o = j && j.ofs && j.ofs[0]; if (!o) { w.d.semOf = w.d.numero; return abre(null); } w.d.of = o; return abre(o); });
+    },
+    passos: [
+    { id: 'resumo', auto: function (w) { var o = w.d.of; if (w.d.semOf) return 'Não achei a OF ' + w.d.semOf + ', abri o registro sem OF.'; return o ? 'Abri o registro de perda da OF ' + o.of + (o.cliente ? ', cliente ' + o.cliente : '') + (o.produto ? ', ' + o.produto : '') + '.' : 'Abri o registro de perda.'; } },
+    { id: 'maq', se: function (w) { return !!w.d.maq || !incV('inconf-maquina'); }, ja: function (w) { var m = w.d.maq; w.d.maq = null; return m || null; }, pergunta: 'Em qual máquina foi a perda?',
+      ler: function (t) { var m = maqDe(t); return m ? { v: m } : { erro: 'Fala a máquina, por exemplo IMP 3, rotativa ou coladeira 1.' }; },
+      aplicar: function (m) { setVal(document.getElementById('inconf-maquina'), m); return 'Máquina ' + m + '.'; } },
+    Object.assign(perguntaNumero('qtd', 'Quantas caixas foram perdidas?', function (n) { setVal(document.getElementById('inconf-qtd'), String(n)); try { window.calcularValorInconf(); } catch (_) {} return n.toLocaleString('pt-BR') + ' caixas perdidas.'; }, false, 1), { ja: function (w) { return w.d.qtd || null; } }),
+    { id: 'motivo', opcional: true, ja: function (w) { return w.d.motivo || null; }, pergunta: 'Qual foi o motivo? Por exemplo erro de impressão, corte, dobra, cola, papel com defeito, configuração ou acidente.',
+      ler: function (t) { if (nao(t)) return { v: '' }; return { v: motivoDe(t) || String(t).trim() }; },
+      aplicar: function (m) { if (!m) return ''; setVal(document.getElementById('inconf-motivo'), m); return 'Motivo: ' + m + '.'; } },
+    { id: 'ops', opcional: true, se: function (w) { return !!w.d.opsTxt || !incOps().length; }, ja: function (w) { var t = w.d.opsTxt; w.d.opsTxt = null; return t || null; }, pergunta: 'Quais operadores estavam? Pode falar mais de um, ou diga pular.',
+      ler: function (t) { if (nao(t)) return { v: '' }; return { v: t }; },
+      aplicar: function (t) { if (!t) return ''; var r = acharOperadores(t); r.ach.forEach(function (n) { window.adicionarOperadorInconf(n); }); r.falt.forEach(function (n) { window.adicionarOperadorInconf(n); }); return (r.ach.length ? 'Operador' + (r.ach.length > 1 ? 'es ' : ' ') + r.ach.join(', ') + '.' : '') + (r.falt.length ? ' Não achei ' + r.falt.join(', ') + ' no cadastro; coloquei como falei.' : ''); } },
+    { id: 'fim', pergunta: function () { return resumoPerda() + '\nEstá certo? Posso registrar? Diga sim, voltar para corrigir, ou não para deixar sem registrar.'; },
+      ler: function (t) { if (sim(t) || /\b(registr|salv|grav)/.test(nrm(t))) return { v: true }; if (nao(t)) return { v: false }; return { erro: 'Registro? Sim ou não.' }; },
+      aplicar: function (v) { if (!v) return 'Tudo bem, não registrei. A tela ficou aberta.'; if (!incV('inconf-maquina') || !Number(incV('inconf-qtd'))) return 'Falta a máquina ou a quantidade, não dá para registrar ainda. Diga voltar para completar.';
+        document.getElementById('btn-confirmar-inconf').click(); return esperar(function () { return !incOv(); }, 9000).then(function () { return '✅ Perda registrada! Já entra no relatório de caixas perdidas.'; }).catch(function () { return 'Não consegui confirmar o registro — olhe a tela, pode ter aparecido um erro.'; }); } }
+  ] };
+
+  function lauEd() { var i = document.querySelector('.dlq-in[data-k="cliente"]'); return i && i.closest('[class*="dlq"]:not(.dlq-in)'); }
+  function lauRaiz() { var i = document.querySelector('.dlq-in[data-k="cliente"]'); if (!i) return null; var r = i; while (r.parentElement && !r.querySelector('[data-acao="salvar"]')) r = r.parentElement; return r; }
+  function lauV(k) { var r = lauRaiz(), e = r && r.querySelector('[data-k="' + k + '"]'); return e ? String(e.value || '').trim() : ''; }
+  function lauTestes() { var r = lauRaiz(); if (!r) return []; return Array.prototype.map.call(r.querySelectorAll('[data-testes] tr'), function (tr) { var g = function (k) { var e = tr.querySelector('[data-t="' + k + '"]'); return e ? String(e.value || '').trim() : ''; }; return { tr: tr, teste: g('teste'), unidade: g('unidade'), espec: g('espec'), valor: g('valor') }; }).filter(function (x) { return x.teste; }); }
+  var LAU_CAMPOS = [[/\bnota( fiscal)?\b|\bnf\b/, 'nf'], [/\bordem de compra\b|\bpedido do cliente\b/, 'ordem_compra'], [/\binspetor\b/, 'inspetor'], [/\blote\b/, 'lote'], [/\breferencia\b/, 'referencia'], [/\bquantidade produzida\b|\bproduzid[ao]s?\b/, 'qtd_produzida'], [/\bquantidade do pedido\b/, 'qtd_pedido'], [/\bvalidade\b/, 'validade'], [/\bcertificado\b/, 'certificado'], [/\bcodigo do cliente\b/, 'codigo_cliente'], [/\bobserva\w*\b/, 'obs']];
+  function lauMudancas(t) {
+    var out = [], ts = lauTestes(), partes = String(t).split(/\s*(?:;|,(?!\d)|\be\s+(?=[a-z]))\s*/i);
+    partes.forEach(function (p) {
+      var s0 = nrm(p); if (!s0) return;
+      for (var i = 0; i < LAU_CAMPOS.length; i++) if (LAU_CAMPOS[i][0].test(s0)) { var v = String(p).replace(/^.*?\b(?:nota fiscal|nota|nf|ordem de compra|pedido do cliente|inspetor(?:a)?(?: de qualidade)?|lote|referencia|referência|quantidade produzida|produzidas?|produzidos?|quantidade do pedido|validade|certificado|codigo do cliente|código do cliente|observa\S*)\b\s*(?:e|é|:|de|do|da)?\s*/i, '').trim(); if (v) out.push({ k: LAU_CAMPOS[i][1], v: v }); return; }
+      var num = (s0.match(/(\d+(?:[.,]\d+)?)/) || [])[1]; if (!num) return;
+      var nome = s0.replace(/(\d+(?:[.,]\d+)?).*$/, '').trim(), best = null, bs = 0;
+      ts.forEach(function (x) { var tn = nrm(x.teste), sc = 0; nome.split(' ').forEach(function (w) { if (w.length > 2 && tn.indexOf(w) >= 0) sc += w.length; }); if (sc > bs) { bs = sc; best = x; } });
+      if (best && bs >= 3) out.push({ t: best, v: num.replace('.', ',') });
+    });
+    return out;
+  }
+  function resumoLaudo() {
+    var l = ['📋 Conferência do laudo:'];
+    l.push('• Cliente · ' + (lauV('cliente') || '— falta') + (lauV('referencia') ? ' · ' + lauV('referencia') : ''));
+    if (lauV('certificado')) l.push('• Certificado · ' + lauV('certificado'));
+    l.push('• Lote · ' + (lauV('lote') || '—') + ' · fabricação ' + (dataTxt(lauV('data_fabricacao')) || '—'));
+    l.push('• Quantidade produzida · ' + (lauV('qtd_produzida') || '—') + (lauV('nf') ? ' · NF ' + lauV('nf') : '') + (lauV('ordem_compra') ? ' · OC ' + lauV('ordem_compra') : ''));
+    var ts = lauTestes(), vaz = [];
+    ts.forEach(function (x) { if (x.valor) l.push('• ' + x.teste + ' · ' + x.valor + (x.unidade ? ' ' + x.unidade : '') + (x.espec ? ' (espec. ' + x.espec + ')' : '')); else vaz.push(x.teste); });
+    if (vaz.length) l.push('• Sem valor ainda · ' + vaz.join(', '));
+    if (lauV('inspetor')) l.push('• Inspetor · ' + lauV('inspetor'));
+    return l.join('\n');
+  }
+  var WIZ_LAUDO = { titulo: 'Jarvis montando o laudo…',
+    passos: [
+    { id: 'of', ja: function (w) { return w.d.numero || null; }, pergunta: 'De qual OF é o laudo? Fala o número.',
+      ler: function (t) { var m = nrm(t).match(/(\d{2,6})/); return m ? { v: m[1] } : { erro: 'Fala o número da OF.' }; },
+      aplicar: function (n, w) { w.d.numero = n; window.dsLaudoNovo(); var q;
+        return esperar(function () { return q = document.getElementById('dlq-ofq'); }, 6000).then(function () { setVal(q, String(n)); return esperar(function () { var bs = document.querySelectorAll('#dlq-ofl [data-of]'); return Array.prototype.filter.call(bs, function (b) { return new RegExp('^OF\\s*' + n + '\\b').test((b.querySelector('b') || {}).textContent || ''); })[0]; }, 12000); })
+          .then(function (b) { b.click(); return esperar(lauRaiz, 12000); })
+          .then(function () { return dormir(400); }).then(function () { var ts = lauTestes(), fe = ts.filter(function (x) { return x.valor; }).length; return 'Abri o laudo da OF ' + n + ' para ' + (lauV('cliente') || 'o cliente') + '. ' + (ts.length ? fe + ' de ' + ts.length + ' testes já têm valor.' : 'Ainda não tem testes na tabela.'); })
+          .catch(function () { var x = document.querySelector('.dlq-ov [data-x]'); if (x && !lauRaiz()) x.click(); throw new Error('não achei a OF ' + n + ' na lista do laudo'); }); } },
+    { id: 'campos', pergunta: function (w) { var vaz = lauTestes().filter(function (x) { return !x.valor; }).map(function (x) { return x.teste; }); return w.d.__lauMais ? 'Mais alguma coisa para preencher? Ou diga não.' : (vaz.length ? 'Faltam: ' + vaz.join(', ') + '. Fala o teste e o valor, por exemplo ' + vaz[0].toLowerCase() + ' 5,2. Também posso pôr nota fiscal, ordem de compra, lote ou inspetor. Ou diga não.' : 'Quer mudar algo? Fala o campo e o valor, por exemplo nota fiscal 1234. Ou diga não.'); },
+      ler: function (t) { if (nao(t) || /\b(ta bom|esta bom|pode seguir|deixa assim)\b/.test(nrm(t))) return { v: null }; var m = lauMudancas(t); return m.length ? { v: m } : { erro: 'Não entendi qual campo. Fala o nome do teste e o valor, por exemplo coluna 5,2, ou diga não.' }; },
+      aplicar: function (m, w) { if (!m) { w.d.__lauMais = false; return ''; } var r = lauRaiz(), f = [];
+        m.forEach(function (x) { if (x.t) { setVal(x.t.tr.querySelector('[data-t="valor"]'), x.v); f.push(x.t.teste + ' ' + x.v); } else { var e = r.querySelector('[data-k="' + x.k + '"]'); if (e) { setVal(e, x.v); f.push(x.k.replace('_', ' ') + ' ' + x.v); } } });
+        w.d.__lauMais = true; w.i -= 1; return dormir(300).then(function () { return 'Coloquei ' + f.join(', ') + '.'; }); } },
+    { id: 'fim', pergunta: function () { return resumoLaudo() + '\nEstá certo? Posso salvar o laudo? Diga sim, ou não para deixar aberto sem salvar.'; },
+      ler: function (t) { if (sim(t) || /\bsalv/.test(nrm(t))) return { v: true }; if (nao(t)) return { v: false }; return { erro: 'Salvo o laudo? Sim ou não.' }; },
+      aplicar: function (v) { if (!v) return 'Tudo bem, não salvei. O laudo ficou aberto.'; var b = lauRaiz().querySelector('[data-acao="salvar"]'); b.click(); return dormir(2500).then(function () { return '✅ Laudo salvo. Para imprimir ou mandar por e-mail, use o botão Imprimir / PDF / Enviar.'; }); } }
+  ] };
   // ---------- RELATÓRIOS por voz ----------
   var RELS = [
     [/historico|por ano|desde 2011|anos/, 'vendas-historico-anos'], [/vend\w* (por|de cada|das) empresa|quanto vend|vendas do mes|vendas de|vendas no|vendas em|faturamento/, 'vendas-empresa-mes-ano'],
@@ -89356,7 +89471,7 @@ window.__perTxt = function (p) {
   // ============ VÁRIOS PEDIDOS NUMA FALA SÓ ============
   S.filaCmd = [];
   function separarPedidos(q) {
-    if (/\borcament|\bcompra\w*\b.*\b(chapa|papel)|\b(chapa|papel)\w*\b.*\bcompra/.test(nrm(q))) return [q];
+    if (/\borcament|\bcompra\w*\b.*\b(chapa|papel)|\b(chapa|papel)\w*\b.*\bcompra|\blaudo\b|\binconformidade|\b(registr|lanc|anot)\w*\b.*\bperd/.test(nrm(q))) return [q];
     var partes = String(q).split(/\s*(?:;|\.\s+(?=[A-ZÀ-Úa-z])|\be depois\b|\bdepois disso\b|\be tambem\b|\be também\b|\balém disso\b|\balem disso\b|\be em seguida\b)\s*/i).filter(function (x) { return x && x.trim().length > 2; });
     var out = [];
     partes.forEach(function (p) { p.split(/\s+e\s+(?=(?:lanc|lanç|conclu|cancel|faz|faç|cri|mud|passa|coloc|troc|abr|ger|cadastr|marc|alter|me (?:fala|diz|mostra)|quanto|quantas|qual))/i).forEach(function (x) { if (x.trim()) out.push(x.trim()); }); });
@@ -89373,6 +89488,12 @@ window.__perTxt = function (p) {
     if (/\bamostras?\b/.test(s) && /\b(faz\w*|cri\w*|nova|novo|lanc\w*|abr\w*|cadastr\w*|quero|preciso|registr\w*)\b/.test(s) && !/\b(quantas|lista|mostra|relatorio)\b/.test(s)) { var ma0 = String(q).match(/\b(?:para|pra|pro|do cliente|da cliente)\s+(?:a |o )?([A-Za-zÀ-ú0-9][A-Za-zÀ-ú0-9 .&-]{1,40})$/i); narrar('Vamos criar a amostra.', { mudo: true }); wizIniciar(WIZ_AMO, { cli: ma0 ? ma0[1].trim() : null }); return true; }
     var mc = s.match(/\b(conclu\w*|finaliz\w*|termin\w*|da\w* baixa\w*|baixar)\b.*?\b(?:of|ordem)\s*(?:n\w*\s*)?(\d{2,6})\b/);
     if (mc) { narrar('Certo, vou concluir a OF ' + mc[2] + ' com você. Eu leio o que está preenchido e você confirma.', { mudo: true }); wizIniciar(WIZ_CONC, { numero: mc[2] }); return true; }
+    // 05/12: perda / inconformidade e laudo falados
+    var ehLau = /\blaudo\b/.test(s) && /\b(faz\w*|fac[ao]|cri\w*|nov[oa]|ger\w*|mont\w*|emit\w*|quero|preciso|abr\w*|lanc\w*)\b/.test(s) && !/\b(quantos|lista|ultimos|mostra)\b/.test(s);
+    if (ehLau) { var nl = (s.match(/\b(?:of|ordem)\s*(?:n\w*\s*)?(\d{2,6})\b/) || [])[1]; narrar('Certo, vou montar o laudo. No fim eu leio tudo para você conferir antes de salvar.', { mudo: true }); wizIniciar(WIZ_LAUDO, { numero: nl || null }); return true; }
+    var ehPerda = (/\b(perd\w*|inconformidade\w*|refugo)\b/.test(s) && /\b(registr\w*|lanc\w*|anot\w*|cri\w*|nov[oa]|abr\w*|faz\w*|teve|tivemos|deu|perdemos|perdeu|perdi|quero|preciso)\b/.test(s)) && !/\b(quantas|quantos|quais|lista|mostra|relatorio|ranking|mais perd\w*|total|mes|semana)\b/.test(s);
+    if (ehPerda) { var sp = slotsPERDA(q); ativ('Entendi da perda: ' + [sp.numero && 'OF ' + sp.numero, sp.qtd && sp.qtd + ' caixas', sp.maq, sp.motivo && 'motivo ' + sp.motivo, sp.opsTxt && 'operador ' + sp.opsTxt].filter(Boolean).join(' · '), 'campo');
+      narrar('Certo, vou registrar a perda. Pergunto só o que faltar e no fim leio tudo para você conferir.', { mudo: true }); wizIniciar(WIZ_PERDA, sp); return true; }
     var ehOf = /\b(lanc\w*|cri\w*|nova|novo|abr\w*|faz\w*|cadastr\w*|gera\w*|quero|preciso)\b.*\b(of|ofs|ordem|ordem de fabricacao)\b/.test(s) && !/\bvoz\b/.test(s) && !/\b(of|ordem)\s*\d/.test(s) && !/\b(quantas|atrasad|abert|lista|mostra)\b/.test(s);
     var ehOrc = /\borcament\w*\b/.test(s) && (/\b(faz\w*|fac[ao]|fazer|cri\w*|nov\w*|mont\w*|quero|queria|gera\w*|preciso|vamos|bora|abr\w*|comec\w*|inici\w*|outro)\b/.test(s) || s.split(' ').length <= 3) && !/\b(do cliente|dos clientes|ultimos|quantos|lista|aberto|abertos)\b/.test(s);
     var ehCmp = (/\b(compra\w*|pedido)\b/.test(s) && /\b(chapa\w*|papelao|papel)\b/.test(s) && /\b(faz\w*|nova|novo|quero|preciso|lanc\w*|comprar|cri\w*)\b/.test(s)) || /\bnova compra\b/.test(s);
