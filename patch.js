@@ -88190,7 +88190,7 @@ window.__perTxt = function (p) {
       + '<div class="djv-minibar"><b data-minitit>Jarvis</b><button type="button" class="djv-ic djv-mic" data-mic title="Falar / interromper"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg></button><button type="button" class="djv-ic" data-x="maxi" title="Abrir"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button><button type="button" class="djv-ic fechar" data-x="fechar" title="Fechar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>'
       + '<div class="djv-corpo"><aside class="djv-areas"><h4>Atalhos</h4>' + AREAS.map(function (a) { return '<section><h5>' + esc(a[1]) + '</h5>' + a[2].map(function (q) { return '<button type="button" class="djv-ex" data-q="' + esc(q) + '">' + esc(q) + '</button>'; }).join('') + '</section>'; }).join('')
       + '<button type="button" class="djv-ex djv-ia-bt" data-x="avisos">Avisos para usuários</button><button type="button" class="djv-ex djv-ia-bt" data-x="mem">Memória e automações</button><button type="button" class="djv-ex djv-ia-bt" data-x="lab">Laboratório de inteligência</button><button type="button" class="djv-ex djv-ia-bt" data-x="ia">Configurar inteligência</button></aside>'
-      + '<main class="djv-chat"><div class="djv-msgs" data-msgs></div><form class="djv-input" data-form><textarea rows="1" placeholder="Pergunte ou peça qualquer coisa…" data-txt></textarea><button type="button" class="djv-mic" data-mic title="Falar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg></button><button type="submit" class="djv-enviar" title="Enviar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></form></main>'
+      + '<main class="djv-chat"><div class="djv-msgs" data-msgs></div><form class="djv-input" data-form><textarea rows="1" placeholder="Pergunte ou peça qualquer coisa…" data-txt></textarea><input type="file" accept="image/*" data-arq hidden><button type="button" class="djv-mic djv-anexo" data-anexo title="Mandar foto da OF / pedido"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3"/></svg></button><button type="button" class="djv-mic" data-mic title="Falar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg></button><button type="submit" class="djv-enviar" title="Enviar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></form></main>'
       + '<aside class="djv-painel" data-painel><div class="djv-ph"><b>Resultados</b></div><div class="djv-pc" data-pc></div></aside>'
       + '<aside class="djv-ativ" data-ativ><div class="djv-ph"><b>Atividade</b><small>o que o Jarvis fez de verdade</small></div><ol class="djv-al" data-al></ol></aside></div>'
       + '<nav class="djv-tabs"><button type="button" data-x="tab-chat" class="on"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z"/></svg><span>Chat</span></button><button type="button" data-x="tab-voz"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg><span>Voz</span></button><button type="button" data-x="ativ"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span>Atividade</span></button></nav>';
@@ -88200,6 +88200,8 @@ window.__perTxt = function (p) {
     txt.addEventListener('input', function () { txt.style.height = 'auto'; txt.style.height = Math.min(140, txt.scrollHeight) + 'px'; });
     txt.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar(txt.value); } });
     d.querySelector('[data-form]').addEventListener('submit', function (e) { e.preventDefault(); enviar(txt.value); });
+    var arqIn = d.querySelector('[data-arq]'); d.querySelector('[data-anexo]').addEventListener('click', function () { arqIn.click(); });
+    arqIn.addEventListener('change', function () { var f = arqIn.files && arqIn.files[0]; arqIn.value = ''; if (f) lerImagemOF(f); });
     d.addEventListener('click', function (e) {
       if (d.classList.contains('mini') && e.target.closest('.djv-msgs') && !e.target.closest('button')) { d.classList.remove('mini'); document.documentElement.classList.add('djv-on'); render(); return; }
       var b = e.target.closest('[data-q],[data-x],[data-acao],[data-copiar],[data-imprimir],[data-ver],[data-mic],[data-exec],[data-senha],[data-fim],[data-fb]'); if (!b) return;
@@ -89049,6 +89051,37 @@ window.__perTxt = function (p) {
       .catch(function () { narrar('Não consegui abrir esse relatório (talvez a senha não foi digitada). Ele fica em Relatórios.'); });
     return true;
   }
+
+  // ---------- 04/12: FOTO DA OF → o Jarvis lê (IA de visão grátis) e lança a OF campo a campo ----------
+  function reduzirImagem(f, max) {
+    return new Promise(function (ok, er) {
+      var u = URL.createObjectURL(f), im = new Image();
+      im.onload = function () { var k = Math.min(1, (max || 1600) / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg', 0.85)); };
+      im.onerror = function () { URL.revokeObjectURL(u); er(new Error('não consegui abrir a imagem')); }; im.src = u;
+    });
+  }
+  function lerImagemOF(f) {
+    if (!/^image\//.test(f.type || '')) { narrar('Mande uma foto (JPG ou PNG) da OF ou do pedido.'); return; }
+    S.hist.push({ de: 'eu', t: '📷 Foto enviada: ' + (f.name || 'imagem') }); render();
+    narrar('📷 Lendo a imagem… (uns 10 segundos)', { mudo: true }); ativ('Lendo imagem da OF com a IA de visão', 'campo');
+    var guia = ''; try { guia = localStorage.getItem('ds_jarvis_guia_of') || ''; } catch (_) {}
+    reduzirImagem(f, 1600).then(function (img) {
+      return window.apiFetch('/api/jarvis/ler-of', { method: 'POST', body: { imagem: img, campos_extra: guia } }).then(function (r) { return r.json(); });
+    }).then(function (j) {
+      if (!j || !j.ok) { narrar('Não consegui ler a imagem: ' + ((j && j.error) || 'erro') + '.'); return; }
+      var dd = j.dados || {}, lin = [];
+      var add = function (rot, v) { if (v != null && v !== '' && v !== 0 && v !== false) lin.push('• ' + rot + ': ' + v); };
+      add('Cliente', dd.cliente); add('Produto', dd.produto); add('Tipo', dd.tipo); add('Quantidade', dd.qtd); add('Valor unitário', dd.valor_unitario); add('Entrega', dd.entrega ? dataTxt(dd.entrega) : null);
+      add('Chapa', dd.chapa_largura && dd.chapa_comprimento ? dd.chapa_largura + ' × ' + dd.chapa_comprimento : null); add('Medidas', dd.medidas_caixa); add('Onda', dd.onda); add('Máquina', dd.maquina); add('Empresa', dd.empresa); add('Pedido', dd.pedido); add('Urgente', dd.urgente ? 'sim' : null); add('Obs.', dd.obs);
+      if (!lin.length) { narrar('Li a imagem, mas não achei dados de OF nela.' + (j.bruto ? ' O que deu para ler: ' + String(j.bruto).slice(0, 300) : '') + ' Tente uma foto mais de perto e com boa luz.'); return; }
+      narrar('📷 Li isto na imagem' + (dd.legibilidade === 'ruim' ? ' (a foto está difícil de ler — confira com atenção)' : '') + ':\n' + lin.join('\n') + '\nVou abrir a nova OF e preencher. Confira cada campo — nada é salvo sem você confirmar.', { mudo: false });
+      var pre = { cliente: dd.cliente || null, qtd: Number(dd.qtd) || null, valor: Number(dd.valor_unitario) || null, entrega: /^\d{4}-\d{2}-\d{2}$/.test(String(dd.entrega || '')) ? dd.entrega : null,
+        chapa: Number(dd.chapa_largura) && Number(dd.chapa_comprimento) ? [Number(dd.chapa_largura), Number(dd.chapa_comprimento)] : null, urgente: dd.urgente === true || null,
+        maqTxt: dd.maquina || null, tipoTxt: dd.tipo || null, produto: dd.produto || null, pedido: dd.pedido || null, empresaTxt: dd.empresa || null, arquivo: f };
+      Object.keys(pre).forEach(function (k) { if (pre[k] == null) delete pre[k]; });
+      setTimeout(function () { wizIniciar(WIZ_OF, { pre: pre }); }, 400);
+    }).catch(function (e) { narrar('Não consegui ler a imagem (' + (e && e.message || e) + ').'); });
+  }
   // ============ 04/12: VÁRIOS CAMPOS NUMA FALA SÓ (OF) ============
   function slotsOF(t) {
     var s = nrm(t), o = {};
@@ -89073,6 +89106,12 @@ window.__perTxt = function (p) {
     if (o.chapa) { p(function () { setVal(ofEl('of-r-larg'), String(o.chapa[0])); setVal(ofEl('of-r-comp'), String(o.chapa[1])); }); fala.push('chapa ' + o.chapa[0] + ' por ' + o.chapa[1]); w.d.feito.chapa = 1; }
     if (o.maq) { var ok = Array.prototype.some.call(ofEl('of-r-maquina').options, function (x) { return x.value === o.maq; }); if (ok) { p(function () { setVal(ofEl('of-r-maquina'), o.maq); }); fala.push('na ' + o.maq); w.d.feito.maquina = 1; } }
     if (o.urgente) { p(function () { var c = ofEl('of-r-urgente'); if (c && !c.checked) c.click(); }); fala.push('urgente'); w.d.feito.urgente = 1; }
+    if (o.tipoTxt && !o.tipo && ofEl('of-r-tipo')) { var tv = tipoOfDe(nrm(o.tipoTxt)); if (tv) { p(function () { setVal(ofEl('of-r-tipo'), tv); }); fala.push('tipo ' + tv.toLowerCase()); w.d.feito.tipo = 1; } }
+    if (o.maqTxt && !o.maq) { var sm = nrm(o.maqTxt).replace(/impressora|imp\.?/g, 'imp'), nm = sm.match(/\bimp\s*0?(\d)\b/), opsM = Array.prototype.map.call(ofEl('of-r-maquina').options, function (x) { return x.value; }).filter(Boolean); var mv0 = nm ? opsM.find(function (x) { return new RegExp('IMP 0?' + nm[1] + '$', 'i').test(x); }) : (/riscad/.test(sm) ? opsM.find(function (x) { return /riscad/i.test(x); }) : (/rotativ|corte vinco/.test(sm) ? opsM.find(function (x) { return /rotativ|corte vinco/i.test(x); }) : null)); if (mv0) { p(function () { setVal(ofEl('of-r-maquina'), mv0); }); fala.push('na ' + mv0); w.d.feito.maquina = 1; } }
+    if (o.produto && ofEl('of-r-produto')) { p(function () { setVal(ofEl('of-r-produto'), String(o.produto).toUpperCase()); }); fala.push('produto ' + o.produto); w.d.feito.produto = 1; }
+    if (o.pedido) { var pe = ofEl('of-r-numpedido') || ofEl('of-r-pedido'); if (pe) { p(function () { setVal(pe, String(o.pedido)); }); fala.push('pedido ' + o.pedido); } }
+    if (o.empresaTxt && ofEl('of-r-empresa')) { var se = nrm(o.empresaTxt), ev = /carto/.test(se) ? 'E2' : /oeste/.test(se) ? 'E3' : /ital/.test(se) ? 'E1' : null; if (ev) { p(function () { setVal(ofEl('of-r-empresa'), ev); }); fala.push('empresa ' + o.empresaTxt); } }
+    if (o.arquivo && ofEl('of-r-img')) { p(function () { try { var dt = new DataTransfer(); dt.items.add(o.arquivo); var inp = ofEl('of-r-img'); inp.files = dt.files; inp.dispatchEvent(new Event('change', { bubbles: true })); } catch (_) {} }); fala.push('anexei a foto na OF'); }
     return seq.then(function () { return fala.length ? 'Já preenchi ' + fala.join(', ') + '.' : ''; });
   }
   WIZ_OF.tipoFim = 'of';
@@ -89090,7 +89129,7 @@ window.__perTxt = function (p) {
     // o que já veio na primeira frase é preenchido logo depois do cliente
     P.splice(ix('ultima') + 1, 0, { id: 'preFrase', auto: function (w) { var o = w.d.pre || {}; delete o.cliente; if (!Object.keys(o).length) return ''; return aplicarSlotsOF(o, w); } });
     var cl = P[ix('cliente')]; cl.pre = function (w) { var c = w.d.pre && w.d.pre.cliente; if (c) { w.d.pre.cliente = null; return c; } return null; };
-    ['tipo', 'qtd', 'vlunit', 'entrega', 'chapa', 'maquina', 'urgente'].forEach(function (id) { var st = P[ix(id)]; if (!st) return; var se0 = st.se; st.se = function (w) { if (w.d.feito && w.d.feito[id]) return false; return se0 ? se0(w) : true; }; });
+    ['tipo', 'produto', 'qtd', 'vlunit', 'entrega', 'chapa', 'maquina', 'urgente'].forEach(function (id) { var st = P[ix(id)]; if (!st) return; var se0 = st.se; st.se = function (w) { if (w.d.feito && w.d.feito[id]) return false; return se0 ? se0(w) : true; }; });
     var rp = P[ix('repetir')]; if (rp) { var se1 = rp.se; rp.se = function (w) { if (w.d.feito && (w.d.feito.tipo || w.d.feito.qtd)) return false; return se1 ? se1(w) : true; }; }
   })();
 

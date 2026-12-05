@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204231639';
-const SW_RUNTIME_VERSION = '20261204231639';
+const PATCH_RUNTIME_VERSION = '20261204231824';
+const SW_RUNTIME_VERSION = '20261204231824';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36432,6 +36432,54 @@ async function _jvLLMNuvem(pergunta, historico, c) {
   }
   return null;
 }
+// ---------- 04/12: LER IMAGEM (foto da OF/pedido) com a IA de visão grátis do Cloudflare ----------
+// Só o Cloudflare (não treina com os dados, não guarda). A imagem não é salva no servidor.
+const _JV_VISAO = ['@cf/meta/llama-4-scout-17b-16e-instruct', '@cf/meta/llama-3.2-11b-vision-instruct'];
+let _jvVisaoAceito = false;
+async function _jvLerImagem(dataUrl, instrucao) {
+  const seg = await _jvSegredos(), cfg = await _jvConfigIARaw(); const cf = seg.cloudflare;
+  if (cfg.nuvem_ligada !== true || !cf || !cf.conta || !cf.token) throw new Error('A leitura de imagem precisa da IA grátis do Cloudflare ligada (Jarvis › Configurar inteligência).');
+  if (!_jvPodeUsar('cloudflare')) throw new Error('Limite grátis do dia da IA quase no fim — tente amanhã (o sistema para antes de qualquer cobrança).');
+  const u = _jvUso('cloudflare'), base = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(cf.conta)}/ai`;
+  const H = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + cf.token };
+  let ultErro = null;
+  for (const modelo of _JV_VISAO) {
+    try {
+      const t0 = Date.now(); u.req++; u.min.req++;
+      let txt = '';
+      if (/llama-4/.test(modelo)) {
+        const r = await fetch(base + '/v1/chat/completions', { method: 'POST', headers: H, body: JSON.stringify({ model: modelo, temperature: 0.1, max_tokens: 900, messages: [{ role: 'user', content: [{ type: 'text', text: instrucao }, { type: 'image_url', image_url: { url: dataUrl } }] }] }) });
+        if (!r.ok) { const e = new Error('visão ' + r.status + ' ' + (await r.text()).slice(0, 160)); e.status = r.status; throw e; }
+        const j = await r.json(); txt = (((j.choices || [])[0] || {}).message || {}).content || ''; const tk = Number((j.usage || {}).total_tokens) || 0; u.tok += tk; u.min.tok += tk;
+      } else {
+        if (!_jvVisaoAceito) { await fetch(base + '/run/' + modelo, { method: 'POST', headers: H, body: JSON.stringify({ prompt: 'agree' }) }).catch(() => {}); _jvVisaoAceito = true; }
+        const b64 = String(dataUrl).replace(/^data:[^,]+,/, '');
+        const r = await fetch(base + '/run/' + modelo, { method: 'POST', headers: H, body: JSON.stringify({ messages: [{ role: 'user', content: instrucao }], image: b64, max_tokens: 900, temperature: 0.1 }) });
+        if (!r.ok) { const e = new Error('visão ' + r.status + ' ' + (await r.text()).slice(0, 160)); e.status = r.status; throw e; }
+        const j = await r.json(); txt = (j.result && (j.result.response || j.result.description)) || ''; u.tok += 1500; u.min.tok += 1500;
+      }
+      u.latSoma += Date.now() - t0; u.latN++; _jvSalvarUso();
+      if (txt) return { texto: String(txt), modelo };
+    } catch (e) { ultErro = e; _jvRegErro('cloudflare', e); console.warn('[JARVIS-VISAO]', modelo, e.message); if (e.status === 401 || e.status === 403 || e.status === 429) break; }
+  }
+  throw ultErro || new Error('não consegui ler a imagem');
+}
+function _jvJsonDe(t) { const m = String(t || '').match(/\{[\s\S]*\}/); if (!m) return null; try { return JSON.parse(m[0]); } catch (_) { try { return JSON.parse(m[0].replace(/,\s*}/g, '}').replace(/'/g, '"')); } catch (_) { return null; } } }
+const _JV_INSTR_OF = `Esta imagem é uma Ordem de Fabricação (OF) ou pedido de caixas de papelão. Leia SÓ o que está escrito (não invente) e devolva APENAS um JSON com estes campos (use null quando não estiver na imagem):
+{"cliente":"","produto":"descrição/nome do produto","tipo":"tipo da caixa (ex.: 201 normal, meia caixa, pizza, salgado, 4 tampas, envoltória, corte vinco, chapa)","qtd":0,"valor_unitario":0,"entrega":"AAAA-MM-DD","chapa_largura":0,"chapa_comprimento":0,"medidas_caixa":"CxLxA se houver","onda":"B/C/BC/E","maquina":"","empresa":"Italy/Cartoeste/Oestepack","pedido":"número do pedido do cliente","numero_of":"","vendedor":"","cidade":"","urgente":false,"obs":"outras informações importantes","legibilidade":"boa/media/ruim"}`;
+app.post('/api/jarvis/ler-of', authMiddleware, express.json({ limit: '8mb' }), async (req, res) => {
+  try {
+    const img = String(req.body?.imagem || ''); if (!/^data:image\/(jpeg|png|webp);base64,/.test(img) || img.length > 7.5e6) return res.status(400).json({ ok: false, error: 'mande uma imagem JPG/PNG de até ~5 MB' });
+    const extra = String(req.body?.campos_extra || '').slice(0, 600);
+    const r = await _jvLerImagem(img, _JV_INSTR_OF + (extra ? '\nAtenção também a: ' + extra : ''));
+    const j = _jvJsonDe(r.texto) || {};
+    // confere o cliente no cadastro real (nunca inventa)
+    let cli = null;
+    if (j.cliente) { try { const { data } = await supabase.from('clientes').select('id,nome').ilike('nome', '%' + String(j.cliente).replace(/[%_,]/g, ' ').trim().split(/\s+/).slice(0, 3).join('%') + '%').limit(5); cli = (data || []).map((x) => x.nome); } catch (_) {} }
+    _jvAuditar({ uid: req.usuario?.id, nome: req.usuario?.nome }, 'ler_imagem_of', { modelo: r.modelo, campos: Object.keys(j).filter((k) => j[k] != null && j[k] !== '') });
+    res.json({ ok: true, dados: j, clientes_parecidos: cli, modelo: r.modelo, bruto: j && Object.keys(j).length ? undefined : String(r.texto).slice(0, 800) });
+  } catch (e) { res.status(500).json({ ok: false, error: String(e && e.message || e) }); }
+});
 // voz → texto pelo Groq (Whisper large v3 turbo), só se o administrador autorizou mandar áudio para fora
 async function _jvSttGroq(arqWav, segundos, prompt) {
   const cfg = await _jvConfigIARaw(), seg = await _jvSegredos();
