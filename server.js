@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204211855';
-const SW_RUNTIME_VERSION = '20261204211855';
+const PATCH_RUNTIME_VERSION = '20261204211917';
+const SW_RUNTIME_VERSION = '20261204211917';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36816,7 +36816,10 @@ app.post('/api/jarvis/ouvir', authMiddleware, express.raw({ type: () => true, li
     const dica = String(req.query.dica || '');
     let pe = '';
     try {
-      if (dica === 'cliente') pe = await _jvCache('pr_cli', 600000, async () => { const l = await _jlTabela('clientes').catch(() => []); return 'Clientes: ' + l.filter((c) => c.nome).sort((a, b) => (Number(b.total_ofs) || 0) - (Number(a.total_ofs) || 0)).slice(0, 30).map((c) => String(c.nome).trim().toLowerCase().replace(/(^|\s)\S/g, (x) => x.toUpperCase())).join(', ') + '. Sim. Não. É esse.'; });
+      // 04/12: os clientes mais usados no último ano (por OFs) — o reconhecimento de voz acerta muito mais esses nomes
+      const _cliTop = (n) => _jvCache('pr_cli_top', 600000, async () => { const os = await _jlOfs().catch(() => []); const lim = _jlSomaDias(_assistTodayIso(), -365); const cont = {}; os.forEach((o) => { const nm = String(o.cliNome || o.cliente_nome || '').trim(); if (nm && String(o.dia || o.data_conclusao || '').slice(0, 10) >= lim) cont[nm] = (cont[nm] || 0) + 1; }); return Object.keys(cont).sort((x, y) => cont[y] - cont[x]).map((x) => x.toLowerCase().replace(/(^|\s)\S/g, (y) => y.toUpperCase())); }).then((l) => l.slice(0, n));
+      if (dica === 'cliente') pe = 'Clientes: ' + (await _cliTop(32)).join(', ') + '. Sim. Não. É esse.';
+      else if (!dica) pe = 'Orçamento para o cliente ' + (await _cliTop(14)).join(', ') + '. Onda B, onda C, onda BC. 400 por 500 por 600. Mil caixas. Lançar OF. Estoque de chapa.';
       else if (dica === 'forn') pe = await _jvCache('pr_forn', 600000, async () => { const l = await _jlTabela('fornecedores').catch(() => []); return 'Fornecedores: ' + l.map((f) => f.nome).filter(Boolean).slice(0, 30).map((x) => String(x).trim().toLowerCase().replace(/(^|\s)\S/g, (y) => y.toUpperCase())).join(', ') + '. Sim. Não.'; });
       else if (/^(onda|ondaitem|imp)$/.test(dica)) pe = 'Onda B. Onda C. Onda BC. Onda TT.';
       else if (dica === 'tipo') pe = 'Tipo 201 normal. 200 meia caixa. Chapa. Pizza. Salgado. 4 tampas. 8 tampas. Envoltória. 5 painel. Corte vinco. Tampa e fundo.';
