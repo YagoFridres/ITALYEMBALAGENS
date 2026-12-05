@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204230949';
-const SW_RUNTIME_VERSION = '20261204230949';
+const PATCH_RUNTIME_VERSION = '20261204231142';
+const SW_RUNTIME_VERSION = '20261204231142';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36054,7 +36054,7 @@ async function _jvPerfilCliente(a, c) {
   const [amo, inc] = await Promise.all([conta('amostras'), conta('inconformidades')]);
   const ano = hoje.slice(0, 4), noAno = l.filter((o) => String(o.data_conclusao || '').slice(0, 4) === ano && _jvSituacao(o, hoje) === 'concluida');
   return { cliente: nome, total_ofs: l.length, primeira_of: datas[0], ultima_of: ult, dias_sem_pedir: dias, intervalo_medio_dias: med, alerta_sumido: med && dias > med * 1.8 ? 'está demorando mais que o normal para pedir de novo' : undefined,
-    em_aberto: ab.length, atrasadas: at.length, atrasadas_lista: at.slice(0, 5).map((o) => _jvOfCompacta(o, hoje)), caixas_no_ano: noAno.reduce((s, o) => s + (Number(o.qtd || o.quantidade) || 0), 0),
+    em_aberto: ab.length, atrasadas: at.length, atrasadas_lista: at.slice(0, 5).map((o) => { const k = _jvOfCompacta(o, hoje); if (!c.fin) delete k.valor; return k; }), caixas_no_ano: noAno.reduce((s, o) => s + (Number(o.qtd || o.quantidade) || 0), 0),
     valor_no_ano: c.fin ? Math.round(noAno.reduce((s, o) => s + _jvValorOf(o), 0)) : undefined, produtos_mais_pedidos: Object.entries(prod).sort((x, y) => y[1] - x[1]).slice(0, 6).map(([k, v]) => ({ produto: k, caixas: v })),
     amostras: amo.length, inconformidades: inc.length, ultimas_inconformidades: inc.slice(-3).map((x) => _jvLimparLinha(x, false)) };
 }
@@ -36075,6 +36075,13 @@ const _JV_FERR_ETAPA2 = [
     parametros: { type: 'object', properties: { cliente: { type: 'string' } }, required: ['cliente'] }, executar: (a, c) => _jvPerfilCliente(a, c) }
 ];
 JARVIS_FERRAMENTAS.push(..._JV_FERR_ETAPA2);
+// laboratório: o admin testa uma ferramenta do Jarvis direto (somente leitura, sem senha do Financeiro)
+app.post('/api/jarvis/ferramenta', authMiddleware, async (req, res) => {
+  try { if (!/admin/i.test(String(req.usuario?.perfil || ''))) return res.status(403).json({ ok: false });
+    const c = { hoje: _assistTodayIso(), nome: 'lab', admin: true, fin: false, contexto: {}, acoes: [], usadas: [], precisa_senha: false };
+    const r = await _jvRodar(String(req.body?.nome || ''), req.body?.args || {}, c); res.json({ ok: true, r });
+  } catch (e) { res.status(500).json({ ok: false, error: String(e && e.message || e) }); }
+});
 
 function _jvFerramenta(n) { return JARVIS_FERRAMENTAS.find((f) => f.nome === n); }
 async function _jvRodar(nome, args, c) {
