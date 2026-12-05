@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204212145';
-const SW_RUNTIME_VERSION = '20261204212145';
+const PATCH_RUNTIME_VERSION = '20261204212257';
+const SW_RUNTIME_VERSION = '20261204212257';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36235,8 +36235,8 @@ function saudacaoJv() { const h = Number(new Date().toLocaleString('en-US', { ti
 // =====================================================================================================
 const _JV_PROV = {
   groq: { nome: 'Groq', base: 'https://api.groq.com/openai/v1', modelos: ['openai/gpt-oss-120b', 'llama-3.3-70b-versatile'], lim: { rpm: 30, rpd: 1000, tpm: 8000, tpd: 200000 }, dadosERP: true, stt: { modelo: 'whisper-large-v3-turbo', rpm: 20, rpd: 2000, ash: 7200, asd: 28800 }, privacidade: 'Não guarda os dados por padrão (só até 30 dias para abuso/erros). Sem cartão de crédito.' },
-  cerebras: { nome: 'Cerebras', base: 'https://api.cerebras.ai/v1', modelos: ['gpt-oss-120b', 'llama-3.3-70b'], lim: { rpm: 30, rpd: 900, tpm: 60000, tpd: 900000 }, dadosERP: true, privacidade: 'Plano grátis sem cartão.' },
-  cloudflare: { nome: 'Cloudflare Workers AI', base: '', modelos: ['@cf/meta/llama-3.3-70b-instruct-fp8-fast'], lim: { rpm: 30, rpd: 120, tpm: 20000, tpd: 60000 }, dadosERP: true, privacidade: '10 mil "neurons"/dia grátis; passou disso, falha (não cobra) no plano Free.' },
+  cerebras: { nome: 'Cerebras', base: 'https://api.cerebras.ai/v1', modelos: ['gpt-oss-120b', 'llama-3.3-70b'], lim: { rpm: 30, rpd: 900, tpm: 60000, tpd: 900000 }, dadosERP: true, privacidade: '⚠️ Desde 2026 só tem teste com créditos que vencem em 30 dias (não há plano grátis permanente) — não usar como solução fixa.' },
+  cloudflare: { nome: 'Cloudflare Workers AI', base: '', modelos: ['@cf/meta/llama-3.3-70b-instruct-fp8-fast'], lim: { rpm: 30, rpd: 120, tpm: 20000, tpd: 60000 }, dadosERP: true, privacidade: '10 mil "neurons"/dia grátis; passou disso, falha (não cobra) no plano Workers Free. Não usa os dados para treinar e não guarda as perguntas.' },
   gemini: { nome: 'Google Gemini (grátis)', base: 'https://generativelanguage.googleapis.com/v1beta/openai', modelos: ['gemini-2.5-flash'], lim: { rpm: 8, rpd: 200, tpm: 200000, tpd: 2000000 }, dadosERP: false, privacidade: 'No plano grátis o Google pode usar o conteúdo para melhorar produtos: NÃO recebe dados da empresa, só perguntas gerais.' },
   openrouter: { nome: 'OpenRouter (modelos :free)', base: 'https://openrouter.ai/api/v1', modelos: ['openai/gpt-oss-120b:free'], lim: { rpm: 18, rpd: 45, tpm: 100000, tpd: 1000000 }, dadosERP: false, privacidade: '50 pedidos/dia grátis; a política de dados depende de cada provedor: NÃO recebe dados da empresa.' }
 };
