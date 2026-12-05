@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261205131317';
-const SW_RUNTIME_VERSION = '20261205131317';
+const PATCH_RUNTIME_VERSION = '20261205131517';
+const SW_RUNTIME_VERSION = '20261205131517';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36499,7 +36499,7 @@ function _jvTxtFichaOf(r, fin) {
 }
 // alterar a OF que está em foco (sempre devolve PROPOSTA para o usuário confirmar — mostra atual × novo)
 function _jvAlteracaoOf(n, foco, hoje) {
-  const s = _jvNorm(n), refOf = /\b(ela|essa|esta|dessa|desta|nela|of|ordem|ficha)\b/.test(s) || s.split(' ').length <= 3;
+  const s = _jvNorm(n), refOf = /\b(ela|essa|esta|dessa|desta|nela|of|ordem|ficha)\b/.test(s) || /^(abre|abrir|abra|imprime|imprimir|conclui|concluir|finaliza)$/.test(s.trim());
   if (!refOf && Date.now() - (foco.t || 0) > 10 * 60000) return null;
   if (refOf && /\b(abre|abrir|abra|mostra a tela|editar|edita)\b/.test(s) && !/\bmud|\balter|\btroc/.test(s)) return { texto: `📂 Abrindo a OF ${foco.of}…`, acao_direta: { direta: true, tipo: 'abrir_of', id: foco.id, of: foco.of } };
   if (refOf && /\b(imprim\w*|ficha|pdf)\b/.test(s)) return { texto: `🖨️ Abrindo a impressão da ficha da OF ${foco.of}…`, acao_direta: { direta: true, tipo: 'imprimir_of', id: foco.id, of: foco.of } };
@@ -36510,7 +36510,8 @@ function _jvAlteracaoOf(n, foco, hoje) {
   if (/\b(entrega|data|prazo|adia\w*|antecip\w*|dia)\b/.test(s)) { const d = _jvDataFalada(s, hoje); if (!d) return { texto: 'Para qual data? Ex.: "muda a entrega da OF ' + foco.of + ' para dia 20".' }; return P('a data de entrega', _jlData(foco.entrega), _jlData(d), { data_entrega: d, ent: d, motivo: 'Alterado pelo Jarvis a pedido do usuário' }); }
   const mq = s.replace(/impressora|imp\.?/g, 'imp').match(/\bimp\s*0?(\d)\b/); const mqo = mq ? 'IMP 0' + mq[1] : (/\briscador\b/.test(s) ? 'Riscador' : /\brotativa|corte vinco\b/.test(s) ? 'CORTE VINCO ROTATIVA' : null);
   if (mqo && /\b(maquina|imp|riscador|rotativa|passa|passe|troca|muda)\b/.test(s)) return P('a máquina', foco.maquinas, mqo, { maquina: mqo, motivo: 'Alterado pelo Jarvis a pedido do usuário' });
-  const mo = String(n).match(/\b(?:observa[çc][ãa]o|obs)\b\s*(?:para|pra|:|que|com)?\s*(.{2,200})$/i); if (mo) return P('a observação', foco.obs, mo[1].trim(), { obs: mo[1].trim() });
+  const mo = String(n).match(/\b(?:observa[çc][ãa]o|obs)\b\s*(?:para|pra|:|que|com)?\s*(.{2,200})$/i);
+  if (mo) { const troca = /\b(mud\w*|troc\w*|alter\w*|substitu\w*)\b/.test(s) || !foco.obs; const nv = troca ? mo[1].trim() : String(foco.obs).trim() + ' · ' + mo[1].trim(); return P('a observação', foco.obs, nv, { obs: nv }); }
   if (/\b(quantidade|qtd|caixas|produto|cliente|cor|cores|chapa|medida|valor|preco)\b/.test(s)) return { texto: `Esse campo (quantidade, produto, cliente, chapa, cores, valor) mexe em cálculo e na ficha — prefiro que você mude na tela. Quer que eu abra a OF ${foco.of}?`, acao: { tipo: 'abrir_of', id: foco.id, of: foco.of } };
   return null;
 }
@@ -36601,7 +36602,7 @@ function _jvTxtCompras(r, a, fin) {
   const linha = (x, cheio) => `🛒 ${x.numero} · ${x.fornecedor || '—'} · ${_jlData(x.data)} · ${x.status || '—'}${x.previsao ? ' · previsão ' + _jlData(x.previsao) : ''}${x.chegada ? ' · chegou ' + _jlData(x.chegada) : ''}\n   ${_jlN(x.chapas)} chapas · ${_jlN(x.m2)} m²${fin && x.valor ? ' · ' + _jlRs(x.valor) : ''}`
     + (cheio ? '\n' + x.itens.map((i) => `   • ${i.medida} · ${i.papel || '—'} · ${_jlN(i.chapas)} chapas${i.cliente ? ' · p/ ' + i.cliente : ''}${fin && i.valor_m2 ? ' · ' + _jlRs(i.valor_m2) + '/m²' : ''}`).join('\n') : '');
   if (a.ultima || r.total === 1) return 'Última compra de papelão' + (a.fornecedor ? ' da ' + a.fornecedor : '') + ':\n' + linha(r.lista[0], true) + (fin ? '' : '\n🔒 Valores só com a senha do Financeiro.');
-  return `🛒 ${_jlN(r.total)} compras de papelão${a.status === 'pendente' ? ' pendentes (não recebidas)' : ''}${a.fornecedor ? ' da ' + a.fornecedor : ''} · ${_jlN(r.pendentes)} ainda não recebidas\n` + Object.entries(r.por_fornecedor).sort((x, y) => y[1] - x[1]).map(([k, v]) => `• ${k} · ${_jlN(v)}`).join('\n') + '\nMais recentes:\n' + r.lista.slice(0, 6).map((x) => linha(x, false)).join('\n');
+  return `🛒 ${_jlN(r.total)} compras de papelão${a.status === 'pendente' ? ' pendentes (não recebidas)' : ''}${a.fornecedor ? ' da ' + a.fornecedor : ''}${a.status ? '' : ' · ' + _jlN(r.pendentes) + ' ainda não recebidas'}\n` + Object.entries(r.por_fornecedor).sort((x, y) => y[1] - x[1]).map(([k, v]) => `• ${k} · ${_jlN(v)}`).join('\n') + '\nMais recentes:\n' + r.lista.slice(0, 6).map((x) => linha(x, false)).join('\n');
 }
 // ---------- orçamentos (Financeiro) ----------
 async function _jvOrcamentosDet(a, c) {
@@ -36655,7 +36656,7 @@ async function _jvRotasConhecimento(nn, perg, ctx, c, fim, fin) {
   }
   // estoque: total / valor / por fornecedor / papel (sem medida específica)
   const temMedida = /\b\d{2,4}\s*(x|por)\s*\d{2,4}\b/.test(nn);
-  if (/\b(estoque|chapas?)\b/.test(nn) && !temMedida && !/\b(compra\w*|comprar|tinta\w*|cola\w*|entrad\w*|said\w*|moviment\w*|baixa\w*)\b/.test(nn) && /\b(valor|vale|quanto|quantas|total|resumo|geral|tudo|m2|metros|metro quadrado|temos|tem)\b/.test(nn) && !/\b(retalho\w*)\b/.test(nn)) {
+  if (/\b(estoque|chapas?)\b/.test(nn) && !temMedida && !/\b(compra\w*|comprar|tinta\w*|cola\w*|entr(?:ou|aram|ada|adas|ar|aram)|sai(?:u|ram|da|das|r)|said\w*|entrad\w*|moviment\w*|baixa\w* de chapa|consum\w*|gast\w*|usamos|usou|usaram|baixa\w*)\b/.test(nn) && /\b(valor|vale|quanto|quantas|total|resumo|geral|tudo|m2|metros|metro quadrado|temos|tem)\b/.test(nn) && !/\b(retalho\w*)\b/.test(nn)) {
     const a = { valor: /\b(valor|vale|reais|dinheiro|r\$|custa|custo)\b/.test(nn) };
     const fo = nn.match(/\b(trombini|adami|klabin|fapolpa|bragagnolo|adf)\b/); if (fo) a.fornecedor = fo[1];
     const pa = nn.match(/\b((?:ch|fc|kk|w|ad)[a-z]{0,3}\s?\d{2,3}[a-z]?)\b/); if (pa) a.papel = pa[1].replace(/\s/g, '');
@@ -36663,7 +36664,7 @@ async function _jvRotasConhecimento(nn, perg, ctx, c, fim, fin) {
     return fim(_jvTxtEstoque(r, fin), { acoes: [{ tipo: 'abrir_tela', pagina: 'estoque' }] });
   }
   // entradas / saídas de chapas
-  if (/\b(entrad\w*|said\w*|moviment\w*|baixa\w* de chapa|consum\w*|gast\w*|usamos|usou|usaram)\b/.test(nn) && /\b(chapas?|estoque|papelao)\b/.test(nn)) {
+  if (/\b(entr(?:ou|aram|ada|adas|ar|aram)|sai(?:u|ram|da|das|r)|said\w*|entrad\w*|moviment\w*|baixa\w* de chapa|consum\w*|gast\w*|usamos|usou|usaram)\b/.test(nn) && /\b(chapas?|estoque|papelao)\b/.test(nn)) {
     const f = _jvLerFiltros(nn, hoje), per = _jvPeriodoTxt(nn, hoje); const a = { de: (per && per.de) || f.de, ate: (per && per.ate) || f.ate };
     const mm = nn.match(/\b(\d{2,4})\s*(?:x|por)\s*(\d{2,4})\b/); if (mm) a.medida = mm[1] + 'x' + mm[2];
     const r = await _jvMovChapas(a, c); c.usadas.push('movimentos_chapas');
