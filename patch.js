@@ -89052,7 +89052,7 @@ window.__perTxt = function (p) {
       var g = function (f) { var e = r.querySelector('[data-field="' + f + '"]'); return e ? String(e.value || '').trim() : ''; };
       if (!g('quantidade') && !g('largura') && !g('comprimento')) return;
       var vl = r.querySelector('[data-field="valor_m2"]') || r.querySelector('[data-field*="valor"],[data-field*="preco"]'), vt = g('valor_total');
-      lin.push('• Item ' + (++nIt) + ' · ' + (g('quantidade') || '?') + ' chapas · ' + g('largura') + ' × ' + g('comprimento') + ' mm' + (g('po') ? ' · papel ' + g('po') : '') + (vl && vl.value ? ' · R$ ' + Number(String(vl.value).replace(',', '.')).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) + ' o m²' : ' · sem valor') + (Number(vt) ? ' · subtotal R$ ' + Number(vt).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : ''));
+      lin.push('• Item ' + (++nIt) + ' · ' + (g('quantidade') ? Number(g('quantidade')).toLocaleString('pt-BR') : '?') + ' chapas · ' + g('largura') + ' × ' + g('comprimento') + ' mm' + (g('po') ? ' · papel ' + g('po') : '') + (vl && vl.value ? ' · R$ ' + Number(String(vl.value).replace(',', '.')).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) + ' o m²' : ' · sem valor') + (Number(vt) ? ' · subtotal R$ ' + Number(vt).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : ''));
     });
     var t = document.getElementById('ccpx-total-geral'); if (t && /[1-9]/.test(t.textContent)) lin.push('• Total · ' + t.textContent.trim());
     return lin.join('\n');
