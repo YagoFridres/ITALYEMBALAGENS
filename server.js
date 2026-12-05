@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204212630';
-const SW_RUNTIME_VERSION = '20261204212630';
+const PATCH_RUNTIME_VERSION = '20261204224506';
+const SW_RUNTIME_VERSION = '20261204224506';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36117,12 +36117,19 @@ async function _jarvisCerebro({ pergunta, historico, user, fin, contexto, semIA 
   c.memoria = _jvMemFatos(mem);
   if (contexto && contexto.of && /\b(essa|esta|dessa|desta|nessa|nesta)\s+(of|ordem|ordens)\b/.test(n) && !/\bof\s*\d/.test(n)) perg = perg + ' OF ' + contexto.of;
 
-  // 1) modelo de IA local (se configurado): entende QUALQUER pergunta e usa as ferramentas
-  if (!semIA) try { const nv = await _jvLLMNuvem(perg, historico, c); if (nv && nv.texto) return fim(nv.texto, { origem: 'nuvem:' + nv.origem }); } catch (e) { console.warn('[JARVIS-NUVEM] falhou:', e && e.message); }
-  if (cfg.url && cfg.ligado && !semIA) {
-    try { const t = await _jvLLM(perg, historico, c, cfg); if (t) return fim(t, { origem: 'ia_local:' + cfg.modelo }); }
-    catch (e) { console.warn('[JARVIS-IA] indisponível, usando o motor local:', e && e.message); }
-  }
+  // 04/12: roteamento por complexidade (CLAUDE.md): regra/consulta primeiro; IA só quando precisa — economiza o limite grátis
+  const tentarIA = async () => {
+    if (semIA) return null;
+    try { const nv = await _jvLLMNuvem(perg, historico, c); if (nv && nv.texto) return fim(nv.texto, { origem: 'nuvem:' + nv.origem }); } catch (e) { console.warn('[JARVIS-NUVEM] falhou:', e && e.message); }
+    if (cfg.url && cfg.ligado) {
+      try { const t = await _jvLLM(perg, historico, c, cfg); if (t) return fim(t, { origem: 'ia_local:' + cfg.modelo }); }
+      catch (e) { console.warn('[JARVIS-IA] indisponível, usando o motor local:', e && e.message); }
+    }
+    return null;
+  };
+  const complexo = /\b(por que|porque|pq|sugere|sugest\w*|recomend\w*|aconselh\w*|o que (eu )?(devo|posso|deveria|faco|fazer|voce acha)|como (melhorar|resolver|reduzir|aumentar|evitar|organizar|priorizar|posso|devo)|explic\w*|analis\w*|avali\w*|diferenca|vale a pena|estrategi\w*|opiniao|planej\w*|plano de|tendencia|causa|motivo|ideia|ideias|melhor forma|melhor jeito|prioriz\w*)\b/.test(n) || (/\bcompar\w*\b/.test(n) && /\b(com|e|x|versus)\b/.test(n) && !/\bmes passado\b|\bmes anterior\b/.test(n)) || n.split(' ').length > 18;
+  if (complexo) { const ia = await tentarIA(); if (ia) return ia; }
+  const rotear = async () => {
   const nn = _jlNorm(perg);
   const segue = /^(e|e as|e os|e quantas|e quais|e da|e do|e na|e no|dessas|destas|delas|daquelas|agora|so|somente|apenas|mas)\b/.test(nn) || /\b(delas|dessas|destas|desses|deles)\b/.test(nn);
   // 04/12: produção (caixas feitas / por máquina / por período)
@@ -36222,6 +36229,14 @@ async function _jarvisCerebro({ pergunta, historico, user, fin, contexto, semIA 
     ctx.f = f; ctx.tema = 'ofs';
     const fl = {}; if (f.empresa) fl.buscar = undefined;
     return fim(_jvTxtOfs(r, f, fin) + (segue ? '' : '\n💬 Pode continuar: "e da Cartoeste?", "quais atrasadas?", "compare com o mês passado".'), { acoes: [{ tipo: 'abrir_tela', pagina: 'pcp', buscar: f.cliente || undefined }] });
+  }
+  return null;
+  };
+  const rr = await rotear(); if (rr) return rr;
+  if (!complexo && !semIA && ((await _jvProvedoresAtivos(true)).length > 0 || (cfg.url && cfg.ligado))) {
+    // as regras não resolveram: o motor antigo entende? se não, a IA tenta
+    let loc = null; try { loc = await _jarvisLocal({ pergunta: perg, nome: user.nome, admin: user.admin, fin }); } catch (_) {}
+    if (!(loc && loc.texto && !/nao entendi/.test(_jvNorm(loc.texto)))) { const ia = await tentarIA(); if (ia) return ia; }
   }
   return null;
 }
