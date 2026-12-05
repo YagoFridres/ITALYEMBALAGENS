@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204224506';
-const SW_RUNTIME_VERSION = '20261204224506';
+const PATCH_RUNTIME_VERSION = '20261204224652';
+const SW_RUNTIME_VERSION = '20261204224652';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36053,7 +36053,7 @@ async function _jvProducao(a, hoje) {
     fonte_maquinas: temPass ? 'passagens' : 'ofs', por_mes: Object.entries(porMes).sort().map(([m, v]) => ({ mes: m, ...v })), top_clientes: top((o) => o.cliNome || o.cliente_nome), top_produtos: top((o) => o.descricao || o.prodDesc || o.produto) };
 }
 function _jvTxtProducao(r, a, rot) {
-  const ini = r.primeira && r.primeira > r.de ? r.primeira : r.de; // média só a partir do primeiro registro
+  const ini = r.primeira && r.primeira > _jlSomaDias(r.de, 31) ? r.primeira : r.de; // média só a partir do primeiro registro (quando o período começa antes dos dados)
   const dias = Math.max(1, Math.round((new Date(r.ate + 'T12:00:00') - new Date(ini + 'T12:00:00')) / 86400000) + 1);
   let t;
   if (a.maquina) {
@@ -36236,7 +36236,7 @@ async function _jarvisCerebro({ pergunta, historico, user, fin, contexto, semIA 
   if (!complexo && !semIA && ((await _jvProvedoresAtivos(true)).length > 0 || (cfg.url && cfg.ligado))) {
     // as regras não resolveram: o motor antigo entende? se não, a IA tenta
     let loc = null; try { loc = await _jarvisLocal({ pergunta: perg, nome: user.nome, admin: user.admin, fin }); } catch (_) {}
-    if (!(loc && loc.texto && !/nao entendi/.test(_jvNorm(loc.texto)))) { const ia = await tentarIA(); if (ia) return ia; }
+    if (!(loc && loc.texto && !/nao entendi|eu acho as coisas do sistema|exemplos:/.test(_jvNorm(loc.texto).slice(0, 160)))) { const ia = await tentarIA(); if (ia) return ia; }
   }
   return null;
 }
