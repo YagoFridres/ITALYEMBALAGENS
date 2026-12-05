@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204232601';
-const SW_RUNTIME_VERSION = '20261204232601';
+const PATCH_RUNTIME_VERSION = '20261204232757';
+const SW_RUNTIME_VERSION = '20261204232757';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36092,6 +36092,15 @@ async function _jvPrecosParecidos(a, c) {
     if (!vu) return;
     out.push({ of: o.of || o.numero, data: String(o.created_at || o.dia || '').slice(0, 10), cliente: o.cliNome || o.cliente_nome, produto: o.descricao, medidas: c0 ? [c0, l0, h0].join('x') : null, tipo: o.tipo_caixa || null, caixas: q, valor_unitario: Math.round(vu * 10000) / 10000 });
   });
+  // orçamentos guardam as medidas da CAIXA (C×L×A) — as OFs guardam a chapa; por isso olha os dois
+  if (C || L || A) {
+    try { const { data } = await supabase.from('orcamentos').select('numero_orcamento,cliente_nome,medidas,quantidade,valor_total,onda,status,criado_em').order('criado_em', { ascending: false }).limit(3000);
+      (data || []).forEach((x) => { const m = String(x.medidas || ''); if (!m || m.indexOf('|') >= 0) return; const d = (m.match(/\d+(?:[.,]\d+)?/g) || []).map((n) => Number(n.replace(',', '.'))); if (d.length < 2) return;
+        if (!(perto(d[0], C) && perto(d[1], L) && perto(d[2] || 0, A))) return; if (a.cliente && !_jvMatchTexto([x.cliente_nome], a.cliente)) return;
+        const q = Number(x.quantidade) || 0, vu = q ? Number(x.valor_total) / q : 0; if (!vu) return;
+        out.push({ orcamento: x.numero_orcamento, data: String(x.criado_em || '').slice(0, 10), cliente: x.cliente_nome, medidas: d.join('x'), onda: x.onda, caixas: q, valor_unitario: Math.round(vu * 10000) / 10000, situacao: 'orçado (' + (x.status || '') + ')' }); });
+    } catch (_) {}
+  }
   out.sort((x, y) => y.data.localeCompare(x.data));
   const vs = out.map((x) => x.valor_unitario).sort((x, y) => x - y);
   return { encontrados: out.length, mediana: vs.length ? vs[Math.floor(vs.length / 2)] : null, minimo: vs[0] || null, maximo: vs[vs.length - 1] || null, ultimos: out.slice(0, 10), criterio: (C || L || A) ? 'medidas até 12% diferentes' : 'sem medidas' };
