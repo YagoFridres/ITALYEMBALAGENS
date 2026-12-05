@@ -32,6 +32,23 @@ Gemini e OpenRouter (grátis) ficam fora das perguntas com dados da empresa. Cha
 * **Laboratório** (admin, `jarvis_lab`): perguntas, tempo médio, lentas, quem respondeu, ferramentas, voz,
   feedback, memória, automações, alertas, memória do servidor. Só dados reais.
 
+## Etapas 2 a 5 (04/12/2026) — tudo grátis, leve, só leitura
+
+* **IA na nuvem grátis**: Cloudflare Workers AI (Llama 3.3 70B para texto; Llama 4 Scout para imagem). Roteamento por
+  complexidade: regras primeiro (instantâneo, sem gastar limite); IA só para análise, "por quê", sugestões ou quando as
+  regras não entendem. Para em 90% do limite; no plano Workers Free nunca cobra.
+* **Enxerga todo o sistema**: `consultar_dados` / `colunas_da_tabela` (tabelas liberadas, campos sensíveis fora; valores em
+  dinheiro só com a senha do Financeiro — `_jvSemValores`), `variacao_entre_periodos`, `curva_abc`, `perfil_cliente`.
+* **Produção**: `capacidade_maquinas` (ritmo real 30 dias, gargalo, OFs em risco), `simular_fila` (só proposta: urgentes
+  primeiro e agrupando tipo + cores para trocar menos a máquina).
+* **Comercial**: `clientes_sumidos`, `compras_atrasadas`, `precos_parecidos` (OFs + orçamentos), `orcamentos_sem_resposta`,
+  `meta_mes` ("a meta do mês é 1,5 milhão" — admin com senha).
+* **Foto da OF**: botão de câmera no Jarvis → `/api/jarvis/ler-of` (visão grátis do Cloudflare) → abre a nova OF, preenche,
+  anexa a foto e pergunta o que faltar; nunca salva sem confirmação.
+* **Alertas** a cada 30 min incluem OFs em risco, gargalo, clientes sumidos e compras atrasadas.
+* **Lista em Excel** (botão nas respostas, feito no navegador) e **conversa continua em outro aparelho** (`/api/jarvis/historico`).
+* Laboratório (admin): `/api/jarvis/ferramenta` testa qualquer ferramenta.
+
 ## Arquitetura (custo zero de API)
 
 ```
