@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204232127';
-const SW_RUNTIME_VERSION = '20261204232127';
+const PATCH_RUNTIME_VERSION = '20261204232256';
+const SW_RUNTIME_VERSION = '20261204232256';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -35973,8 +35973,8 @@ const _JV_TABS = {
 };
 const _JV_TABS_FIN = /^(orcamentos|notas_fiscais|faturamento_manual|lancamentos_custos|centros_custo|vw_comissoes)$/;
 const _JV_CAMPO_SECRETO = /senha|password|hash|token|secret|chave|api_?key|cpf|\brg\b|cartao|conta_bancaria|agencia/i;
-const _JV_CAMPO_FIN = /valor|preco|preço|custo|margem|comiss|lucro|fatur|total_venda|vl_|vunit|receita|despesa/i;
-function _jvLimparLinha(r, fin) { const o = {}; Object.keys(r || {}).forEach((k) => { if (_JV_CAMPO_SECRETO.test(k)) return; if (!fin && _JV_CAMPO_FIN.test(k)) return; let v = r[k]; if (v && typeof v === 'object') v = JSON.stringify(v).slice(0, 200); else if (typeof v === 'string' && v.length > 200) v = v.slice(0, 200) + '…'; if (v === null || v === '' || v === undefined) return; o[k] = v; }); return o; }
+const _JV_CAMPO_FIN = /valor|preco|preço|custo|margem|comiss|lucro|fatur|total_venda|vl_|vunit|receita|despesa|^total$|^pagto$|cond_pagamento|tonelada_vendida/i;
+function _jvLimparLinha(r, fin) { const o = {}; Object.keys(r || {}).forEach((k) => { if (_JV_CAMPO_SECRETO.test(k)) return; if (!fin && _JV_CAMPO_FIN.test(k)) return; let v = r[k]; if (typeof v === 'string' && /^[\[{]/.test(v)) { try { v = JSON.parse(v); } catch (_) {} } if (v && typeof v === 'object') v = JSON.stringify(fin ? v : _jvSemValores(v)).slice(0, 200); else if (typeof v === 'string' && v.length > 200) v = v.slice(0, 200) + '…'; if (v === null || v === '' || v === undefined) return; o[k] = v; }); return o; }
 async function _jvLinhasTabela(tab, filtros, max) {
   if (tab === 'ofs') { const l = (await _jlOfs()).filter((o) => !o.deleted_at); return _jvFiltrarLinhas(l, filtros).slice(0, max); }
   let q = supabase.from(tab).select('*');
@@ -36106,10 +36106,11 @@ async function _jvSimularFila(a, c) {
   const l = await _jlOfs(), hoje = c.hoje, k = _jvMaqChave(String(a.maquina || ''));
   const fila = l.filter((o) => !o.deleted_at && _jvSituacao(o, hoje) !== 'concluida' && !/cancel/i.test(o.status || '') && _jvMaqPrincipal(o) && _jvMaqChave(_jvMaqPrincipal(o)) === k);
   if (!fila.length) return { erro: 'não achei OFs em aberto nessa máquina', maquina: a.maquina };
-  const set = (o) => [String(o.tipo || o.tipo_caixa || '').trim().toUpperCase(), (Number(o.larg || o.largura || 0) || '') + 'x' + (Number(o.comp || o.comprimento || 0) || ''), String(o.cores || o.cor || o.impressao || '').trim().toUpperCase()].join('|');
+  const fx = (v) => { if (v == null) return ''; if (typeof v === 'object') v = JSON.stringify(v); return String(v).replace(/[\[\]"{}]/g, '').trim().toUpperCase(); };
+  const set = (o) => [fx(o.tipo_caixa || o.tipo), fx(o.chp) || ((o.caixa_comprimento || o.dim_comprimento) ? [o.caixa_comprimento || o.dim_comprimento, o.caixa_largura || o.dim_largura, o.caixa_altura || o.dim_altura].join('x') : ''), fx(o.cores_impressao), fx(o.gramatura_id) ? 'papel ' + fx(o.gramatura_id).slice(0, 8) : ''].filter(Boolean).join('|') || '—';
   const urg = (o) => o.urg === true || o.urg === 'true' || o.urgente === true;
   const ent = (o) => String(o.data_entrega || o.ent || '9999-12-31').slice(0, 10);
-  const atual = fila.slice().sort((x, y) => (Number(x.ordem_maquina || x.seq || x.posicao || 9e9) - Number(y.ordem_maquina || y.seq || y.posicao || 9e9)) || ent(x).localeCompare(ent(y)));
+  const atual = fila.slice().sort((x, y) => (Number(x.ordem_maquina || x.prioridade_ordem || 9e9) - Number(y.ordem_maquina || y.prioridade_ordem || 9e9)) || ent(x).localeCompare(ent(y)));
   // proposta: urgentes e atrasadas primeiro; depois por janela de entrega (até 3 dias úteis) juntando a mesma preparação (tipo + chapa + cores)
   const prop = [], resto = fila.slice().sort((x, y) => (urg(y) - urg(x)) || ent(x).localeCompare(ent(y)));
   while (resto.length) {
