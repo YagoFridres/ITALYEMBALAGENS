@@ -88816,7 +88816,7 @@ window.__perTxt = function (p) {
       ler: function (t) { var v = tipoDe(t); return v ? { v: v } : { erro: 'Não peguei o tipo. ' + TIPOS_FALA }; },
       aplicar: function (v, w) { var sel = orcOv().querySelector('[data-it="' + w.item + '|tipo"]'); if (sel && Array.prototype.some.call(sel.options, function (o) { return o.value === v; })) { setVal(sel, v); w.d.__ch = v === 'CH'; return dormir(400).then(function () { return 'Tipo ' + (v === 'CH' ? 'chapa' : v) + '.'; }); } return 'Não tenho o tipo ' + v + ' na lista, deixei o padrão.'; } },
     Object.assign(perguntaNumero('qtd', 'Quantas caixas?', function (n, w) { setVal(orcOv().querySelector('[data-it="' + w.item + '|qtd"]'), String(n)); return n.toLocaleString('pt-BR') + ' caixas.'; }, false, 1), { ja: function (w) { var it = (w.d.itens || [])[w.item]; return it && it.qtd; } }),
-    { id: 'comp', ja: function (w) { return w.item === 0 && w.d.medPre ? w.d.medPre : null; }, pergunta: 'Qual o comprimento, em milímetros? Pode falar as três medidas juntas, tipo 300 por 200 por 150.',
+    { id: 'comp', ja: function (w) { return w.d.medPre || null; }, pergunta: 'Qual o comprimento, em milímetros? Pode falar as três medidas juntas, tipo 300 por 200 por 150.',
       ler: function (t) { var l = medidasDe(t); return l.length ? { v: l } : { erro: 'Não peguei a medida. Fala o comprimento em milímetros.' }; },
       aplicar: function (l, w) { w.d.medPre = null; var ov = orcOv(), i = w.item, ks = ['comp', 'larg', 'alt'], fala = []; w.d.__med = l.length; ks.forEach(function (k, j) { if (l[j] != null) { var el = ov.querySelector('[data-it="' + i + '|' + k + '"]'); if (el) { setVal(el, String(l[j])); fala.push(l[j]); } } }); return dormir(300).then(function () { return fala.join(' por ') + ' milímetros.'; }); } },
     perguntaNumero('larg', 'E a largura?', function (n, w) { setVal(orcOv().querySelector('[data-it="' + w.item + '|larg"]'), String(n)); w.d.__med = 2; return 'Largura ' + n + '.'; }, false, 1),
@@ -88844,6 +88844,11 @@ window.__perTxt = function (p) {
       if (mud.length) { mud.forEach(function (m) { seq = seq.then(function () { setVal(parEl(w.item, m.k), String(m.v)); return dormir(300); }); fala.push('Mudei ' + PAR_NOMES[m.k] + ' para ' + parFmt(m.k, String(m.v)) + '.'); }); resto = resto.replace(/\b(mud\w*|coloc\w*|poe|bota)?\s*(a |o )?(margem|comissao|impostos?|custo fixo|frete|quilometros?|km|valor da onda \w+)[^,]*?\d+([.,]\d+)?\s*(%|por cento|reais|km)?/g, ' '); }
     }
     if (p.id !== 'fim' && /\b(salv\w*|grav\w*)\b/.test(s) && !/\b(nao|sem)\s+(salv|grav)/.test(s)) { final = /\be-?mail|email|mand\w* (pro|para o) cliente/.test(s) ? 'email' : (/\bpdf|imprim/.test(s) ? 'pdf' : 'salvar'); fala.push(final === 'salvar' ? 'Vou salvar.' : final === 'pdf' ? 'Vou salvar e gerar o PDF.' : 'Vou salvar e abrir o e-mail.'); }
+    // 04/12: várias informações do item numa resposta só ("201, mil caixas, 400 por 500 por 600")
+    if (/^(tipo|qtd|comp|larg|alt)$/.test(p.id)) {
+      var sl = slotsORC(txt), it0 = sl.itens ? sl.itens[0] : {}, nk = (it0.tipo ? 1 : 0) + (it0.qtd ? 1 : 0) + (sl.medPre ? 1 : 0);
+      if (nk >= 2) { w.d.itens = w.d.itens || []; w.d.itens[w.item] = Object.assign({}, w.d.itens[w.item] || {}, it0); if (sl.medPre) w.d.medPre = sl.medPre; if (sl.parTxt && w.item === 0) w.d.parTxt = sl.parTxt; w.i -= 1; fala.push('Anotei.'); cobre.push(p.id); resto = ''; }
+    }
     if (!fala.length) return null;
     resto = resto.replace(/\b(pode|e|coloque?|coloca|tambem|ai|entao|por favor|esse orcamento|o orcamento)\b/g, ' ').replace(/[,.]/g, ' ').replace(/\s+/g, ' ').trim();
     return { aplicou: true, feito: seq, fala: fala, cobre: cobre, final: final, resto: resto };
