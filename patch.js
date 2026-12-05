@@ -88697,6 +88697,7 @@ window.__perTxt = function (p) {
           var cob = tot / qd.length; var falta = nd.length > qd.length ? 0.04 * (nd.length - qd.length) : 0; sc = Math.max(sc, Math.round((cob - falta) * 90));
         }
         sc = Math.max(sc, Math.round(razao(qf, fon(n).replace(/\s/g, '')) * 88));
+        if (nd.length) sc = Math.max(sc, Math.round(razao(qf, fon(nd.join(' ')).replace(/\s/g, '')) * 90));
         if (sc > best) best = sc;
       });
       return { c: c, sc: best };
