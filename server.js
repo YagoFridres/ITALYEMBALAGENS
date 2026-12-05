@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261204231142';
-const SW_RUNTIME_VERSION = '20261204231142';
+const PATCH_RUNTIME_VERSION = '20261204231157';
+const SW_RUNTIME_VERSION = '20261204231157';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36083,12 +36083,14 @@ app.post('/api/jarvis/ferramenta', authMiddleware, async (req, res) => {
   } catch (e) { res.status(500).json({ ok: false, error: String(e && e.message || e) }); }
 });
 
+// sem a senha do Financeiro, nenhum valor em dinheiro sai das ferramentas (nem para a IA)
+function _jvSemValores(o, d) { if (d > 6 || o == null || typeof o !== 'object') return o; if (Array.isArray(o)) return o.map((x) => _jvSemValores(x, (d || 0) + 1)); const r = {}; Object.keys(o).forEach((k) => { if (/^(valor|valor_total|valor_venda|valor_unit\w*|vunit|preco\w*|custo\w*|margem\w*|comiss\w*|faturamento\w*|lucro)$/i.test(k)) return; r[k] = _jvSemValores(o[k], (d || 0) + 1); }); return r; }
 function _jvFerramenta(n) { return JARVIS_FERRAMENTAS.find((f) => f.nome === n); }
 async function _jvRodar(nome, args, c) {
   const f = _jvFerramenta(nome); if (!f) return { erro: 'ferramenta desconhecida' };
   if (f.financeiro && !c.fin) { c.precisa_senha = true; return { erro: 'precisa_senha', aviso: 'Peça para o usuário digitar a senha do Financeiro.' }; }
   c.usadas.push(nome);
-  try { return await f.executar(args || {}, c); } catch (e) { return { erro: String(e && e.message || e) }; }
+  try { const r = await f.executar(args || {}, c); return c.fin ? r : _jvSemValores(r); } catch (e) { return { erro: String(e && e.message || e) }; }
 }
 
 // ---------- MODELO DE IA LOCAL (gratuito) com function calling ----------
