@@ -89121,7 +89121,7 @@ window.__perTxt = function (p) {
       aplicar: function (c, w) { w.d.cliente = c; var el = ofEl('of-r-cliente'); setVal(el, c.nome); try { el.dispatchEvent(new Event('blur', { bubbles: true })); } catch (_) {} return dormir(900).then(function () { var ex = []; if (ofEl('of-r-cidade').value) ex.push('cidade ' + ofEl('of-r-cidade').value); var vs = ofEl('of-r-vendedor'); if (vs.value) ex.push('vendedor ' + vs.options[vs.selectedIndex].text); return 'Cliente ' + c.nome + (ex.length ? ', já puxei ' + ex.join(' e ') : '') + '.'; }); } },
     { id: 'ultima', auto: function (w) { return window.apiFetch('/api/jarvis/ultima-of?cliente=' + encodeURIComponent(w.d.cliente.nome || '')).then(function (r) { return r.json(); }).then(function (j) { var u = j && j.of; if (!u) return ''; var tp = (TIPOS_OF || []).find(function (x) { return nrm(x) === nrm(u.tipo); }); var mq = Array.prototype.map.call(ofEl('of-r-maquina').options, function (o) { return o.value; }).find(function (x) { return x && nrm(x) === nrm(u.maquina); }); w.d.ult = { tipo: tp || null, produto: u.produto || null, qtd: Number(u.qtd) || null, vlunit: Number(u.vlunit) || null, larg: Number(u.larg) || null, comp: Number(u.comp) || null, maquina: mq || null, of: u.of, criada: u.criada }; return ''; }).catch(function () { return ''; }); } },
     { id: 'repetir', se: function (w) { var u = w.d.ult; return !!(u && (u.tipo || u.produto)); },
-      pergunta: function (w) { var u = w.d.ult; var p = []; if (u.tipo) p.push(u.tipo.toLowerCase()); if (u.produto) p.push(u.produto); if (u.qtd) p.push(u.qtd.toLocaleString('pt-BR') + ' caixas'); if (u.vlunit) p.push('a ' + u.vlunit.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })); if (u.larg && u.comp) p.push('chapa ' + u.larg + ' por ' + u.comp); if (u.maquina) p.push('na ' + u.maquina); return 'A última OF desse cliente' + (u.of ? ', a ' + u.of : '') + ', foi: ' + p.join(', ') + '. Quer usar os mesmos dados? Aí eu preencho tudo e você só confirma a quantidade e a entrega.'; },
+      pergunta: function (w) { var u = w.d.ult; var p = []; if (u.tipo) p.push(u.tipo.toLowerCase()); if (u.produto) p.push(u.produto); if (u.qtd) p.push(u.qtd.toLocaleString('pt-BR') + ' caixas'); if (u.vlunit && S.fin) p.push('a ' + u.vlunit.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })); if (u.larg && u.comp) p.push('chapa ' + u.larg + ' por ' + u.comp); if (u.maquina) p.push('na ' + u.maquina); return 'A última OF desse cliente' + (u.of ? ', a ' + u.of : '') + ', foi: ' + p.join(', ') + '. Quer usar os mesmos dados? Aí eu preencho tudo e você só confirma a quantidade e a entrega.'; },
       ler: function (t) { if (sim(t) || /\b(mesm|igual|repet)/.test(nrm(t))) return { v: true }; if (nao(t) || /\b(outr|diferent|nov)/.test(nrm(t))) return { v: false }; return { erro: 'Uso os mesmos dados da última OF? Sim ou não.' }; },
       aplicar: function (v, w) { if (!v) { w.d.rep = false; return 'Certo, vamos campo por campo.'; } w.d.rep = true; var u = w.d.ult, f = [];
         var seq = Promise.resolve();
@@ -89138,7 +89138,7 @@ window.__perTxt = function (p) {
     perguntaLivre('produto', 'Qual a descrição do produto?', function (v) { setVal(ofEl('of-r-produto'), String(v).toUpperCase()); return 'Produto ' + v + '.'; }),
     perguntaNumero('qtd', 'Quantas caixas?', function (n) { setVal(ofEl('of-r-qtd'), String(n)); return n.toLocaleString('pt-BR') + ' caixas.'; }, false, 1),
     { id: 'vlunit', pergunta: 'Qual o valor unitário?', ler: function (t) { var v = dinheiro(t); return v ? { v: v } : { erro: 'Fala o valor, por exemplo dois reais e cinquenta.' }; },
-      aplicar: function (v) { setVal(ofEl('of-r-vlunit'), String(v)); return dormir(250).then(function () { var tt = ofEl('of-r-total').value; return 'Valor ' + v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) + (tt ? ', total ' + Number(tt).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : '') + '.'; }); } },
+      aplicar: function (v) { setVal(ofEl('of-r-vlunit'), String(v)); return dormir(250).then(function () { if (!S.fin) return 'Valor anotado.'; var tt = ofEl('of-r-total').value; return 'Valor ' + v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) + (tt ? ', total ' + Number(tt).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : '') + '.'; }); } },
     { id: 'entrega', pergunta: 'Para quando é a entrega?', ler: function (t) { var d = dataDe(t); return d ? { v: d } : { erro: 'Não entendi a data. Fala por exemplo dia 15, sexta-feira ou daqui 5 dias.' }; },
       aplicar: function (d) { setVal(ofEl('of-r-entrega'), d); return 'Entrega ' + dataTxt(d) + '.'; } },
     { id: 'chapa', pergunta: 'Qual o tamanho da chapa? Largura por comprimento, em milímetros.', ler: function (t) { var l = medidasDe(t); return l.length >= 2 ? { v: l } : { erro: 'Fala largura por comprimento, por exemplo 800 por 1200.' }; },
@@ -89151,7 +89151,14 @@ window.__perTxt = function (p) {
       aplicar: function (v) { if (v) setVal(ofEl('of-r-empresa'), v); var e = ofEl('of-r-empresa'); return 'Empresa ' + e.options[e.selectedIndex].text + '.'; } },
     { id: 'urgente', pergunta: 'É urgente?', ler: function (t) { return sim(t) || /urgent/.test(nrm(t)) ? { v: true } : (nao(t) ? { v: false } : { erro: 'Sim ou não?' }); },
       aplicar: function (v) { var c = ofEl('of-r-urgente'); if (c && c.checked !== v) c.click(); return v ? 'Marquei como urgente.' : ''; } },
-    { id: 'fim', pergunta: function () { var g = function (id) { return ofEl(id).value; }; var tp = g('of-r-tipo'); return 'Confere: ' + g('of-r-cliente') + ', ' + g('of-r-qtd') + ' caixas ' + (tp ? tp.toLowerCase() : '') + ', ' + g('of-r-produto') + ', entrega ' + dataTxt(g('of-r-entrega')) + ', na ' + g('of-r-maquina') + '. Posso salvar a OF?'; },
+    { id: 'fim', pergunta: function () { var g = function (id) { var e = ofEl(id); return e ? String(e.value || '').trim() : ''; }, em = ofEl('of-r-empresa'), ur = ofEl('of-r-urgente'), l = ['📋 Conferência da OF:'];
+        l.push('• Cliente · ' + (g('of-r-cliente') || '— falta') + (g('of-r-cidade') ? ' · ' + g('of-r-cidade') : ''));
+        l.push('• Produto · ' + (g('of-r-produto') || '— falta') + (g('of-r-tipo') ? ' · ' + g('of-r-tipo').toLowerCase() : ' · tipo — falta'));
+        l.push('• Quantidade · ' + (g('of-r-qtd') ? Number(g('of-r-qtd')).toLocaleString('pt-BR') + ' caixas' : '— falta') + (S.fin && Number(g('of-r-vlunit')) ? ' · ' + Number(g('of-r-vlunit')).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) + ' cada' + (Number(g('of-r-total')) ? ', total ' + Number(g('of-r-total')).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : '') : (g('of-r-vlunit') ? ' · valor unitário preenchido' : ' · valor — falta')));
+        l.push('• Entrega · ' + (g('of-r-entrega') ? dataTxt(g('of-r-entrega')) : '— falta') + (ur && ur.checked ? ' · URGENTE' : ''));
+        l.push('• Chapa · ' + (g('of-r-larg') && g('of-r-comp') ? g('of-r-larg') + ' × ' + g('of-r-comp') + ' mm' : '—') + ' · máquina ' + (g('of-r-maquina') || '—'));
+        if (em) l.push('• Empresa · ' + em.options[em.selectedIndex].text);
+        return l.join('\n') + '\nEstá certo? Posso salvar a OF? Diga sim, voltar para corrigir, ou não para deixar sem salvar.'; },
       ler: function (t) { if (sim(t) || /salv/.test(nrm(t))) return { v: true }; if (nao(t)) return { v: false }; return { erro: 'Salvo a OF? Sim ou não.' }; },
       aplicar: function (v) { if (!v) return 'Tudo bem, não salvei. A tela ficou aberta para você conferir ou mudar o que quiser.'; var b = ofEl('btn-salvar-of-rapida'); b.click(); return dormir(2500).then(function () { var aberto = ofEl('of-r-cliente') && ofEl('of-r-cliente').offsetParent !== null; return aberto ? 'Cliquei em salvar, mas a tela continua aberta — deve faltar algum campo obrigatório. Dá uma olhada no que ficou em vermelho.' : '✅ OF salva! Já está na Central de OFs.'; }); } }
   ] };
@@ -89165,7 +89172,7 @@ window.__perTxt = function (p) {
     if (CAMPO[p.id]) p.se = function (w) { var el = ofEl(CAMPO[p.id]); return !(w.d.rep && el && String(el.value || '').trim() && String(el.value) !== '0'); };
     if (p.id === 'produto') p.sug = function (w) { return u(w).produto ? { v: u(w).produto, fala: u(w).produto } : null; };
     if (p.id === 'qtd') p.sug = function (w) { return u(w).qtd ? { v: u(w).qtd, fala: u(w).qtd.toLocaleString('pt-BR') + ' caixas' } : null; };
-    if (p.id === 'vlunit') p.sug = function (w) { return u(w).vlunit ? { v: u(w).vlunit, fala: BRL(u(w).vlunit) } : null; };
+    if (p.id === 'vlunit') p.sug = function (w) { return u(w).vlunit ? (S.fin ? { v: u(w).vlunit, fala: BRL(u(w).vlunit) } : { v: u(w).vlunit, frase: 'Se for o mesmo valor da última OF, diga sim.' }) : null; };
     if (p.id === 'chapa') p.sug = function (w) { return u(w).larg && u(w).comp ? { v: [u(w).larg, u(w).comp], fala: u(w).larg + ' por ' + u(w).comp } : null; };
     if (p.id === 'maquina') p.sug = function (w) { return u(w).maquina ? { v: u(w).maquina, fala: u(w).maquina } : null; };
   });
@@ -89372,15 +89379,16 @@ window.__perTxt = function (p) {
   }
   // ============ 04/12: VÁRIOS CAMPOS NUMA FALA SÓ (OF) ============
   function slotsOF(t) {
-    var s = nrm(t), o = {};
-    var mq = s.match(/\b(\d[\d.]*|mil|dois mil|tres mil|quinhentas?|cem|duzentas?|trezentas?)\s*(caixas?|cx|unidades|pecas)\b/); if (mq) o.qtd = numero(mq[0]);
-    var me = s.match(/\b(?:entrega|entregar|para entregar|pra entregar|entregue)\s+(?:em |no |na |dia |para |pra |ate )?(.{2,30}?)(?=\s*(?:,|\bna\b|\bno\b|\bcom\b|\bimp\b|\bpor\b|\ba\s+r|$))/); if (me) { var d = dataDe(me[1]); if (d) o.entrega = d; }
-    var mm = s.replace(/impressora|imp\.?/g, 'imp').match(/\bimp\s*0?(\d)\b/); if (mm) o.maq = 'IMP 0' + mm[1]; else if (/\briscador\b/.test(s)) o.maq = 'Riscador'; else if (/\brotativa\b/.test(s)) o.maq = 'CORTE VINCO ROTATIVA';
-    var mv = s.match(/(?:r\$\s*|\ba\s+|valor\s+(?:de\s+)?|unitario\s+(?:de\s+)?)(\d+[,.]\d{1,2}|\d+\s*reais(?:\s*e\s*\d+)?|[a-z ]+ reais(?: e [a-z]+)?)/); if (mv) { var v = dinheiro(mv[1]); if (v) o.valor = v; }
-    var mc = s.match(/\bchapa\s+(?:de\s+)?(\d{2,4})\s*(?:x|por)\s*(\d{2,4})\b/); if (mc) o.chapa = [Number(mc[1]), Number(mc[2])];
+    var s = falaNum(t), o = {};
+    var q = numAntes(s, 'caixas|cx|unidades|pecas'); if (q) o.qtd = q;
+    var me = s.match(/\b(?:entrega|entregar|para entregar|pra entregar|entregue)\s+(?:em |no |na |dia |para |pra |ate )?(.{2,30}?)(?=\s*(?:,|\bna\b|\bno\b|\bcom\b|\bimp\b|\bpor\b|\ba\s+r|\bproduto|\bvalor|$))/); if (me) { var d = dataDe(me[1]); if (d) o.entrega = d; }
+    var mq = maqDe(s.replace(/\bchapa\b.*?\d+\s*(?:por|x)\s*\d+/, '')); if (mq) o.maq = mq === 'Riscador' || mq === 'CORTE VINCO ROTATIVA' || /^IMP/.test(mq) ? mq : null;
+    var mv = s.match(/(?:r\s+|\ba\s+|valor\s+(?:unitario\s+)?(?:de\s+)?|unitario\s+(?:de\s+)?)(\d+[,.]\d{1,2}|\d+\s*reais(?:\s*e\s*\d+)?|[a-z ]+ reais(?: e [a-z]+)?)/); if (mv) { var v = dinheiro(mv[1]); if (v) o.valor = v; }
+    var mc = medFala(s).match(/\bchapa\s+(?:de\s+)?(\d{2,4})\s*(?:x|por)\s*(\d{2,4})\b/); if (mc) o.chapa = [Number(mc[1]), Number(mc[2])];
     if (/\burgente\b/.test(s) && !/\bnao (e )?urgente\b/.test(s)) o.urgente = true;
-    var tp = TIPOS_OF && TIPOS_OF.length ? tipoOfDe(s) : null; if (tp) o.tipo = tp;
-    var mcl = String(t).match(/\b(?:para|pra|pro|do cliente|da cliente|cliente)\s+(?:a |o )?([A-Za-zÀ-ú0-9][A-Za-zÀ-ú0-9 .&-]{1,40}?)(?=\s*(?:,|\bde\s+\d|\bcom\b|\d|\bentreg|\bna\b|\bno\b|\btipo\b|\bimp\b|\burgent|$))/i);
+    var tp = TIPOS_OF && TIPOS_OF.length ? tipoOfDe(s) : null; if (tp) o.tipo = tp; else if (/\b(tampas?|painel|botinha|caixao|corte vinco|envoltoria|pizza|salgado|maleta|bandeja|fundo automatico|divisoria|cantoneira)\b/.test(s)) o.tipoTxt = s;
+    var mp = String(t).match(/\b(?:produto|descri[cç][aã]o)\s*(?:[ée]\s+|:\s*|de\s+)?(.{2,50}?)(?=\s*(?:,|;|\.(?!\d)|\bentreg|\bna\s+(?:imp|impressora|rotativa|riscador)|\bvalor|\ba\s+r\$|\bchapa\b|\burgente|$))/i); if (mp) { o.produto = mp[1].trim(); if (o.tipoTxt) o.tipoTxt = o.tipoTxt.replace(nrm(o.produto), ' '); }
+    var mcl = String(t).match(/\b(?:para|pra|pro|do cliente|da cliente|cliente)\s+(?:a |o )?([A-Za-zÀ-ú0-9][A-Za-zÀ-ú0-9 .&-]{1,40}?)(?=\s*(?:,|\bde\s+\d|\bcom\b|\d|\bentreg|\bna\b|\bno\b|\btipo\b|\bimp\b|\burgent|\bproduto|$))/i);
     if (mcl && !/^(entrega|dia|amanha|hoje|sexta|segunda|terca|quarta|quinta|sabado)/i.test(nrm(mcl[1]))) o.cliente = mcl[1].trim();
     return o;
   }
@@ -89389,7 +89397,7 @@ window.__perTxt = function (p) {
     var p = function (fn) { seq = seq.then(function () { fn(); return dormir(300); }); };
     if (o.tipo && ofEl('of-r-tipo')) { p(function () { setVal(ofEl('of-r-tipo'), o.tipo); }); fala.push('tipo ' + o.tipo.toLowerCase()); w.d.feito.tipo = 1; }
     if (o.qtd) { p(function () { setVal(ofEl('of-r-qtd'), String(o.qtd)); }); fala.push(o.qtd.toLocaleString('pt-BR') + ' caixas'); w.d.feito.qtd = 1; }
-    if (o.valor) { p(function () { setVal(ofEl('of-r-vlunit'), String(o.valor)); }); fala.push('valor ' + o.valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })); w.d.feito.vlunit = 1; }
+    if (o.valor) { p(function () { setVal(ofEl('of-r-vlunit'), String(o.valor)); }); fala.push(S.fin ? 'valor ' + o.valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : 'valor unitário'); w.d.feito.vlunit = 1; }
     if (o.entrega) { p(function () { setVal(ofEl('of-r-entrega'), o.entrega); }); fala.push('entrega ' + dataTxt(o.entrega)); w.d.feito.entrega = 1; }
     if (o.chapa) { p(function () { setVal(ofEl('of-r-larg'), String(o.chapa[0])); setVal(ofEl('of-r-comp'), String(o.chapa[1])); }); fala.push('chapa ' + o.chapa[0] + ' por ' + o.chapa[1]); w.d.feito.chapa = 1; }
     if (o.maq) { var ok = Array.prototype.some.call(ofEl('of-r-maquina').options, function (x) { return x.value === o.maq; }); if (ok) { p(function () { setVal(ofEl('of-r-maquina'), o.maq); }); fala.push('na ' + o.maq); w.d.feito.maquina = 1; } }
