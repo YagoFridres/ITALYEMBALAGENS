@@ -89134,8 +89134,8 @@ window.__perTxt = function (p) {
         return seq.then(function () { return 'Pronto, preenchi ' + f.join(', ') + ' iguais à última.'; }); } },
     { id: 'tipo', sug: function (w) { var u = w.d.ult; return u && u.tipo ? { v: u.tipo, fala: u.tipo.toLowerCase() } : null; }, pergunta: function () { return 'Qual o tipo de caixa? ' + (TIPOS_OF || []).slice(0, 8).map(function (x) { return x.toLowerCase(); }).join(', ') + '…'; },
       ler: function (t) { var v = tipoOfDe(t); return v ? { v: v } : { erro: 'Não achei esse tipo. Fala por exemplo pizza, salgado, quatro tampas, envoltória ou corte vinco.' }; },
-      aplicar: function (v) { setVal(ofEl('of-r-tipo'), v); return dormir(300).then(function () { return 'Tipo ' + v.toLowerCase() + '.'; }); } },
-    perguntaLivre('produto', 'Qual a descrição do produto?', function (v) { setVal(ofEl('of-r-produto'), String(v).toUpperCase()); return 'Produto ' + v + '.'; }),
+      aplicar: function (v, w) { w.d.__tipoFalado = v; setVal(ofEl('of-r-tipo'), v); return dormir(300).then(function () { return 'Tipo ' + v.toLowerCase() + '.'; }); } },
+    perguntaLivre('produto', 'Qual a descrição do produto?', function (v, w) { setVal(ofEl('of-r-produto'), String(v).toUpperCase()); return dormir(900).then(function () { return manterTipo(w); }).then(function () { return 'Produto ' + v + '.'; }); }),
     perguntaNumero('qtd', 'Quantas caixas?', function (n) { setVal(ofEl('of-r-qtd'), String(n)); return n.toLocaleString('pt-BR') + ' caixas.'; }, false, 1),
     { id: 'vlunit', pergunta: 'Qual o valor unitário?', ler: function (t) { var v = dinheiro(t); return v ? { v: v } : { erro: 'Fala o valor, por exemplo dois reais e cinquenta.' }; },
       aplicar: function (v) { setVal(ofEl('of-r-vlunit'), String(v)); return dormir(250).then(function () { if (!S.fin) return 'Valor anotado.'; var tt = ofEl('of-r-total').value; return 'Valor ' + v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) + (tt ? ', total ' + Number(tt).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : '') + '.'; }); } },
@@ -89392,23 +89392,25 @@ window.__perTxt = function (p) {
     if (mcl && !/^(entrega|dia|amanha|hoje|sexta|segunda|terca|quarta|quinta|sabado)/i.test(nrm(mcl[1]))) o.cliente = mcl[1].trim();
     return o;
   }
+  // 05/12: a tela da OF estima o tipo pelo produto; se a pessoa FALOU o tipo, ele vale (não deixa trocar sozinho)
+  function manterTipo(w) { var t = ofEl('of-r-tipo'); if (w && w.d.__tipoFalado && t && t.value !== w.d.__tipoFalado) { setVal(t, w.d.__tipoFalado); return dormir(250); } return Promise.resolve(); }
   function aplicarSlotsOF(o, w) {
     var fala = [], seq = Promise.resolve(); w.d.feito = w.d.feito || {};
     var p = function (fn) { seq = seq.then(function () { fn(); return dormir(300); }); };
-    if (o.tipo && ofEl('of-r-tipo')) { p(function () { setVal(ofEl('of-r-tipo'), o.tipo); }); fala.push('tipo ' + o.tipo.toLowerCase()); w.d.feito.tipo = 1; }
+    if (o.tipo && ofEl('of-r-tipo')) { w.d.__tipoFalado = o.tipo; p(function () { setVal(ofEl('of-r-tipo'), o.tipo); }); fala.push('tipo ' + o.tipo.toLowerCase()); w.d.feito.tipo = 1; }
     if (o.qtd) { p(function () { setVal(ofEl('of-r-qtd'), String(o.qtd)); }); fala.push(o.qtd.toLocaleString('pt-BR') + ' caixas'); w.d.feito.qtd = 1; }
     if (o.valor) { p(function () { setVal(ofEl('of-r-vlunit'), String(o.valor)); }); fala.push(S.fin ? 'valor ' + o.valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : 'valor unitário'); w.d.feito.vlunit = 1; }
     if (o.entrega) { p(function () { setVal(ofEl('of-r-entrega'), o.entrega); }); fala.push('entrega ' + dataTxt(o.entrega)); w.d.feito.entrega = 1; }
     if (o.chapa) { p(function () { setVal(ofEl('of-r-larg'), String(o.chapa[0])); setVal(ofEl('of-r-comp'), String(o.chapa[1])); }); fala.push('chapa ' + o.chapa[0] + ' por ' + o.chapa[1]); w.d.feito.chapa = 1; }
     if (o.maq) { var ok = Array.prototype.some.call(ofEl('of-r-maquina').options, function (x) { return x.value === o.maq; }); if (ok) { p(function () { setVal(ofEl('of-r-maquina'), o.maq); }); fala.push('na ' + o.maq); w.d.feito.maquina = 1; } }
     if (o.urgente) { p(function () { var c = ofEl('of-r-urgente'); if (c && !c.checked) c.click(); }); fala.push('urgente'); w.d.feito.urgente = 1; }
-    if (o.tipoTxt && !o.tipo && ofEl('of-r-tipo')) { var tv = tipoOfDe(nrm(o.tipoTxt)); if (tv) { p(function () { setVal(ofEl('of-r-tipo'), tv); }); fala.push('tipo ' + tv.toLowerCase()); w.d.feito.tipo = 1; } }
+    if (o.tipoTxt && !o.tipo && ofEl('of-r-tipo')) { var tv = tipoOfDe(nrm(o.tipoTxt)); if (tv) { w.d.__tipoFalado = tv; p(function () { setVal(ofEl('of-r-tipo'), tv); }); fala.push('tipo ' + tv.toLowerCase()); w.d.feito.tipo = 1; } }
     if (o.maqTxt && !o.maq) { var sm = nrm(o.maqTxt).replace(/impressora|imp\.?/g, 'imp'), nm = sm.match(/\bimp\s*0?(\d)\b/), opsM = Array.prototype.map.call(ofEl('of-r-maquina').options, function (x) { return x.value; }).filter(Boolean); var mv0 = nm ? opsM.find(function (x) { return new RegExp('IMP 0?' + nm[1] + '$', 'i').test(x); }) : (/riscad/.test(sm) ? opsM.find(function (x) { return /riscad/i.test(x); }) : (/rotativ|corte vinco/.test(sm) ? opsM.find(function (x) { return /rotativ|corte vinco/i.test(x); }) : null)); if (mv0) { p(function () { setVal(ofEl('of-r-maquina'), mv0); }); fala.push('na ' + mv0); w.d.feito.maquina = 1; } }
     if (o.produto && ofEl('of-r-produto')) { p(function () { setVal(ofEl('of-r-produto'), String(o.produto).toUpperCase()); }); fala.push('produto ' + o.produto); w.d.feito.produto = 1; }
     if (o.pedido) { var pe = ofEl('of-r-numpedido') || ofEl('of-r-pedido'); if (pe) { p(function () { setVal(pe, String(o.pedido)); }); fala.push('pedido ' + o.pedido); } }
     if (o.empresaTxt && ofEl('of-r-empresa')) { var se = nrm(o.empresaTxt), ev = /carto/.test(se) ? 'E2' : /oeste/.test(se) ? 'E3' : /ital/.test(se) ? 'E1' : null; if (ev) { p(function () { setVal(ofEl('of-r-empresa'), ev); }); fala.push('empresa ' + o.empresaTxt); } }
     if (o.arquivo && ofEl('of-r-img')) { p(function () { try { var dt = new DataTransfer(); dt.items.add(o.arquivo); var inp = ofEl('of-r-img'); inp.files = dt.files; inp.dispatchEvent(new Event('change', { bubbles: true })); } catch (_) {} }); fala.push('anexei a foto na OF'); }
-    return seq.then(function () { return fala.length ? 'Já preenchi ' + fala.join(', ') + '.' : ''; });
+    return seq.then(function () { return dormir(900); }).then(function () { return manterTipo(w); }).then(function () { return fala.length ? 'Já preenchi ' + fala.join(', ') + '.' : ''; });
   }
   WIZ_OF.tipoFim = 'of';
   // respostas com vários campos em qualquer pergunta da OF
