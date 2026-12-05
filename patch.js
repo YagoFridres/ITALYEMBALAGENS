@@ -88810,7 +88810,7 @@ window.__perTxt = function (p) {
     var multi = itensORC(s); if (multi.length > 1) { o.itens = multi; o.medPre = null; o.itensFixos = true; }
     else if (o.medPre && o.itens && o.itens[0]) { o.itens[0].med = o.medPre; o.itensFixos = true; } else if (o.medPre) { o.itens = [{ med: o.medPre }]; o.itensFixos = true; }
     var mn = s.match(/\bnome\s+(?:do orcamento\s+|dele\s+)?(?:de|como|e|:)?\s*([a-z0-9][a-z0-9 .-]{1,50}?)(?=\s*(?:,|;|\.|\bobserva|\be\s+(?:salv|ger|mand|envi)|\bmargem|\bcomiss|$))/); if (mn) o.nome = mn[1].trim().replace(/(^|\s)\S/g, function (x) { return x.toUpperCase(); });
-    var mo = t.match(/\bobserva\w*\s*(?:de|:|que)?\s*(.{3,160}?)(?=\s*(?:\be\s+(?:salv|ger|mand|envi)\w*|$))/i); if (mo) o.obs = mo[1].trim();
+    var mo = t.match(/\bobserva[a-zçãõ]*\s*(?:de|:|que)?\s*(.{3,160}?)(?=\s*(?:\be\s+(?:salv|ger|mand|envi)\w*|$))/i); if (mo) o.obs = mo[1].trim();
     return o;
   }
   function itensORC(s) {
@@ -88819,8 +88819,8 @@ window.__perTxt = function (p) {
     seg.forEach(function (x) {
       var mm = x.replace(/(\d)\s*mm\b/g, '$1').match(/(\d{2,4}(?:[.,]\d+)?)\s*(?:por|x|vezes)\s*(\d{2,4}(?:[.,]\d+)?)(?:\s*(?:por|x|vezes)\s*(\d{2,4}(?:[.,]\d+)?))?/); if (!mm) return;
       var it = { med: [mm[1], mm[2], mm[3]].filter(Boolean).map(function (v) { return Number(String(v).replace(',', '.')); }) };
-      var mq = x.match(/\b(\d[\d.]*(?:\s*mil)?|mil|dois mil|tres mil|cinco mil|dez mil)\s*(caixas|cx|unidades|pecas)\b/); if (mq) { var qn = numero(mq[1]); if (qn) it.qtd = qn; }
-      if (/\bchapas?\b/.test(x)) it.tipo = 'CH'; else if (/\bmeia caixa\b/.test(x)) it.tipo = '200'; else if (/\bnormal\b/.test(x)) it.tipo = '201'; else { var mt = x.match(/\b(?:tipo|modelo|caixa)\s+(\d{3})\b/) || x.match(/\b(20[0-9]|30[0-9]|40[0-9])\b(?!\s*(?:por|x|mm|caixas|cx))/); if (mt && it.med.indexOf(Number(mt[1])) < 0) it.tipo = mt[1]; }
+      var mq = x.match(/\b((?:\d[\d.]*|[a-z]+(?:\s+e\s+[a-z]+)?)(?:\s+mil)?)\s+(caixas|cx|unidades|pecas)\b/); if (mq) { var qn = numero(mq[1]); if (qn) it.qtd = qn; }
+      if (/\bchapas?\b/.test(x)) it.tipo = 'CH'; else if (/\bmeia caixa\b/.test(x)) it.tipo = '200'; else if (/\bnormal\b/.test(x)) it.tipo = '201'; else { var mt = x.match(/\b(?:tipo|modelo|caixa)\s+(\d{3})\b/); if (mt) it.tipo = mt[1]; else { mt = x.match(/\b(20[0-9]|30[0-9]|40[0-9])\b(?!\s*(?:por|x|mm|caixas|cx))/); if (mt && it.med.indexOf(Number(mt[1])) < 0) it.tipo = mt[1]; } }
       if (/\bonda\b/.test(x)) { var on = ondaDe(x.replace(/^.*\bonda\b/, '')); if (on) it.onda = on; }
       out.push(it);
     });
