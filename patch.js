@@ -88175,7 +88175,7 @@ window.__perTxt = function (p) {
     return '<li class="djv-li"><b>' + esc(p[0]) + '</b>' + (p.length > 1 ? '<div class="djv-meta">' + p.slice(1).map(function (x) { var w = /atrasad/i.test(x) ? ' w' : (/urgent|🔥/i.test(x) ? ' u' : ''); return '<span class="djv-chip' + w + '">' + esc(x) + '</span>'; }).join('') + '</div>' : '') + '</li>';
   }
   function botoesAcao(acoes) {
-    return (acoes || []).filter(function (a) { return a && a.pagina; }).map(function (a, i) { return '<button type="button" class="djv-abrir" data-acao="' + i + '">📍 Abrir ' + esc(NOMES_TELA[a.pagina] || a.pagina) + (a.buscar ? ' · ' + esc(a.buscar) : '') + '</button>'; }).join('');
+    return (acoes || []).map(function (a, i) { if (a && a.tipo === 'abrir_of' && a.id) return '<button type="button" class="djv-abrir" data-acao="' + i + '">📂 Abrir a OF ' + esc(a.of) + '</button>'; if (!a || !a.pagina) return ''; return '<button type="button" class="djv-abrir" data-acao="' + i + '">📍 Abrir ' + esc(NOMES_TELA[a.pagina] || a.pagina) + (a.buscar ? ' · ' + esc(a.buscar) : '') + '</button>'; }).join('');
   }
   function cartaoRes(r, idx) {
     var p = partes(r.texto);
@@ -88242,7 +88242,7 @@ window.__perTxt = function (p) {
       if (x === 'vz-transc') { d.classList.toggle('transc'); return; }
       if (b.hasAttribute('data-copiar')) { var rc = S.res[+b.getAttribute('data-copiar')]; if (rc) { try { navigator.clipboard.writeText(rc.texto); window.toast('Copiado.', 'var(--green)'); } catch (_) {} } return; }
       if (b.hasAttribute('data-imprimir')) { var ri = S.res[+b.getAttribute('data-imprimir')]; if (ri) imprimir(ri); return; }
-      if (b.hasAttribute('data-acao')) { var rr = S.res[+(b.getAttribute('data-res') || S.res.length - 1)]; var a = rr && rr.acoes && rr.acoes[+b.getAttribute('data-acao')]; if (a) { fechar(); setTimeout(function () { try { window.dsJarvisExecutar(a); } catch (_) {} }, 120); } }
+      if (b.hasAttribute('data-acao')) { var rr = S.res[+(b.getAttribute('data-res') || S.res.length - 1)]; var a = rr && rr.acoes && rr.acoes[+b.getAttribute('data-acao')]; if (a && /_of$/.test(a.tipo || '')) { acaoOf(a); } else if (a) { fechar(); setTimeout(function () { try { window.dsJarvisExecutar(a); } catch (_) {} }, 120); } }
     });
   }
   function imprimir(r) {
@@ -88305,6 +88305,8 @@ window.__perTxt = function (p) {
   function enviar(q, op) {
     op = op || {};
     q = String(q || '').trim(); if (!q) return;
+    // 05/12: por escrito → tudo no chat (pergunta passo a passo por escrito); por voz → painel pequeno mostrando a tela
+    if (!op.daFila && !op.reenvio) { S.ultPorVoz = !!op.porVoz; if (S.wiz) miniModo(S.ultPorVoz, S.wiz.def.titulo); }
     if (S.enviando) { S.fila = { q: q, op: op }; return; }
     var qDito = q; if (!op.reenvio) q = aplicarMem(q);
     if (/^(limpar|limpa|apagar|apaga) (os |meus )?avisos$/i.test(q)) { S.hist.push({ de: 'eu', t: qDito }); window.apiFetch('/api/jarvis/notificacoes/lidas', { method: 'POST', body: { limpar: true } }).then(function () { S.notif = null; marcarBadge(0); narrar('🗑️ Apaguei seus avisos.'); }).catch(function () { narrar('Não consegui apagar agora.'); }); return; }
@@ -88331,6 +88333,7 @@ window.__perTxt = function (p) {
         if (j && j.origem_ia === 'automacao') setTimeout(function () { checarNotif(false); }, 500);
         if (j && j.precisa_senha) { msg.senha = q; S.res[S.res.length - 1].acoes = []; }
         if (j && j.acao && j.acao.tipo) { S.acoes.push(j.acao); msg.acaoIdx = S.acoes.length - 1; }
+        (acoes || []).forEach(function (a) { if (a && a.direta && /_of$/.test(a.tipo || '')) setTimeout(function () { acaoOf(a); }, 600); });
         S.hist.push(msg); ultima = t;
         // pede a senha na hora (o usuário digita; o Jarvis nunca vê a senha)
         if (j && j.precisa_senha) setTimeout(function () { pedirSenha(q, true); }, 250);
@@ -88551,10 +88554,23 @@ window.__perTxt = function (p) {
     var t = d.querySelector('[data-minitit]'); if (t && tit) t.textContent = tit;
     render();
   }
+  // 05/12: ações numa OF pedidas no chat (sempre depois do "sim" da pessoa; abrir/imprimir são só telas)
+  function acaoOf(a) {
+    if (a.tipo === 'abrir_of') { fechar(); setTimeout(function () { try { if (window.editarOf) window.editarOf(a.id); else if (window.abrirOf) window.abrirOf(a.id); } catch (e) { narrar('Não consegui abrir a OF ' + a.of + ' (' + (e && e.message || e) + ').'); } }, 150); return; }
+    if (a.tipo === 'imprimir_of') { try { if (typeof window.imprimirOF === 'function') window.imprimirOF(String(a.of)); else narrar('Não achei a impressão da ficha nesta tela — abra a OF e use Imprimir.'); } catch (e) { narrar('Não consegui abrir a impressão (' + (e && e.message || e) + ').'); } return; }
+    if (a.tipo === 'concluir_of') { return enviar('concluir a OF ' + a.of, { reenvio: true }); }
+    if (a.tipo === 'alterar_of') {
+      ativ('Alterando a OF ' + a.of + ': ' + a.rotulo + ' → ' + a.para, 'run');
+      return window.apiFetch('/api/ofs/' + encodeURIComponent(a.id) + (a.rota || ''), { method: 'PATCH', body: a.patch }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok || (j && j.ok === false)) throw new Error((j && j.error) || ('erro ' + r.status)); }); })
+        .then(function () { ativ('OF ' + a.of + ' alterada', 'ok'); narrar('✅ Pronto: ' + a.rotulo + ' da OF ' + a.of + ' agora é ' + a.para + '. (antes: ' + (a.de || '—') + ')'); try { if (window.carregarOFs) window.carregarOFs(); } catch (_) {} })
+        .catch(function (e) { narrar('⚠️ Não consegui alterar a OF ' + a.of + ': ' + (e && e.message || e) + '. Nada foi mudado.'); });
+    }
+  }
   function executar(k, ok) {
     var a = S.acoes[k]; S.hist.forEach(function (m) { if (m.acaoIdx === k) m.feito = true; });
     if (!a) return;
     if (!ok) return narrar('Certo, cancelei. Não fiz nada. 👍');
+    if (/_of$/.test(a.tipo || '')) return acaoOf(a);
     if (a.tipo === 'orcamento_novo') return wizIniciar(WIZ_ORC, { onda: (a.dados || {}).onda });
     if (a.tipo === 'compra_nova') { var it0 = ((a.dados || {}).itens || [])[0] || {}; return wizIniciar(WIZ_CMP, it0.largura && it0.comprimento ? { __medPre: [Number(it0.largura), Number(it0.comprimento)] } : {}); }
     narrar('Ainda não sei fazer essa ação sozinho.');
@@ -88774,7 +88790,7 @@ window.__perTxt = function (p) {
   // ---------- motor da conversa ----------
   function wizIniciar(def, pre) { ativ('Começou: ' + String(def.titulo || '').replace(/^Jarvis\s*/, '').replace(/…$/, ''), 'run');
     S.wiz = { def: def, i: -1, d: Object.assign({}, pre || {}), item: 0, pend: null };
-    miniModo(true, def.titulo);
+    miniModo(!!S.ultPorVoz, def.titulo);
     if (S.voz && (SR || MODO_OUVIR === 'gravador') && !S.conversa && !S.mudo) { S.conversa = true; atualizarVoz(); setTimeout(ouvir, 50); }
     Promise.resolve(def.inicio ? def.inicio(S.wiz) : null).then(function () { wizProximo(); }).catch(function (e) { wizFalha(e); });
   }
@@ -89552,7 +89568,7 @@ window.__perTxt = function (p) {
   // ============ VÁRIOS PEDIDOS NUMA FALA SÓ ============
   S.filaCmd = [];
   function separarPedidos(q) {
-    if (/\borcament|\bcompra\w*\b.*\b(chapa|papel)|\b(chapa|papel)\w*\b.*\bcompra|\blaudo\b|\binconformidade|\b(registr|lanc|anot)\w*\b.*\bperd/.test(nrm(q))) return [q];
+    if (/\borcament|\bcompra\w*\b.*\b(chapa|papel)|\b(chapa|papel)\w*\b.*\bcompra|\blaudo\b|\binconformidade|\b(registr|lanc|anot)\w*\b.*\bperd|\b(lanc\w*|cri\w*|nova|abr\w*|faz\w*|ger\w*)\b.*\b(of|ordem de fabricacao)\b/.test(nrm(q))) return [q];
     var partes = String(q).split(/\s*(?:;|\.\s+(?=[A-ZÀ-Úa-z])|\be depois\b|\bdepois disso\b|\be tambem\b|\be também\b|\balém disso\b|\balem disso\b|\be em seguida\b)\s*/i).filter(function (x) { return x && x.trim().length > 2; });
     var out = [];
     partes.forEach(function (p) { p.split(/\s+e\s+(?=(?:lanc|lanç|conclu|cancel|faz|faç|cri|mud|passa|coloc|troc|abr|ger|cadastr|marc|alter|me (?:fala|diz|mostra)|quanto|quantas|qual))/i).forEach(function (x) { if (x.trim()) out.push(x.trim()); }); });
