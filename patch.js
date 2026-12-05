@@ -88995,10 +88995,11 @@ window.__perTxt = function (p) {
     var sh = cmpShell(); if (!sh) return 'Pronto, a compra está montada.';
     var rows = sh.querySelectorAll('[data-ccpx-item-row]'), lin = ['📋 Conferência da compra:'];
     var fi = document.querySelector('.ccpx-fs-shell [data-ccpx-fornecedor], #ccpx-fornecedor-nome, .ccpx-fs-shell .ccpx-forn-nome'); lin.push('• Fornecedor · ' + ((fi && (fi.value || fi.textContent) || '').trim() || (S.wiz && S.wiz.d.__fornNome) || '—'));
-    Array.prototype.forEach.call(rows, function (r, i) {
+    var nIt = 0; Array.prototype.forEach.call(rows, function (r) {
       var g = function (f) { var e = r.querySelector('[data-field="' + f + '"]'); return e ? String(e.value || '').trim() : ''; };
-      var vl = r.querySelector('[data-field*="valor"],[data-field*="preco"]');
-      lin.push('• Item ' + (i + 1) + ' · ' + (g('quantidade') || '?') + ' chapas · ' + g('largura') + ' × ' + g('comprimento') + ' mm' + (g('po') ? ' · papel ' + g('po') : '') + (vl && vl.value ? ' · R$ ' + vl.value + ' o m²' : ''));
+      if (!g('quantidade') && !g('largura') && !g('comprimento')) return;
+      var vl = r.querySelector('[data-field="valor_m2"]') || r.querySelector('[data-field*="valor"],[data-field*="preco"]'), vt = g('valor_total');
+      lin.push('• Item ' + (++nIt) + ' · ' + (g('quantidade') || '?') + ' chapas · ' + g('largura') + ' × ' + g('comprimento') + ' mm' + (g('po') ? ' · papel ' + g('po') : '') + (vl && vl.value ? ' · R$ ' + Number(String(vl.value).replace(',', '.')).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) + ' o m²' : ' · sem valor') + (Number(vt) ? ' · subtotal R$ ' + Number(vt).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : ''));
     });
     var t = document.getElementById('ccpx-total-geral'); if (t && /[1-9]/.test(t.textContent)) lin.push('• Total · ' + t.textContent.trim());
     return lin.join('\n');
@@ -89025,7 +89026,7 @@ window.__perTxt = function (p) {
     perguntaNumero('qtd', 'Quantas chapas?', function (n, w) { setVal(cmpRow(w.item).querySelector('[data-field="quantidade"]'), String(n)); return n.toLocaleString('pt-BR') + ' chapas.'; }, false, 1),
     { id: 'valor', se: function (w) { var r = cmpRow(w.item); return !!(r && r.querySelector('[data-field*="valor"],[data-field*="preco"]')); }, opcional: true, pergunta: 'Qual o valor do metro quadrado? Se não souber, diga pular.',
       ler: function (t) { var v = dinheiro(t); return v ? { v: v } : { erro: 'Fala o valor, por exemplo três reais e dez.' }; },
-      aplicar: function (v, w) { var el = cmpRow(w.item).querySelector('[data-field*="valor"],[data-field*="preco"]'); setVal(el, String(v).replace('.', ',')); return 'Valor ' + v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) + '.'; } },
+      aplicar: function (v, w) { var r0 = cmpRow(w.item), el = r0.querySelector('[data-field="valor_m2"]') || r0.querySelector('[data-field*="valor"],[data-field*="preco"]'); setVal(el, el.type === 'number' ? String(v) : String(v).replace('.', ',')); return 'Valor ' + v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) + '.'; } },
     { id: 'mais', ja: function (w) { if (w.d.itens && w.d.itens.length > w.item + 1) return 'sim'; if (w.d.itensFixos) return 'nao'; return null; }, pergunta: 'Mais algum item nessa compra?', ler: function (t) { if (sim(t) || /\b(mais|outro)\b/.test(nrm(t))) return { v: true }; if (nao(t)) return { v: false }; return { erro: 'Sim ou não?' }; },
       aplicar: function (v, w) { if (!v || v === 'nao') return ''; var sh = cmpShell(), add = sh.querySelector('#ccpx-add-item') || document.getElementById('ccpx-add-item'); add.click(); w.item++; return esperar(function () { return cmpRow(w.item); }, 4000).then(function () { var k = w.def.passos.findIndex(function (x) { return x.id === 'item'; }); w.i = k - 1; return ''; }); } },
     { id: 'fim', pergunta: function () { return resumoCompra() + '\nEstá tudo certo? Quer que eu salve, abra para imprimir em PDF, ou salve e envie por e-mail ao fornecedor? Se algo estiver errado, diga voltar. Ou diga não para deixar sem salvar.'; },
