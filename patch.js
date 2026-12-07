@@ -88259,20 +88259,35 @@ window.__perTxt = function (p) {
     return '<div class="djv-bv"><h1>Jarvis<i>.</i></h1><p class="djv-bv-l">Simples por fora. Poderoso por dentro.</p><h2>' + esc(saudacao() + (n0 ? ', ' + n0 : '') + '. O que vamos fazer?') + '</h2>'
       + '<div class="djv-bv-g">' + sug.map(function (q) { return '<button type="button" class="djv-bv-c" data-q="' + esc(q.replace(/…$/, '')) + '">' + esc(q) + '</button>'; }).join('') + '</div></div>';
   }
+  // 07/12: gráfico de barras leve (SVG, sem biblioteca) — "faz um gráfico disso"
+  function graficoSvg(g) {
+    try {
+      var it = g.itens.slice(0, 12), mx = Math.max.apply(null, it.map(function (x) { return Math.max(x.valor || 0, x.antes || 0); })) || 1, W = 640, lh = 30, H = it.length * lh + 34, lx = 170;
+      var brl = function (v) { return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }); };
+      var barras = it.map(function (x, i) { var y = 26 + i * lh, w = Math.max(2, (x.valor || 0) / mx * (W - lx - 110)), wa = x.antes != null ? Math.max(1, (x.antes || 0) / mx * (W - lx - 110)) : 0;
+        return '<text x="' + (lx - 8) + '" y="' + (y + 15) + '" text-anchor="end" font-size="12" fill="currentColor">' + esc(String(x.rotulo).slice(0, 24)) + '</text>'
+          + (x.antes != null ? '<rect x="' + lx + '" y="' + (y + 13) + '" width="' + wa + '" height="7" rx="2" fill="#94a3b8" opacity=".6"><title>antes: ' + brl(x.antes) + '</title></rect>' : '')
+          + '<rect x="' + lx + '" y="' + (y + 2) + '" width="' + w + '" height="' + (x.antes != null ? 10 : 18) + '" rx="3" fill="#3b82f6"><title>' + brl(x.valor) + '</title></rect>'
+          + '<text x="' + (lx + w + 6) + '" y="' + (y + 15) + '" font-size="12" fill="currentColor">' + brl(x.valor) + '</text>'; }).join('');
+      return '<figure class="djv-graf" style="margin:10px 0 4px;max-width:100%;overflow-x:auto"><svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" style="max-width:' + W + 'px;font-family:inherit" role="img" aria-label="' + esc(g.titulo || 'Gráfico') + '"><text x="0" y="14" font-size="13" font-weight="700" fill="currentColor">' + esc(g.titulo || '') + '</text>' + barras + '</svg>'
+        + (it.some(function (x) { return x.antes != null; }) ? '<figcaption style="font-size:11px;opacity:.7">azul = período pedido · cinza = período comparado</figcaption>' : '') + '</figure>';
+    } catch (_) { return ''; }
+  }
   function render() {
     var box = document.querySelector('#djv [data-msgs]'); if (!box) return;
     if (!S.hist.length) { box.innerHTML = boasVindas(); mostrarPainel(-1); return; }
     box.innerHTML = S.hist.map(function (m, i) {
       if (m.de === 'eu') return '<div class="djv-m eu"><div class="djv-b">' + esc(m.t) + '</div></div>';
-      var p = partes(m.t), passos = p.itens.length && /^\d+\.\s/.test(p.itens[0]), longo = !m.narr && !passos && p.itens.length > 3;
+      var p = partes(m.t), passos = p.itens.length && /^\d+\.\s/.test(p.itens[0]), longo = !m.narr && !passos && p.itens.length > (window.innerWidth >= 1100 ? 40 : 3);
       var corpo = m.narr ? '<div class="djv-narr">' + esc(m.t).replace(/\n/g, '<br>') + '</div>' : '<b class="djv-bt">' + esc(p.titulo) + '</b>' + (p.itens.length ? '<ul class="djv-ul pq">' + p.itens.slice(0, longo ? 3 : 99).map(linhaItem).join('') + '</ul>' : '') + (p.txts.length ? p.txts.map(function (t) { return '<p>' + esc(t) + '</p>'; }).join('') : '');
       var res = m.res != null ? m.res : -1;
+      if (m.grafico) corpo += graficoSvg(m.grafico);
       if (m.acaoIdx != null && !m.feito) corpo += '<div class="djv-conf"><button type="button" class="djv-ok" data-exec="' + m.acaoIdx + '" data-exec-ok="1">✅ Fazer agora</button><button type="button" class="djv-mini" data-exec="' + m.acaoIdx + '">Cancelar</button></div>';
       if (m.senha && !m.feito) corpo += '<div class="djv-conf"><button type="button" class="djv-ok" data-senha="' + esc(m.senha) + '">🔒 Digitar a senha do Financeiro</button></div>';
       if (m.fim && !m.feito) corpo += '<div class="djv-conf">' + (m.fim === 'orc' || m.fim === 'cmp' ? '<button type="button" class="djv-ok" data-fim="' + m.fim + '|salvar">💾 Salvar</button><button type="button" class="djv-ok" data-fim="' + m.fim + '|pdf">📄 Salvar e gerar PDF</button><button type="button" class="djv-ok" data-fim="' + m.fim + '|email">📧 Salvar e enviar e-mail</button>' : '') + '<button type="button" class="djv-mini" data-fim="' + m.fim + '|ver">✋ Deixa que eu termino</button></div>';
       return '<div class="djv-m ia' + (m.narr ? ' narr' : '') + '"><span class="djv-mava">🤖</span><div class="djv-b">' + corpo + (longo ? '<button type="button" class="djv-vertudo" data-ver="' + res + '">Ver os ' + p.itens.length + ' no painel →</button>' : '')
         + (res >= 0 && S.res[res] ? '<div class="djv-bacoes">' + botoesAcao(S.res[res].acoes).replace(/data-acao="/g, 'data-res="' + res + '" data-acao="') + '</div>' : '')
-        + (res >= 0 && !m.narr ? '<div class="djv-fb">' + ((String(m.t || '').match(/^\s*(•|\d+\.|-)\s/mg) || []).length >= 3 ? '<button type="button" data-xls="' + i + '" title="Baixar esta lista em Excel" style="width:auto;padding:0 8px;filter:none;font-size:12px">⬇ Excel</button>' : '') + (m.fb ? '<small>' + (m.fb === 'up' ? '👍 obrigado' : '👎 anotado') + '</small>' : '<button type="button" data-fb="' + i + '|1" title="Resposta boa">👍</button><button type="button" data-fb="' + i + '|-1" title="Resposta ruim">👎</button>') + '</div>' : '') + '</div></div>';
+        + (res >= 0 && !m.narr ? '<div class="djv-fb">' + ((String(m.t || '').match(/^\s*(•|\d+\.|-)\s/mg) || []).length >= 3 ? '<button type="button" data-xls="' + i + '" title="Baixar esta lista em Excel" style="width:auto;padding:0 8px;filter:none;font-size:12px">⬇ Excel</button><button type="button" data-imprimir="' + res + '" title="Abrir para imprimir ou salvar em PDF" style="width:auto;padding:0 8px;filter:none;font-size:12px">📄 PDF</button>' : '') + (m.fb ? '<small>' + (m.fb === 'up' ? '👍 obrigado' : '👎 anotado') + '</small>' : '<button type="button" data-fb="' + i + '|1" title="Resposta boa">👍</button><button type="button" data-fb="' + i + '|-1" title="Resposta ruim">👎</button>') + '</div>' : '') + '</div></div>';
     }).join('') + (S.enviando ? '<div class="djv-m ia"><span class="djv-mava">🤖</span><div class="djv-b djv-dig"><i></i><i></i><i></i></div></div>' : '');
     box.scrollTop = box.scrollHeight;
     if (!S._painelFixo) mostrarPainel(S.res.length - 1);
@@ -88333,6 +88348,7 @@ window.__perTxt = function (p) {
         if (j && j.origem_ia === 'automacao') setTimeout(function () { checarNotif(false); }, 500);
         if (j && j.precisa_senha) { msg.senha = q; S.res[S.res.length - 1].acoes = []; }
         if (j && j.acao && j.acao.tipo) { S.acoes.push(j.acao); msg.acaoIdx = S.acoes.length - 1; }
+        if (j && j.grafico && j.grafico.itens && j.grafico.itens.length) msg.grafico = j.grafico;
         (acoes || []).forEach(function (a) { if (a && a.direta && /_of$/.test(a.tipo || '')) setTimeout(function () { acaoOf(a); }, 600); });
         S.hist.push(msg); ultima = t;
         // pede a senha na hora (o usuário digita; o Jarvis nunca vê a senha)
