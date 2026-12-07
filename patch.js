@@ -73573,6 +73573,13 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     var alvoOp = utilIso(hojeIso()), filaToda = l.filter(function (o) { return !s || o.id !== s.of_id; });
     var fila = E.opTodos ? filaToda : filaToda.filter(function (o) { return diaDe(o) <= alvoOp || urg(o) || emProducao(o); });
     var restam = filaToda.length - fila.length;
+    // 07/12: busca (OF, cliente, produto…) — procura na fila inteira desta máquina e mostra onde está nas outras
+    var bq = norm(E.opBusca || '').trim(), outras = [];
+    if (bq) {
+      var casaOp = function (o) { var t = norm([numOf(o), cliOf(o), prodOf(o), o.pedido, o.vendedor, o.cidade_entrega].join(' ')); return bq.split(/\s+/).every(function (x) { return t.indexOf(x) >= 0; }); };
+      fila = filaToda.filter(casaOp); restam = 0;
+      G.ord.forEach(function (m2) { if (m2 === m) return; (G.g[m2] || []).filter(casaOp).slice(0, 10).forEach(function (o) { outras.push({ o: o, m: m2 }); }); });
+    }
     var bloco = s
       ? '<section class="op-atual"><span class="op-rot">Produzindo agora</span><div class="op-of">OF ' + esc(s.of_numero) + '</div>'
         + (atual ? '<div class="op-cli">' + esc(cliOf(atual)) + '</div><div class="op-prod">' + esc(prodOf(atual)) + ' · <b>' + qtdOf(atual).toLocaleString('pt-BR') + ' caixas</b></div>' : '')
@@ -73582,18 +73589,22 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       : '<section class="op-atual op-livre"><span class="op-rot">Máquina livre</span><div class="op-info">Toque em <b>Iniciar</b> na próxima OF da fila.</div></section>';
     op.innerHTML = '<div class="op-caixa"><header class="op-head"><div><h1>' + esc(m) + '</h1><p>Modo Operador</p></div><div class="op-head-b"><button type="button" class="op-fechar" data-o="trocar">Trocar máquina</button><button type="button" class="op-fechar" data-o="sair">Sair</button></div></header>'
       + bloco
-      + '<h2 class="op-h2">' + (E.opTodos ? 'Fila completa' : 'Para fazer hoje · ' + fmtData(alvoOp)) + ' <small>' + fila.length + ' OFs</small> <button type="button" class="op-fechar" data-o="optodos" style="margin-left:8px;font-size:13px">' + (E.opTodos ? 'Só hoje' : 'Ver próximos dias' + (restam ? ' (+' + restam + ')' : '')) + '</button></h2><ol class="op-fila">'
+      + '<label class="op-busca"><span>🔎</span><input type="search" data-op-busca placeholder="Buscar OF, cliente ou produto…" value="' + esc(E.opBusca || '') + '" autocomplete="off">' + (bq ? '<button type="button" class="op-fechar" data-o="limparbusca">Limpar</button>' : '') + '</label>'
+      + '<h2 class="op-h2">' + (bq ? 'Encontradas nesta máquina' : (E.opTodos ? 'Fila completa' : 'Para fazer hoje · ' + fmtData(alvoOp))) + ' <small>' + fila.length + ' OFs</small> <button type="button" class="op-fechar" data-o="optodos" style="margin-left:8px;font-size:13px">' + (E.opTodos ? 'Só hoje' : 'Ver próximos dias' + (restam ? ' (+' + restam + ')' : '')) + '</button></h2><ol class="op-fila">'
       + fila.map(function (o, i) {
         var e = entOf(o);
-        return '<li class="' + (i === 0 ? 'op-prox' : '') + '"><div class="op-li-txt"><b>OF ' + esc(numOf(o)) + '</b>' + (urg(o) ? ' <span class="dom-tag t-red">Urgente</span>' : '') + '<span>' + esc(cliOf(o)) + ' · ' + esc(prodOf(o)) + '</span><small>' + qtdOf(o).toLocaleString('pt-BR') + ' caixas · entrega ' + fmtData(e) + ' · previsto ' + fmtMin(minutosPrevistos(o, m)) + '</small></div>'
+        return '<li class="' + (i === 0 && !bq ? 'op-prox' : '') + (urg(o) ? ' op-urg' : '') + '"><div class="op-li-txt"><b>OF ' + esc(numOf(o)) + '</b>' + (urg(o) ? ' <span class="dom-tag t-red">Urgente</span>' : '') + '<span>' + esc(cliOf(o)) + ' · ' + esc(prodOf(o)) + '</span><small>' + qtdOf(o).toLocaleString('pt-BR') + ' caixas · entrega ' + fmtData(e) + ' · previsto ' + fmtMin(minutosPrevistos(o, m)) + '</small></div>'
           + (s ? '' : '<button type="button" class="op-btn op-ini" data-o="iniciar" data-id="' + esc(o.id) + '">Iniciar</button>') + '</li>';
-      }).join('') + '</ol>' + (fila.length ? '' : '<div class="dom-vazio">' + (E.opTodos ? 'Fila vazia.' : 'Nada programado para hoje nesta máquina.' + (restam ? ' Toque em "Ver próximos dias" para ver as ' + restam + ' seguintes.' : '')) + '</div>') + '</div>';
+      }).join('') + '</ol>' + (bq && outras.length ? '<h2 class="op-h2">Em outras máquinas <small>' + outras.length + '</small></h2><ol class="op-fila op-outras">' + outras.map(function (x) { return '<li class="' + (urg(x.o) ? 'op-urg' : '') + '"><div class="op-li-txt"><b>OF ' + esc(numOf(x.o)) + '</b> <span class="dom-tag">' + esc(x.m) + '</span><span>' + esc(cliOf(x.o)) + ' · ' + esc(prodOf(x.o)) + '</span><small>' + qtdOf(x.o).toLocaleString('pt-BR') + ' caixas · está na fila da ' + esc(x.m) + ' — peça ao PCP para passar para esta máquina</small></div></li>'; }).join('') + '</ol>' : '') + (fila.length ? '' : '<div class="dom-vazio">' + (bq ? 'Nenhuma OF desta máquina com “' + esc(E.opBusca) + '”.' : (E.opTodos ? 'Fila vazia.' : 'Nada programado para hoje nesta máquina.' + (restam ? ' Toque em "Ver próximos dias" para ver as ' + restam + ' seguintes.' : ''))) + '</div>') + '</div>';
+    // mantém o cursor na busca enquanto digita
+    if (!op.__opBusca) { op.__opBusca = true; op.addEventListener('input', function (e) { var t = e.target; if (!t || !t.hasAttribute || !t.hasAttribute('data-op-busca')) return; clearTimeout(op.__tb); op.__tb = setTimeout(function () { E.opBusca = t.value; renderOp(); var n2 = op.querySelector('[data-op-busca]'); if (n2) { n2.focus(); try { n2.setSelectionRange(n2.value.length, n2.value.length); } catch (_) {} } }, 200); }); }
   }
   function cliqueOp(ev) {
     var b = ev.target.closest('[data-o]'); if (!b) return;
     var a = b.getAttribute('data-o');
     if (a === 'sair') return fecharOperador();
     if (a === 'optodos') { E.opTodos = !E.opTodos; return renderOp(); }
+    if (a === 'limparbusca') { E.opBusca = ''; return renderOp(); }
     if (a === 'trocar') { E.opMaq = ''; try { localStorage.removeItem('ds_operador_maq'); } catch (_) {} return renderOp(); }
     if (a === 'maq') { E.opMaq = b.getAttribute('data-maq'); try { localStorage.setItem('ds_operador_maq', E.opMaq); } catch (_) {} return renderOp(); }
     if (a === 'iniciar') {
@@ -88339,6 +88350,7 @@ window.__perTxt = function (p) {
   function montar() {
     if (document.getElementById('djv')) return;
     var d = document.createElement('div'); d.id = 'djv'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Jarvis');
+    try { if (localStorage.getItem('djv_sem_areas') === '1') d.classList.add('sem-areas'); } catch (_) {}
     d.innerHTML = '<div class="djv-top"><div class="djv-marca"><button type="button" class="djv-ic" data-x="hist" title="Atalhos"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg></button><b>Jarvis<i>.</i></b><small></small></div>'
       + '<div class="djv-tbts"><button type="button" class="djv-ic djv-cfg" data-x="cfg" title="Configurações do Jarvis (com senha)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button><button type="button" class="djv-ic djv-sino" data-x="notif" title="Avisos do Jarvis"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><i data-nb hidden></i></button><button type="button" class="djv-ic" data-x="conversa" title="Conversa por voz"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg></button><button type="button" class="djv-ic" data-x="ativ" title="Atividade — o que o Jarvis está fazendo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></button><button type="button" class="djv-ic" data-x="painel" title="Painel de resultados"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg></button><button type="button" class="djv-ic" data-x="limpar" title="Limpar conversa"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button><button type="button" class="djv-ic fechar" data-x="fechar" title="Fechar (Esc)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div></div>'
       + '<div class="djv-voz" data-estado="aguardando"><div class="djv-vz-top"><b>Jarvis<i>.</i></b><small data-vz-est aria-live="polite">Pode falar…</small></div>'
@@ -88393,7 +88405,7 @@ window.__perTxt = function (p) {
       if (x === 'limpar') { if (S.hist.length && !confirm('Apagar a conversa com o Jarvis? (só a conversa — nada do sistema é apagado)')) return; S.hist = []; S.res = []; try { localStorage.removeItem(HK); } catch (_) {} render(); return; }
       if (x === 'painel') { d.classList.remove('ver-ativ'); d.classList.toggle('sem-painel'); d.classList.toggle('ver-painel'); return; }
       if (x === 'ativ') { d.classList.remove('ver-painel'); d.classList.add('sem-painel'); d.classList.toggle('ver-ativ'); pintarAtiv(); d.querySelectorAll('.djv-tabs button').forEach(function (t) { t.classList.toggle('on', t.getAttribute('data-x') === (d.classList.contains('ver-ativ') ? 'ativ' : 'tab-chat')); }); return; }
-      if (x === 'hist') { d.classList.toggle('ver-areas'); return; }
+      if (x === 'hist') { if (window.innerWidth >= 1100) { var semA = !d.classList.contains('sem-areas'); d.classList.toggle('sem-areas', semA); try { localStorage.setItem('djv_sem_areas', semA ? '1' : '0'); } catch (_) {} return; } d.classList.toggle('ver-areas'); return; }
       if (x === 'tab-chat') { d.classList.remove('ver-ativ', 'ver-painel', 'voz-on'); d.querySelectorAll('.djv-tabs button').forEach(function (t) { t.classList.toggle('on', t.getAttribute('data-x') === 'tab-chat'); }); return; }
       if (x === 'tab-voz') { d.classList.remove('ver-ativ', 'ver-painel'); if (!S.conversa) return modoVoz(true, { fala: '' }); d.classList.add('voz-on'); return; }
       if (x === 'vz-transc') { d.classList.toggle('transc'); return; }
@@ -90195,7 +90207,7 @@ window.__perTxt = function (p) {
     + 'html[data-theme="light"] #djv.mini{background:var(--js)}html[data-theme="light"] .djv-mic{background:#fff}'
     + '@media (max-width:600px){.djv-top{padding:10px 12px}.djv-tb{padding:0 10px;font-size:13px}.djv-tb[data-x="limpar"]{font-size:0}.djv-tb[data-x="limpar"]::before{content:"🧹";font-size:16px}.djv-b{font-size:14px}.djv-m.eu .djv-b{max-width:88%}.djv-bv h2{font-size:21px}}'
     + '@media (min-width:1100px){#djv .djv-msgs,#djv .djv-input{max-width:min(1240px,calc(100% - 80px))}#djv .djv-msgs{font-size:15.5px;padding:28px 32px}#djv .djv-msgs .djv-card,#djv .djv-msgs article{max-width:none}}'
-    + '@media (min-width:1600px){#djv .djv-msgs,#djv .djv-input{max-width:min(1440px,calc(100% - 120px))}#djv .djv-msgs{font-size:16px}}@media (min-width:1100px){#djv .djv-msgs,#djv .djv-input{max-width:none!important;width:auto;margin-left:0;margin-right:0}#djv .djv-msgs{padding:24px 40px}#djv .djv-input{margin:0 40px 18px}#djv .djv-m{max-width:none!important}#djv .djv-m.ia .djv-b{max-width:min(1500px,calc(100% - 44px))}#djv .djv-m.eu .djv-b{max-width:60%}#djv:not(.mini) .djv-areas{display:block!important;position:static!important;box-shadow:none!important;width:auto;flex:none}}'
+    + '@media (min-width:1600px){#djv .djv-msgs,#djv .djv-input{max-width:min(1440px,calc(100% - 120px))}#djv .djv-msgs{font-size:16px}}@media (min-width:1100px){#djv .djv-msgs,#djv .djv-input{max-width:none!important;width:auto;margin-left:0;margin-right:0}#djv .djv-msgs{padding:24px 40px}#djv .djv-input{margin-bottom:18px}#djv .djv-m.ia .djv-b{max-width:calc(100% - 44px)}#djv .djv-m.eu .djv-b{max-width:60%}#djv:not(.mini):not(.sem-areas) .djv-areas{display:block!important;position:static!important;box-shadow:none!important;width:auto;flex:0 0 260px}#djv .djv-msgs > *{margin-left:auto!important;margin-right:auto!important}#djv .djv-m{max-width:1100px!important;width:100%}#djv .djv-input{max-width:1100px!important;margin-left:auto!important;margin-right:auto!important;width:calc(100% - 80px)}}'
     + 'html[data-theme="light"] #djv{background:#f4f6fb}html[data-theme="light"] .djv-li{background:#f1f5f9}html[data-theme="light"] .djv-chip.w{color:#b91c1c}html[data-theme="light"] .djv-chip.u{color:#b45309}';
   document.head.appendChild(css);
 })();
@@ -90602,28 +90614,12 @@ window.__DS_PATCH_FIM = true;
   if (document.getElementById('dom-mini-css')) return;
   var R = 'html body #ds-ofmaq';
   var css = ''
-    // ---- linhas: sem fundo pintado ----
-    + R + ' .dom-tabela tr.dom-urg > td,' + R + ' .dom-tabela tr.dom-atras > td,' + R + ' .dom-tabela tr.dom-sempapel > td,' + R + ' .dom-tabela tr.dom-urg:hover > td,' + R + ' .dom-tabela tr.dom-atras:hover > td,' + R + ' .dom-tabela tr.dom-sempapel:hover > td{background:transparent!important;color:inherit!important;border-top:0!important;border-bottom:1px solid var(--border)!important}'
-    + R + ' .dom-tabela tr.dom-urg > td *:not(img):not(.dom-chip):not(button):not(input),' + R + ' .dom-tabela tr.dom-atras > td *:not(img):not(.dom-chip):not(button):not(input),' + R + ' .dom-tabela tr.dom-sempapel > td *:not(img):not(.dom-chip):not(button):not(input){color:inherit!important;-webkit-text-fill-color:currentColor!important}'
-    + R + ' .dom-tabela tr .dom-acoes{background:#2563eb!important;color:#fff!important;-webkit-text-fill-color:#fff!important;border:1px solid #2563eb!important}'
-    + R + ' .dom-tabela tr.dom-urg button:not(.dom-acoes),' + R + ' .dom-tabela tr.dom-atras button:not(.dom-acoes),' + R + ' .dom-tabela tr.dom-sempapel button:not(.dom-acoes),' + R + ' .dom-tabela tr.dom-sempapel input,' + R + ' .dom-tabela tr.dom-urg input,' + R + ' .dom-tabela tr.dom-atras input{background:var(--s2,#1e293b)!important;color:var(--text,#e5e7eb)!important;-webkit-text-fill-color:var(--text,#e5e7eb)!important;border:1px solid var(--border,#334155)!important}'
-    + R + ' .dom-tabela tr > td:first-child{box-shadow:inset 4px 0 0 transparent!important}'
-    + R + ' .dom-tabela tr.dom-urg > td:first-child{box-shadow:inset 4px 0 0 #ef4444!important}'
-    + R + ' .dom-tabela tr.dom-atras > td:first-child{box-shadow:inset 4px 0 0 #f97316!important}'
-    + R + ' .dom-tabela tr.dom-sempapel > td:first-child{box-shadow:inset 4px 0 0 #eab308!important}'
-    + R + ' .dom-tabela tr.dom-em-prod > td:first-child{box-shadow:inset 4px 0 0 #22c55e!important}'
-    + R + ' .dom-tabela tr.dom-urg{background:color-mix(in srgb,#ef4444 6%,transparent)!important}'
-    + R + ' .dom-tabela tr:hover > td{background:color-mix(in srgb,var(--text,#fff) 4%,transparent)!important}'
-    // etiquetas discretas
-    + R + ' .dom-tabela .dom-chip{background:transparent!important;border:1px solid currentColor!important;font-weight:600!important;font-size:11.5px;padding:1px 8px}'
-    + R + ' .dom-tabela .dom-chip.st-normal{color:var(--text3,#64748b)!important;-webkit-text-fill-color:var(--text3,#64748b)!important;border-color:transparent!important}'
-    + R + ' .dom-tabela .dom-chip.st-urgente{color:#f87171!important;-webkit-text-fill-color:#f87171!important}'
-    + R + ' .dom-tabela .dom-chip.st-atrasada{color:#fb923c!important;-webkit-text-fill-color:#fb923c!important}'
-    + R + ' .dom-tabela .dom-chip.prod{color:#4ade80!important;-webkit-text-fill-color:#4ade80!important}'
-    + R + ' .dom-tabela .dom-c-ent.t-red,' + R + ' .dom-tabela tr .t-red{color:#fb923c!important;-webkit-text-fill-color:#fb923c!important;text-decoration:none!important;font-weight:700}'
+    // 07/12: as cores das linhas (urgente vermelha, atrasada laranja, sem papelão amarela) continuam como eram
+    + R + ' .dom-tabela tr:not(.dom-urg):not(.dom-atras):not(.dom-sempapel) .dom-chip.st-normal{opacity:.55}'
+    + R + ' .dom-tabela tr:not(.dom-urg):not(.dom-atras):not(.dom-sempapel) .dom-acoes{background:#2563eb!important;color:#fff!important;border:1px solid #2563eb!important}'
     // menos ruído: coluna Máquina some; colunas de detalhe mais claras
     + R + ' .dom-tabela th:nth-child(14),' + R + ' .dom-tabela td.dom-c-maq{display:none}'
-    + R + ' .dom-tabela td.dom-c-txt,' + R + ' .dom-tabela td.dom-c-papel{color:var(--text2,#94a3b8)!important;font-size:12.5px}'
+    + R + ' .dom-tabela tr:not(.dom-urg):not(.dom-atras):not(.dom-sempapel) td.dom-c-txt,' + R + ' .dom-tabela tr:not(.dom-urg):not(.dom-atras):not(.dom-sempapel) td.dom-c-papel{color:var(--text2,#94a3b8)!important;font-size:12.5px}'
     + R + ' .dom-tabela td.dom-c-of b{font-size:15px;letter-spacing:.01em}'
     + R + ' .dom-tabela .dom-img.vazio{opacity:.25}'
     + R + ' .dom-tabela th{font-weight:600;color:var(--text3,#64748b)!important;text-transform:none}'
@@ -90639,7 +90635,9 @@ window.__DS_PATCH_FIM = true;
     + R + ' .dom-tabela tr.dom-urg > td,' + R + ' .dom-tabela tr.dom-atras > td,' + R + ' .dom-tabela tr.dom-sempapel > td,' + R + ' .dom-tabela tr.dom-em-prod > td{border:0!important}'
     + R + ' .dom-tabela tr > td:first-child{box-shadow:none!important}'
     + R + ' .dom-tabela tr::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:transparent}'
-    + R + ' .dom-tabela tr.dom-urg::before{background:#ef4444}' + R + ' .dom-tabela tr.dom-atras::before{background:#f97316}' + R + ' .dom-tabela tr.dom-sempapel::before{background:#eab308}' + R + ' .dom-tabela tr.dom-em-prod::before{background:#22c55e}'
+    + R + ' .dom-tabela tr.dom-urg{background:#dc2626!important;border-color:#b91c1c!important;color:#fff}' + R + ' .dom-tabela tr.dom-atras{background:#c2410c!important;border-color:#9a3412!important;color:#fff}' + R + ' .dom-tabela tr.dom-sempapel{background:#facc15!important;border-color:#ca8a04!important;color:#1c1917}'
+    + R + ' .dom-tabela tr.dom-urg td.dom-c-prod,' + R + ' .dom-tabela tr.dom-atras td.dom-c-prod,' + R + ' .dom-tabela tr.dom-urg td.dom-c-num,' + R + ' .dom-tabela tr.dom-atras td.dom-c-num{color:#fff!important;-webkit-text-fill-color:#fff!important}' + R + ' .dom-tabela tr.dom-sempapel td.dom-c-prod,' + R + ' .dom-tabela tr.dom-sempapel td.dom-c-num{color:#1c1917!important;-webkit-text-fill-color:#1c1917!important}'
+    + R + ' .dom-tabela tr.dom-urg::before{background:#fecaca}' + R + ' .dom-tabela tr.dom-atras::before{background:#fed7aa}' + R + ' .dom-tabela tr.dom-sempapel::before{background:#854d0e}' + R + ' .dom-tabela tr.dom-em-prod::before{background:#22c55e}'
     + R + ' .dom-tabela td.dom-c-pos{grid-area:pos;display:flex!important;flex-direction:column;align-items:center;gap:4px;padding-left:8px!important}'
     + R + ' .dom-tabela td.dom-c-pos .dom-alca{display:none}'
     + R + ' .dom-tabela td.dom-c-pos .dom-seq{width:40px;height:34px;text-align:center;font-size:16px;font-weight:800;border-radius:10px;padding:0!important;-webkit-appearance:none;-moz-appearance:textfield;appearance:textfield}'
@@ -90678,4 +90676,13 @@ window.__DS_PATCH_FIM = true;
     + R + ' .dom-rod{display:none}'
     + '}';
   var st = document.createElement('style'); st.id = 'dom-mini-css'; st.textContent = css; document.head.appendChild(st);
+})();
+
+(function () { // 07/12: Modo Operador — busca e urgente em vermelho
+  if (document.getElementById('op-extra-css')) return;
+  var st = document.createElement('style'); st.id = 'op-extra-css';
+  st.textContent = '.op-busca{display:flex;align-items:center;gap:8px;margin:14px 0 4px;padding:0 12px;border:1px solid var(--border,#334155);border-radius:12px;background:var(--s1,#0f172a)}.op-busca input{flex:1;border:0;background:transparent;color:inherit;font-size:16px;padding:12px 0;outline:none}'
+    + '.op-fila li.op-urg{background:#dc2626!important;border-color:#b91c1c!important;color:#fff!important}.op-fila li.op-urg *{color:#fff!important}.op-fila li.op-urg .dom-tag{background:#fff!important;color:#b91c1c!important;font-weight:800}.op-fila li.op-urg .op-ini{background:#fff!important;color:#b91c1c!important;font-weight:800}'
+    + '.op-outras li{opacity:.85}';
+  document.head.appendChild(st);
 })();
