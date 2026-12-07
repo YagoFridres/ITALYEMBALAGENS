@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261207100137';
-const SW_RUNTIME_VERSION = '20261207100137';
+const PATCH_RUNTIME_VERSION = '20261207102315';
+const SW_RUNTIME_VERSION = '20261207102315';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -37016,27 +37016,38 @@ function _jvPcpLer(perg, nn, hoje) {
   const maqs = _jvPcpMaquinas(nn), destino = _jvPcpDestino(maqs);
   const nums = _jvPcpNumeros(perg);
   const ehEntrega = /\b(entrega|prazo de entrega|data de entrega|entregar)\b/.test(nn);
+  const ehPapelPrev = /\b(previsao|chega\w*|chegada|vem|vai chegar)\b.*\bpapel\w*\b|\bpapel\w*\b.*\b(previsao|chega\w*|chegada|vem|vai chegar)\b/.test(nn);
   const temDataTxt = /\b(hoje|amanha|depois de amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo)\b/.test(nn) || /\bdia\s+\d{1,2}\b/.test(nn) || /\b\d{1,2}\s*[\/.-]\s*\d{1,2}\b/.test(s0) || /\b\d{1,2}\s+de\s+[a-z]{3,}/.test(nn);
   const data = temDataTxt ? _jvDataFalada(s0, hoje) : null;
   let urg = null;
-  if (/\b(nao (e |eh |esta |fica )?(mais )?urgente|tira\w* (a |o )?urgen\w*|desmarc\w* (a |o |como )?urgen\w*|sem urgencia|remove\w* (a )?urgen\w*|normal)\b/.test(nn)) urg = false;
+  if (/\b(nao (e |eh |esta |fica )?(mais )?urgente|tira\w* (a |o )?urgen\w*|desmarc\w* (a |o |como )?urgen\w*|sem urgencia|remove\w* (a )?urgen\w*)\b/.test(nn)) urg = false;
   else if (/\burgent\w*\b/.test(nn) && !/\burgente ou nao\b/.test(nn)) urg = true;
-  const querMaq = /\b(maquina|maq)\b/.test(nn) && !destino, querDia = /\b(dia|data)\b/.test(nn) && !data;
-  // sequência / posição
-  let seq = null; const pos = nn.match(/\b(?:em|na|no|para|pra)?\s*(\d{1,2}|primeir\w*|segund\w*|terceir\w*|quart\w*|quint\w*)\s*(?:o|a|º|ª)?\s*(?:lugar|posicao|da fila)\b/) || nn.match(/\bposicao\s+(\d{1,2})\b/);
-  const ord = { primeir: 1, segund: 2, terceir: 3, quart: 4, quint: 5 };
+  let semPapel = null;
+  if (/\b(tira\w* (o |do )?sem papel\w*|com papel\w*|papel\w* (ja )?cheg\w*|desmarc\w* (o )?sem papel\w*|ja tem papel\w*)\b/.test(nn)) semPapel = false;
+  else if (/\bsem (o )?papel\w*\b|\bfalta (de |o )?papel\w*\b|\bfaltando papel\w*\b/.test(nn)) semPapel = true;
+  const passou = !/\?\s*$/.test(String(perg).trim()) && /\b(passou|ja passou|terminou|terminaram|finalizou|acabou|rodou)\b/.test(nn) && !/\bpassa (para|pra)\b/.test(nn) && !/\b(quando|quantas|quais|quanto|se)\b/.test(nn);
+  const querMaq = /\b(maquina|maq)\b/.test(nn) && !destino && !passou, querDia = /\b(dia|data)\b/.test(nn) && !data && !/\bdia agendado\b/.test(nn);
+  // sequência / posição (no DIA em que a OF aparece na máquina; "fila toda" = a fila inteira da máquina)
+  let seq = null;
+  const ord = { primeir: 1, segund: 2, terceir: 3, quart: 4, quint: 5, sext: 6, setim: 7, oitav: 8, non: 9, decim: 10 };
+  const pos = nn.match(/\b(?:em|na|no|para|pra|como)?\s*(\d{1,2}|primeir\w*|segund[oa]|terceir\w*|quart[oa]|quint[oa]|sext[oa]|setim[oa]|oitav[oa]|non[oa]|decim[oa])\s*(?:o|a)?\s*(?:lugar|posicao|da fila|na fila|na sequencia|da sequencia)\b/)
+    || nn.match(/\b(?:sequencia|posicao|seq|ordem|lugar)\b.{0,40}?\b(?:para|pra|em|como|no|na|a)\s+(?:o |a )?(\d{1,2})(?:o|a)?\b(?!\s*(?:de\s+[a-z]|\d|x))/)
+    || nn.match(/\b(?:sequencia|posicao|seq)\s+(\d{1,2})\b(?!\s*(?:de\s+[a-z]|\d))/);
   const nPos = pos ? (/^\d+$/.test(pos[1]) ? Number(pos[1]) : ord[Object.keys(ord).find((k) => pos[1].startsWith(k))]) : null;
-  const rel = nn.match(/\b(depois|antes|atras|na frente)\s+(?:da|do|de)\s+(?:of\s*)?(\d{3,6})\b/);
-  if (nPos) seq = { modo: 'pos', pos: nPos };
+  const rel = nn.match(/\b(depois|antes|atras|na frente|frente)\s+(?:da|do|de)\s+(?:of\s*)?(\d{3,6})\b/);
+  const mDelta = nn.match(/\b(sobe|subir|suba|sobem|desce|descer|desca|descem|pra cima|para cima|pra baixo|para baixo)\b(?:.*?\b(\d{1,2}|uma|duas|tres)\s+(?:posic\w*|lugar\w*|casas?))?/);
+  if (nPos && nPos > 0) seq = { modo: 'pos', pos: nPos };
   else if (rel) seq = { modo: /depois|atras/.test(rel[1]) ? 'depois' : 'antes', ancora: rel[2] };
-  else if (/\b(primeir[oa]|no topo|pro topo|para o topo|na frente|comeco da fila|inicio da fila|furar a fila|antes de todas)\b/.test(nn)) seq = { modo: 'pos', pos: 1 };
-  else if (/\b(por ultimo|no fim|no final|fim da fila|final da fila|depois de todas|ultima)\b/.test(nn)) seq = { modo: 'fim' };
-  else if (nums.length === 2 && /\b(troc\w*|invert\w*|inverte)\b/.test(nn) && /\b(com|de lugar|posic\w*|ordem)\b/.test(nn) && !destino && !data) seq = { modo: 'trocar' };
-  else if (nums.length >= 2 && /\b(sequencia|seguida|ordem|fila|depois|primeiro|seguinte|nessa ordem|nesta ordem)\b/.test(nn)) seq = { modo: 'bloco' };
+  else if (/\b(primeir[oa]|no topo|pro topo|para o topo|na frente|frente de todos|frente de todas|comeco da fila|inicio da fila|fur\w* a fila|fura fila|atravess\w*|antes de todas|antes de todos|passa na frente)\b/.test(nn)) seq = { modo: 'pos', pos: 1 };
+  else if (/\b(por ultimo|no fim|no final|fim da fila|final da fila|depois de todas|depois de todos|ultima|ultimo)\b/.test(nn)) seq = { modo: 'fim' };
+  else if (nums.length === 2 && /\b(troc\w*|invert\w*|inverte)\b/.test(nn) && /\b(com|de lugar|posic\w*|ordem|sequencia)\b/.test(nn) && !destino && !data) seq = { modo: 'trocar' };
+  else if (mDelta) { const q = mDelta[2] ? (/^\d+$/.test(mDelta[2]) ? Number(mDelta[2]) : { uma: 1, duas: 2, tres: 3 }[mDelta[2]]) : 1; seq = { modo: 'delta', delta: (/sob|subi|suba|cima/.test(mDelta[1]) ? -1 : 1) * q }; }
+  else if (nums.length >= 2 && (/\b(sequencia|seguida|ordem|fila|depois|primeiro|seguinte|nessa ordem|nesta ordem|programac\w*|program\w*)\b/.test(nn) || destino || data)) seq = { modo: 'bloco' };
+  if (seq) seq.escopo = /\b(fila toda|toda a fila|fila inteira|fila completa|de todas as ofs da maquina|da maquina toda|maquina inteira)\b/.test(nn) ? 'fila' : 'dia';
   if (seq && seq.ancora) { const i = nums.indexOf(seq.ancora); if (i >= 0) nums.splice(i, 1); }
-  const verbo = /\b(mud\w*|alter\w*|troc\w*|pass\w*|coloc\w*|poe|por|bota\w*|jog\w*|mov\w*|transfer\w*|program\w*|agend\w*|reagend\w*|lev\w*|deix\w*|quero|marc\w*|desmarc\w*|tira\w*|organiz\w*|mont\w*|sequenc\w*|orden\w*|faz|fazer|prioriz\w*|adiant\w*|antecip\w*|adi\w*)\b/.test(nn);
+  const verbo = /\b(mud\w*|alter\w*|troc\w*|pass\w*|coloc\w*|poe|por|bota\w*|jog\w*|mov\w*|transfer\w*|program\w*|agend\w*|reagend\w*|lev\w*|deix\w*|quero|marc\w*|desmarc\w*|tira\w*|organiz\w*|mont\w*|sequenc\w*|orden\w*|faz|fazer|prioriz\w*|adiant\w*|antecip\w*|adi\w*|sobe|subir|suba|desce|descer|atravess\w*|fur\w*|invert\w*|terminou|acabou|rodou|finalizou)\b/.test(nn);
   const verFila = !nums.length && destino && /\b(fila|sequencia|ordem|programacao|programado|o que tem|quais ofs|que ofs|ofs da|ofs na|ofs no|tem na|tem no)\b/.test(nn) && !/\b(quanto|valor|fatur|vend)\w*/.test(nn);
-  return { maqs, destino, nums, ehEntrega, data, urg, seq, verbo, querMaq, querDia, verFila };
+  return { maqs, destino, nums, ehEntrega, ehPapelPrev, data, urg, semPapel, passou, seq, verbo, querMaq, querDia, verFila };
 }
 function _jvPcpOfTxt(o) { return `OF ${o.of || o.numero} · ${o.cliNome || o.cliente_nome || '—'}${Number(o.qtd || o.quantidade) ? ' · ' + _jlN(Number(o.qtd || o.quantidade)) + ' cx' : ''}`; }
 async function _jvRotaPcp(perg, nn, ctx, c, fim) {
@@ -37048,7 +37059,7 @@ async function _jvRotaPcp(perg, nn, ctx, c, fim) {
     return fim(`📋 Abrindo a fila da ${L.destino}${dia ? ' para ' + _jvPcpDataTxt(dia) : ''}…`, { acoes: [{ direta: true, tipo: 'fila_maq_of', maquina: L.destino, dia }] });
   }
   let nums = L.nums.slice();
-  const pedeAlgo = L.destino || L.data || L.urg != null || L.seq || L.querMaq || L.querDia;
+  const pedeAlgo = L.destino || L.data || L.urg != null || L.seq || L.querMaq || L.querDia || L.semPapel != null || L.passou;
   // continuação: "IMP 02 dia 10" depois de eu ter perguntado
   if (!nums.length && pend && pedeAlgo) nums = pend.nums.slice();
   // "ela"/"essa OF" = a OF que está em foco
@@ -37060,13 +37071,13 @@ async function _jvRotaPcp(perg, nn, ctx, c, fim) {
     const pergunta = /\?\s*$/.test(String(perg).trim()) || /^(qual|quais|quando|quanto|onde|por que|porque|o que|como|sera)\b/.test(nn) || /\b(esta|ta|tem|foi|era|ficou|vai|atrasad\w*|entregue|pronta|status|situacao|sabe)\b/.test(nn);
     if (pergunta) return null;
   }
-  const quer = { maq: L.destino, dia: L.ehEntrega ? null : L.data, ent: L.ehEntrega ? L.data : null, urg: L.urg, seq: L.seq };
+  const quer = { maq: L.passou ? null : L.destino, dia: L.ehEntrega || L.ehPapelPrev ? null : L.data, ent: L.ehEntrega && !L.ehPapelPrev ? L.data : null, papel: L.ehPapelPrev ? L.data : null, urg: L.urg, semPapel: L.semPapel, passou: L.passou, maqPassou: L.passou ? L.destino : null, seq: L.passou ? null : L.seq };
   if (pend && !L.nums.length) { // completa o que faltava
     if (!quer.maq && pend.parcial && pend.parcial.maq) quer.maq = pend.parcial.maq;
     if (!quer.dia && pend.parcial && pend.parcial.dia) quer.dia = pend.parcial.dia;
     if (quer.urg == null && pend.parcial && pend.parcial.urg != null) quer.urg = pend.parcial.urg;
   }
-  const faltaMaq = (L.querMaq || (pend && pend.querMaq)) && !quer.maq, faltaDia = (L.querDia || (pend && pend.querDia)) && !quer.dia && !quer.ent;
+  const faltaMaq = (L.querMaq || (pend && pend.querMaq)) && !quer.maq, faltaDia = (L.querDia || (pend && pend.querDia)) && !quer.dia && !quer.ent && !quer.papel;
   const { achadas, faltam, ambiguas } = await _jvPcpBuscarOfs(nums); c.usadas.push('pcp');
   if (ambiguas && ambiguas.length) return fim(`⚠️ O número ${ambiguas.map((a) => a.n).join(', ')} está aberto em mais de uma empresa (${ambiguas[0].l.map((o) => o.empNome || '—').join(' / ')}). Abra pela tela ou me diga o cliente.`);
   if (!achadas.length) return fim(`Não achei ${faltam.length > 1 ? 'as OFs ' : 'a OF '}${faltam.join(', ')}. Confere o número?`);
@@ -37083,26 +37094,38 @@ async function _jvRotaPcp(perg, nn, ctx, c, fim) {
   }
   ctx.pcpPend = null;
   // monta a proposta
-  const passos = [], linhas = [], avisos = [];
+  const passos = [], linhas = [], avisos = [], feito = [];
   ofs.forEach((o) => {
     const maqAt = _jvPcpMaqDaOf(o), dd = _jvPcpDiaDaOf(o, hoje), ent = String(o.data_entrega || o.ent || '').slice(0, 10), u = _jvPcpUrg(o);
     const patch = {}, ls = [];
     if (o.passou_maquina === true || o.passou_maquina === 'true') avisos.push(`A OF ${o.of} já passou pela máquina — mudar a máquina põe ela de volta numa fila.`);
+    if (quer.passou) {
+      const m = quer.maqPassou || maqAt; const fl = _jvPcpArr(o.fluxo_maquinas).map(_jvPcpNomeMaq).filter(Boolean); const fl2 = fl.length ? fl : _jvPcpArr(o.maq).map(_jvPcpNomeMaq).filter(Boolean);
+      const i = fl2.findIndex((x) => _jvNorm(x) === _jvNorm(m)), prox = i >= 0 ? (fl2[i + 1] || '') : '';
+      if (o.passou_maquina === true || o.passou_maquina === 'true') { linhas.push(`• ${_jvPcpOfTxt(o)}\n   já está marcada como passou pela máquina`); return; }
+      passos.push({ id: o.id, of: String(o.of), metodo: 'POST', url: '/api/ofs/' + encodeURIComponent(o.id) + '/passou-maquina', patch: { maquina_nome: m, maquina: m } });
+      passos.push({ id: o.id, of: String(o.of), metodo: 'POST', url: '/api/operador/pos-passagem', patch: { of_id: o.id, status_anterior: o.status, proxima_maquina: prox, indice: i + 1 } });
+      linhas.push(`• ${_jvPcpOfTxt(o)}\n   Passou pela ${m} → ${prox ? 'vai para a fila da ' + prox : 'sai das filas (era a última máquina)'}`); feito.push(`OF ${o.of}: marquei que passou pela ${m}${prox ? ' e mandei para a ' + prox : ''}`); return;
+    }
     if (quer.maq && quer.maq.toUpperCase() !== String(maqAt).toUpperCase()) { Object.assign(patch, _jvPcpPatchMaquina(o, quer.maq)); ls.push(`Máquina: ${maqAt || '—'} → ${quer.maq}`); }
     else if (quer.maq) ls.push(`Máquina: já está na ${maqAt}`);
     if (quer.dia) {
       const d = _jvPcpUtil(quer.dia); if (d !== quer.dia) avisos.push(`${_jlData(quer.dia)} cai no fim de semana — usei ${_jvPcpDataTxt(d)}.`);
       if (d < hoje) return avisos.push(`OF ${o.of}: ${_jlData(d)} já passou — não mudei o dia.`);
-      if (d !== dd.d || dd.fonte !== 'marcado') { patch.dia_programacao = d; patch.data_agendamento = d; ls.push(`Dia na máquina: ${_jvPcpDataTxt(dd.d)}${dd.fonte === 'pela entrega' ? ' (calculado pela entrega)' : ''} → ${_jvPcpDataTxt(d)}`); }
+      if (d !== dd.d || dd.fonte !== 'marcado') { patch.dia_programacao = d; patch.data_agendamento = d; ls.push(d === dd.d ? `Dia na máquina: ${_jvPcpDataTxt(d)} pela entrega → ${_jvPcpDataTxt(d)} fixo` : `Dia na máquina: ${_jvPcpDataTxt(dd.d)}${dd.fonte === 'pela entrega' ? ' (calculado pela entrega)' : ''} → ${_jvPcpDataTxt(d)}`); }
       else ls.push(`Dia na máquina: já está em ${_jvPcpDataTxt(d)}`);
       if (ent && d > ent) avisos.push(`OF ${o.of}: o dia ${_jvPcpDataTxt(d)} fica DEPOIS da entrega (${_jlData(ent)}).`);
       const pp = String(o.previsao_entrega_papel || '').slice(0, 10); if (pp && d < pp) avisos.push(`OF ${o.of}: o papel está previsto para ${_jlData(pp)} (depois desse dia).`);
     }
     if (quer.ent) { if (quer.ent !== ent) { patch.data_entrega = quer.ent; patch.ent = quer.ent; patch.motivo = 'Alterado pelo Jarvis a pedido do usuário'; ls.push(`Entrega: ${_jlData(ent)} → ${_jlData(quer.ent)}`); } else ls.push(`Entrega: já é ${_jlData(ent)}`); }
+    if (quer.semPapel != null) { const sp = o.sem_papel === true || o.sem_papel === 'true'; if (sp !== quer.semPapel) { patch.sem_papel = quer.semPapel; ls.push(`Sem papelão: ${sp ? 'sim' : 'não'} → ${quer.semPapel ? '🟨 SIM (fica amarela na fila)' : 'não'}`); } else ls.push(`Sem papelão: já está ${sp ? 'marcado' : 'desmarcado'}`); }
+    else if (patch.maquina) patch.sem_papel = o.sem_papel === true || o.sem_papel === 'true';
+    if (quer.papel) { const pp0 = String(o.previsao_entrega_papel || '').slice(0, 10); if (pp0 !== quer.papel) { patch.previsao_entrega_papel = quer.papel; ls.push(`Previsão do papel: ${_jlData(pp0)} → ${_jlData(quer.papel)}`); } else ls.push(`Previsão do papel: já é ${_jlData(pp0)}`); }
     if (patch.maquina && !patch.motivo) patch.motivo = 'Alterado pelo Jarvis a pedido do usuário';
     if (Object.keys(patch).length) passos.push({ id: o.id, of: String(o.of), patch, rota: '' });
     if (quer.urg != null) { if (quer.urg !== u) { passos.push({ id: o.id, of: String(o.of), patch: { urgente: quer.urg }, rota: '/urgente' }); ls.push(`Urgência: ${u ? '🔥 urgente' : 'normal'} → ${quer.urg ? '🔥 URGENTE (vai para o topo da fila)' : 'normal'}`); } else ls.push(`Urgência: já está ${u ? 'urgente' : 'normal'}`); }
-    linhas.push(`• ${_jvPcpOfTxt(o)}\n   ` + (ls.length ? ls.join('\n   ') : 'nada a mudar'));
+    linhas.push(`• ${_jvPcpOfTxt(o)}\n   ` + (ls.length ? ls.join('\n   ') : (quer.seq ? 'só a sequência (abaixo)' : 'nada a mudar')));
+    const mud = ls.filter((x) => x.includes('→')); if (mud.length) feito.push(`OF ${o.of}: ` + mud.map((x) => x.replace(/ \(calculado pela entrega\)/, '').replace(/ \(vai para o topo da fila\)| \(fica amarela na fila\)/, '')).join('; '));
   });
   // sequência
   let seq = null;
@@ -37112,19 +37135,22 @@ async function _jvRotaPcp(perg, nn, ctx, c, fim) {
     if (!quer.maq) ofs.forEach((o) => { if (String(_jvPcpMaqDaOf(o)).toUpperCase() !== maqSeq.toUpperCase()) { passos.push({ id: o.id, of: String(o.of), patch: Object.assign(_jvPcpPatchMaquina(o, maqSeq), { motivo: 'Alterado pelo Jarvis a pedido do usuário' }), rota: '' }); } });
     let anc = null;
     if (quer.seq.ancora) { const r = await _jvPcpBuscarOfs([quer.seq.ancora]); anc = r.achadas[0] || null; if (!anc) return fim(`Não achei a OF ${quer.seq.ancora} para usar de referência.`); if (String(_jvPcpMaqDaOf(anc)).toUpperCase() !== maqSeq.toUpperCase()) return fim(`A OF ${anc.of} está na ${_jvPcpMaqDaOf(anc)}, não na ${maqSeq}. Quer que eu passe a ${ofs.map((o) => o.of).join(', ')} para a ${_jvPcpMaqDaOf(anc)}?`); }
-    seq = { maquina: maqSeq, ofs: ofs.map((o) => ({ id: o.id, of: String(o.of) })), modo: quer.seq.modo, pos: quer.seq.pos || null, ancora: anc ? { id: anc.id, of: String(anc.of) } : null };
-    const desc = seq.modo === 'bloco' ? 'nessa ordem: ' + seq.ofs.map((x) => x.of).join(' → ') + ' (juntas, no lugar da primeira delas na fila)'
-      : seq.modo === 'pos' ? (seq.ofs.length > 1 ? seq.ofs.map((x) => x.of).join(' → ') + ' a partir do ' : seq.ofs[0].of + ' no ') + seq.pos + 'º lugar'
+    const diaSeq = quer.dia ? _jvPcpUtil(quer.dia) : null;
+    seq = { maquina: maqSeq, ofs: ofs.map((o) => ({ id: o.id, of: String(o.of) })), modo: quer.seq.modo, pos: quer.seq.pos || null, delta: quer.seq.delta || null, escopo: quer.seq.escopo || 'dia', dia: diaSeq, topo: quer.seq.modo === 'bloco' && !!(quer.maq || quer.dia), ancora: anc ? { id: anc.id, of: String(anc.of) } : null };
+    const onde = seq.escopo === 'fila' ? 'na fila toda da ' + maqSeq : (diaSeq ? 'no dia ' + _jvPcpDataTxt(diaSeq) + ' da ' + maqSeq : 'no dia em que ' + (ofs.length > 1 ? 'elas estão' : 'ela está') + ' na ' + maqSeq);
+    const desc = seq.modo === 'bloco' ? 'nessa ordem: ' + seq.ofs.map((x) => x.of).join(' → ') + (seq.topo ? ' (1ª, 2ª, 3ª… ' + onde + ')' : ' (juntas, no lugar da primeira delas, ' + onde + ')')
+      : seq.modo === 'delta' ? seq.ofs.map((x) => x.of).join(', ') + (seq.delta < 0 ? ' sobe ' : ' desce ') + Math.abs(seq.delta) + (Math.abs(seq.delta) > 1 ? ' posições' : ' posição') + ' ' + onde
+      : seq.modo === 'pos' ? (seq.ofs.length > 1 ? seq.ofs.map((x) => x.of).join(' → ') + ' a partir do ' : seq.ofs[0].of + ' no ') + seq.pos + 'º lugar ' + onde + (seq.pos === 1 ? ' (passa na frente de todas)' : '')
       : seq.modo === 'trocar' ? 'troca de lugar ' + seq.ofs[0].of + ' ↔ ' + seq.ofs[1].of
-      : seq.modo === 'fim' ? seq.ofs.map((x) => x.of).join(' → ') + ' no fim da fila'
+      : seq.modo === 'fim' ? seq.ofs.map((x) => x.of).join(' → ') + ' no fim ' + onde
       : seq.ofs.map((x) => x.of).join(' → ') + (seq.modo === 'depois' ? ' logo depois da ' : ' logo antes da ') + seq.ancora.of;
-    linhas.push(`• Sequência na ${maqSeq}: ${desc}. As outras OFs da fila continuam na ordem delas.`);
+    linhas.push(`• Sequência: ${desc}. As outras OFs continuam na ordem delas.`); feito.push('Sequência: ' + desc);
     if (ofs.some(_jvPcpUrg) && !(quer.urg === false)) avisos.push('OF urgente fica sempre no topo da fila (a tela não deixa ela abaixo das outras).');
   }
   if (faltam.length) avisos.push(`Não achei: ${faltam.join(', ')}.`);
   if (fechadas.length) avisos.push(`Ignorei a OF ${fechadas.map((o) => o.of + ' (' + String(o.status).toLowerCase() + ')').join(', ')}.`);
   if (!passos.length && !seq) return fim(`Nada a mudar:\n${linhas.join('\n')}${avisos.length ? '\n⚠️ ' + avisos.join('\n⚠️ ') : ''}`);
-  const acao = { tipo: 'pcp_of', passos, seq, resumo: ofs.map((o) => o.of).join(', ') };
+  const acao = { tipo: 'pcp_of', passos, seq, feito, resumo: ofs.map((o) => o.of).join(', ') };
   return fim(`🛠️ PCP — confere antes de eu gravar:\n${linhas.join('\n')}${avisos.length ? '\n⚠️ ' + avisos.join('\n⚠️ ') : ''}\nConfirma? (sim / não)`, { acao });
 }
 

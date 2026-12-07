@@ -88599,43 +88599,68 @@ window.__perTxt = function (p) {
   function pcpApi() { return window.dsOfmaqApi || null; }
   function pcpFmt(iso) { return iso ? String(iso).slice(8, 10) + '/' + String(iso).slice(5, 7) : '—'; }
   function pcpNum(o) { return String(o.numero || o.of || o.of_num || ''); }
-  function pcpNovaOrdem(fila, sq) {
+  function pcpReordenar(sub, sq) { // reordena uma lista (o dia ou a fila toda) conforme o pedido
     var ids = sq.ofs.map(function (x) { return x.id; });
-    var bloco = ids.map(function (id) { return fila.find(function (o) { return o.id === id; }); }).filter(Boolean);
-    var resto = fila.filter(function (o) { return ids.indexOf(o.id) < 0; });
-    var k = resto.length;
-    if (sq.modo === 'trocar') { var l2 = fila.slice(), x1 = l2.findIndex(function (o) { return o.id === ids[0]; }), x2 = l2.findIndex(function (o) { return o.id === ids[1]; }); if (x1 >= 0 && x2 >= 0) { var tt = l2[x1]; l2[x1] = l2[x2]; l2[x2] = tt; } return { lista: l2, faltam: ids.filter(function (id) { return !l2.some(function (o) { return o.id === id; }); }) }; }
-    if (sq.modo === 'bloco') { var i0 = fila.findIndex(function (o) { return ids.indexOf(o.id) >= 0; }); k = i0 < 0 ? resto.length : fila.slice(0, i0).filter(function (o) { return ids.indexOf(o.id) < 0; }).length; }
+    var bloco = ids.map(function (id) { return sub.find(function (o) { return o.id === id; }); }).filter(Boolean);
+    if (sq.modo === 'trocar') { var l2 = sub.slice(), x1 = l2.indexOf(bloco[0]), x2 = l2.indexOf(bloco[1]); if (x1 >= 0 && x2 >= 0) { l2[x1] = bloco[1]; l2[x2] = bloco[0]; } return l2; }
+    var resto = sub.filter(function (o) { return ids.indexOf(o.id) < 0; }), k = resto.length;
+    if (sq.modo === 'bloco') { if (sq.topo) k = 0; else { var i0 = sub.findIndex(function (o) { return ids.indexOf(o.id) >= 0; }); k = i0 < 0 ? resto.length : sub.slice(0, i0).filter(function (o) { return ids.indexOf(o.id) < 0; }).length; } }
     else if (sq.modo === 'pos') k = Math.max(0, Math.min(resto.length, (Number(sq.pos) || 1) - 1));
+    else if (sq.modo === 'delta') { var i1 = sub.indexOf(bloco[0]); k = Math.max(0, Math.min(resto.length, (i1 < 0 ? resto.length : i1) + Number(sq.delta || 0))); }
     else if ((sq.modo === 'depois' || sq.modo === 'antes') && sq.ancora) { var ia = resto.findIndex(function (o) { return o.id === sq.ancora.id; }); k = ia < 0 ? resto.length : ia + (sq.modo === 'depois' ? 1 : 0); }
-    return { lista: resto.slice(0, k).concat(bloco).concat(resto.slice(k)), faltam: ids.filter(function (id) { return !bloco.some(function (o) { return o.id === id; }); }) };
+    return resto.slice(0, k).concat(bloco).concat(resto.slice(k));
+  }
+  function pcpNovaOrdem(api, fila, sq) {
+    var ids = sq.ofs.map(function (x) { return x.id; }), dia = null, sub = fila;
+    if (sq.escopo !== 'fila') {
+      dia = sq.dia || null;
+      if (!dia) { var o0 = fila.find(function (o) { return o.id === ids[0]; }); dia = o0 ? api.diaDe(o0) : null; }
+      if (dia) sub = fila.filter(function (o) { return api.diaDe(o) === dia || (sq.ancora && o.id === sq.ancora.id); });
+    }
+    var foraDoDia = ids.filter(function (id) { return fila.some(function (o) { return o.id === id; }) && !sub.some(function (o) { return o.id === id; }); });
+    var faltam = ids.filter(function (id) { return !fila.some(function (o) { return o.id === id; }); });
+    var novo = pcpReordenar(sub, sq), slots = [];
+    fila.forEach(function (o, i) { if (sub.indexOf(o) >= 0) slots.push(i); });
+    var lista = fila.slice(); slots.forEach(function (pos, j) { lista[pos] = novo[j]; });
+    return { lista: lista, dia: dia, faltam: faltam, foraDoDia: foraDoDia };
+  }
+  // o que ficou de verdade na tela depois de gravar (máquina, dia, posição no dia e na fila)
+  function pcpEstado(api, ids) {
+    var maqs = api.maquinas(), out = [];
+    ids.forEach(function (x) {
+      var achou = null;
+      maqs.some(function (m) { var f = api.fila(m), i = f.findIndex(function (o) { return o.id === x.id; }); if (i >= 0) { var o = f[i], d = api.diaDe(o), doDia = f.filter(function (z) { return api.diaDe(z) === d; }); achou = { m: m, o: o, d: d, pd: doDia.indexOf(o) + 1, nd: doDia.length, pf: i + 1, nf: f.length }; return true; } return false; });
+      if (!achou) return out.push('• OF ' + x.of + ' → não está mais em nenhuma fila (passou pela última máquina ou foi concluída)');
+      var o = achou.o, u = o.urg === true || o.urgente === true || o.urg === 'true', sp = o.sem_papel === true || o.sem_papel === 'true';
+      out.push('• OF ' + x.of + ' → ' + achou.m + ', dia ' + pcpFmt(achou.d) + ', ' + achou.pd + 'º de ' + achou.nd + ' no dia (' + achou.pf + 'º na fila da máquina)' + (u ? ' · 🔥 urgente' : '') + (sp ? ' · 🟨 sem papelão' : '') + (o.previsao_entrega_papel ? ' · papel previsto ' + pcpFmt(String(o.previsao_entrega_papel).slice(0, 10)) : ''));
+    });
+    return out;
   }
   function pcpExecutar(a) {
-    var passos = a.passos || [], feitos = [], i = 0;
+    var passos = a.passos || [], feitos = [], i = 0, avisoSeq = '';
     ativ('PCP: alterando ' + (a.resumo || 'OFs'), 'run');
     function prox() {
       if (i >= passos.length) return Promise.resolve();
       var p = passos[i++];
-      return window.apiFetch('/api/ofs/' + encodeURIComponent(p.id) + (p.rota || ''), { method: 'PATCH', body: p.patch }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok || (j && j.ok === false)) throw new Error('OF ' + p.of + ': ' + ((j && j.error) || ('erro ' + r.status))); feitos.push(p.of); }); }).then(prox);
+      return window.apiFetch(p.url || ('/api/ofs/' + encodeURIComponent(p.id) + (p.rota || '')), { method: p.metodo || 'PATCH', body: p.patch }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok || (j && j.ok === false)) throw new Error('OF ' + p.of + ': ' + ((j && j.error) || ('erro ' + r.status))); if (feitos.indexOf(p.of) < 0) feitos.push(p.of); }); }).then(prox);
     }
+    var ids = []; passos.concat(a.seq ? a.seq.ofs : []).forEach(function (x) { if (!ids.some(function (y) { return y.id === x.id; })) ids.push({ id: x.id, of: x.of }); });
     return prox().then(function () {
       var api = pcpApi();
-      if (!a.seq) { if (api) return api.carregar(); try { if (window.carregarOFs) return window.carregarOFs({ forcar: true }); } catch (_) {} return null; }
-      if (!api) throw new Error('a tela OFs por Máquina ainda não carregou — abra ela uma vez e peça de novo a sequência');
+      if (!api) { try { if (window.carregarOFs) window.carregarOFs({ forcar: true }); } catch (_) {} if (a.seq) throw new Error('a tela OFs por Máquina ainda não carregou — abra ela uma vez e peça de novo a sequência'); return; }
       return api.carregar().then(function () {
-        var fila = api.fila(a.seq.maquina), r = pcpNovaOrdem(fila, a.seq);
+        if (!a.seq) return;
+        var fila = api.fila(a.seq.maquina), r = pcpNovaOrdem(api, fila, a.seq);
         if (r.faltam.length === a.seq.ofs.length) throw new Error('não achei essas OFs na fila da ' + a.seq.maquina);
-        return Promise.resolve(api.salvarSeq(a.seq.maquina, r.lista)).then(function () {
-          var f2 = api.fila(a.seq.maquina);
-          a.__posicoes = a.seq.ofs.map(function (x) { var p = f2.findIndex(function (o) { return o.id === x.id; }); return x.of + (p >= 0 ? ' em ' + (p + 1) + 'º' : ' (fora da fila)'); });
-          a.__fixas = f2.filter(function (o) { return api.fixa(o); }).length;
-        });
+        if (r.foraDoDia.length) avisoSeq = '\n⚠️ A OF ' + a.seq.ofs.filter(function (x) { return r.foraDoDia.indexOf(x.id) >= 0; }).map(function (x) { return x.of; }).join(', ') + ' está em outro dia, por isso não entrou na sequência do dia ' + pcpFmt(r.dia) + ' (diga o dia junto para eu mudar).';
+        return Promise.resolve(api.salvarSeq(a.seq.maquina, r.lista)).then(function () { return api.carregar(); });
       });
     }).then(function () {
-      try { var api2 = pcpApi(); if (api2) api2.render(); } catch (_) {}
-      ativ('PCP alterado', 'ok');
-      narrar('✅ Pronto' + (feitos.length ? ': OF ' + feitos.filter(function (x, k) { return feitos.indexOf(x) === k; }).join(', ') + ' alterada' + (feitos.length > 1 ? 's' : '') : '') + '.'
-        + (a.__posicoes ? '\n📋 Fila da ' + a.seq.maquina + ': ' + a.__posicoes.join(', ') + (a.__fixas ? ' (as ' + a.__fixas + ' urgentes/em produção ficam no topo)' : '') + '.' : ''));
+      var api2 = pcpApi(); try { if (api2) api2.render(); } catch (_) {}
+      ativ('PCP alterado e salvo', 'ok');
+      var est = api2 ? pcpEstado(api2, ids) : [];
+      var fixas = api2 && a.seq ? api2.fila(a.seq.maquina).filter(function (o) { return api2.fixa(o); }).length : 0;
+      narrar('✅ Pronto, fiz e salvei para você:\n' + (a.feito || []).map(function (t) { return '• ' + t; }).join('\n') + (est.length ? '\n📋 Como ficou agora no OFs por Máquina:\n' + est.join('\n') : '') + (fixas && a.seq ? '\n(as ' + fixas + ' OFs urgentes/em produção ficam sempre no topo da fila)' : '') + avisoSeq);
     }).catch(function (e) {
       narrar('⚠️ Travei: ' + (e && e.message || e) + '.' + (feitos.length ? ' Já tinha gravado: OF ' + feitos.join(', ') + '.' : ' Nada foi mudado.'));
     });
@@ -89614,7 +89639,7 @@ window.__perTxt = function (p) {
     var umaOF = function (cb) { Promise.all(nums.map(buscarOF)).then(function (ofs) { var ok = ofs.filter(Boolean); if (!ok.length) return narrar('Não achei a OF ' + nums.join(', ') + '.'); cb(ok); }); };
     var lst = function (ofs) { return ofs.map(function (o) { return o.of + ' (' + o.cliente + ')'; }).join(', '); };
     if (/\bcancel\w*\b/.test(s) && !/\bnao cancel/.test(s)) { umaOF(function (ofs) { confirmarEExecutar('Vou CANCELAR a OF ' + lst(ofs) + '. Ela sai da produção. Confirma?', function () { return ofs.reduce(function (p, o) { return p.then(function () { return patchOF(o.id, { status: 'Cancelada', deleted_at: new Date().toISOString() }).then(function () { return window.apiFetch('/api/historico_acoes', { method: 'POST', body: { tipo_acao: 'cancelar_of', descricao: 'OF #' + o.of + ' cancelada pelo Jarvis', usuario: nomeUser() || 'Jarvis' } }).catch(function () {}); }); }); }, Promise.resolve()).then(function () { return '✅ OF ' + ofs.map(function (o) { return o.of; }).join(', ') + ' cancelada.'; }); }); }); return true; }
-    if (/\bpassou\b|\bja passou\b|\bpassaram\b/.test(s) && !/\bpassa (para|pra)\b/.test(s)) { umaOF(function (ofs) { confirmarEExecutar('Vou marcar que a OF ' + lst(ofs) + ' passou' + (maq ? ' na ' + maq : ' na máquina atual') + '. Confirma?', function () { return ofs.reduce(function (p, o) { return p.then(function () { return window.apiFetch('/api/ofs/' + encodeURIComponent(o.id) + '/passou-maquina', { method: 'POST', body: maq ? { maquina_nome: maq } : {} }).then(function (r) { if (!r.ok) throw new Error('erro ' + r.status); }); }); }, Promise.resolve()).then(function () { return '✅ Marquei que passou.'; }); }); }); return true; }
+    // (passou pela máquina: servidor — PCP do Jarvis, igual ao botão da tela)
     // (urgência: servidor)
     var mAlt = s.match(/\b(?:altera|alterar|muda|mudar|troca|trocar|corrige|corrigir|atualiza|coloca|poe)\b.*?\b(entrega|data de entrega|quantidade|qtd|valor|preco|valor unitario|observacao|obs|produto|descricao)\b.*?\b(?:para|pra|como|em)\s+(.+)$/);
     if (mAlt && (/entrega/.test(mAlt[1]) || maq || /urgent/.test(s))) mAlt = null; // 07/12: entrega/máquina/urgência → PCP do servidor
