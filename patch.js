@@ -89176,7 +89176,8 @@ window.__perTxt = function (p) {
         if (em) l.push('• Empresa · ' + em.options[em.selectedIndex].text);
         return l.join('\n') + '\nEstá certo? Posso salvar a OF? Diga sim, voltar para corrigir, ou não para deixar sem salvar.'; },
       ler: function (t) { if (sim(t) || /salv/.test(nrm(t))) return { v: true }; if (nao(t)) return { v: false }; return { erro: 'Salvo a OF? Sim ou não.' }; },
-      aplicar: function (v) { if (!v) return 'Tudo bem, não salvei. A tela ficou aberta para você conferir ou mudar o que quiser.'; var b = ofEl('btn-salvar-of-rapida'); b.click(); return dormir(2500).then(function () { var aberto = ofEl('of-r-cliente') && ofEl('of-r-cliente').offsetParent !== null; return aberto ? 'Cliquei em salvar, mas a tela continua aberta — deve faltar algum campo obrigatório. Dá uma olhada no que ficou em vermelho.' : '✅ OF salva! Já está na Central de OFs.'; }); } }
+      aplicar: function (v) { try { S.ultCliOF = ofEl('of-r-cliente').value || S.ultCliOF; } catch (_) {} var mais = S.filaCmd && S.filaCmd.length ? ' Agora vou para a próxima OF (' + S.filaCmd.length + ' na fila).' : ' Quer lançar outra? Fala, por exemplo: "outra OF para o mesmo cliente, 500 caixas…".';
+        if (!v) return 'Tudo bem, não salvei. A tela ficou aberta para você conferir ou mudar o que quiser.' + (S.filaCmd && S.filaCmd.length ? mais : ''); var b = ofEl('btn-salvar-of-rapida'); b.click(); return dormir(2500).then(function () { var aberto = ofEl('of-r-cliente') && ofEl('of-r-cliente').offsetParent !== null; return aberto ? 'Cliquei em salvar, mas a tela continua aberta — deve faltar algum campo obrigatório. Dá uma olhada no que ficou em vermelho.' : '✅ OF salva! Já está na Central de OFs.' + mais; }); } }
   ] };
 
   // OF: quem repetiu a última pula o que já foi preenchido; cada pergunta lembra o valor da última OF
@@ -89591,7 +89592,9 @@ window.__perTxt = function (p) {
     var ehPerda = (/\b(perd\w*|inconformidade\w*|refugo)\b/.test(s) && /\b(registr\w*|lanc\w*|anot\w*|cri\w*|nov[oa]|abr\w*|faz\w*|teve|tivemos|deu|perdemos|perdeu|perdi|quero|preciso)\b/.test(s)) && !/\b(quantas|quantos|quais|lista|mostra|relatorio|ranking|mais perd\w*|total|mes|semana)\b/.test(s);
     if (ehPerda) { var sp = slotsPERDA(q); ativ('Entendi da perda: ' + [sp.numero && 'OF ' + sp.numero, sp.qtd && sp.qtd + ' caixas', sp.maq, sp.motivo && 'motivo ' + sp.motivo, sp.opsTxt && 'operador ' + sp.opsTxt].filter(Boolean).join(' · '), 'campo');
       narrar('Certo, vou registrar a perda. Pergunto só o que faltar e no fim leio tudo para você conferir.', { mudo: true }); wizIniciar(WIZ_PERDA, sp); return true; }
-    var ehOf = /\b(lanc\w*|cri\w*|nova|novo|abr\w*|faz\w*|cadastr\w*|gera\w*|quero|preciso)\b.*\b(of|ofs|ordem|ordem de fabricacao)\b/.test(s) && !/\bvoz\b/.test(s) && !/\b(of|ordem)\s*\d/.test(s) && !/\b(quantas|atrasad|abert|lista|mostra)\b/.test(s);
+    // 07/12: "outra OF para o mesmo cliente…" usa o cliente da última OF lançada pelo Jarvis
+    if (S.ultCliOF && /\bmesmo cliente\b/.test(s)) { q = String(q).replace(/\b(?:(?:para|pra|pro)\s+)?(?:o\s+)?mesmo cliente\b/i, 'para o cliente ' + S.ultCliOF); s = nrm(q); }
+    var ehOf = /\b(lanc\w*|cri\w*|nova|novo|abr\w*|faz\w*|cadastr\w*|gera\w*|quero|preciso|outra|mais uma)\b.*\b(of|ofs|ordem|ordem de fabricacao)\b/.test(s) && !/\bvoz\b/.test(s) && !/\b(of|ordem)\s*\d/.test(s) && !/\b(quantas|atrasad|abert|lista|mostra)\b/.test(s);
     var ehOrc = /\borcament\w*\b/.test(s) && (/\b(faz\w*|fac[ao]|fazer|cri\w*|nov\w*|mont\w*|quero|queria|gera\w*|preciso|vamos|bora|abr\w*|comec\w*|inici\w*|outro)\b/.test(s) || s.split(' ').length <= 3) && !/\b(do cliente|dos clientes|ultimos|quantos|lista|aberto|abertos)\b/.test(s);
     var ehCmp = (/\b(compra\w*|pedido)\b/.test(s) && /\b(chapa\w*|papelao|papel)\b/.test(s) && /\b(faz\w*|nova|novo|quero|preciso|lanc\w*|comprar|cri\w*)\b/.test(s)) || /\bnova compra\b/.test(s);
     if (!ehOf && !ehOrc && !ehCmp) return false;
@@ -89606,6 +89609,14 @@ window.__perTxt = function (p) {
     }
     if (ehCmp) { var sc = slotsCMP(q); Object.assign(pre, sc); if (sc.fornTxt || sc.itens) ativ('Entendi da compra: ' + [sc.fornTxt && 'fornecedor ' + sc.fornTxt, sc.itens && sc.itens.length + ' item(ns)'].filter(Boolean).join(' · '), 'campo');
       narrar(sc.fornTxt || sc.itens ? 'Certo, já vou preenchendo a compra com o que você falou e pergunto só o que faltar. No fim eu leio tudo para você conferir.' : 'Certo, vamos fazer a compra de papelão juntos. Diga voltar, pular ou cancelar quando quiser.', { mudo: true }); wizIniciar(WIZ_CMP, pre); return true; }
+    // 07/12: várias OFs numa mensagem (uma por linha, separadas por ";" ou "outra OF …") — lança uma de cada vez
+    var partesOF = String(q).split(/\s*(?:\n+|;\s*|,?\s*\b(?:e\s+)?(?:outra|mais uma|segunda|terceira|quarta|quinta)\s+(?:of|ordem)\b[\s,:-]*)/i).map(function (x) { return x.trim(); }).filter(function (x) { return x.length > 6; });
+    if (partesOF.length > 1) {
+      var cli0 = slotsOF(partesOF[0]).cliente;
+      var resto = partesOF.slice(1).map(function (x) { var t = /\b(of|ordem)\b/i.test(x) ? x : 'lança uma OF ' + x; if (cli0 && !/\b(para|pra|pro|cliente)\b/i.test(x)) t += ' para o cliente ' + cli0; return t; });
+      S.filaCmd = resto.concat(S.filaCmd || []); q = partesOF[0]; s = nrm(q);
+      ativ('Vou lançar ' + partesOF.length + ' OFs, uma de cada vez (confiro cada uma com você antes de salvar)', 'campo');
+    }
     pre.pre = slotsOF(q); delete pre.pre.tipo; pre.pre.cliente = pre.pre.cliente || null;
     narrar('Vamos lançar a OF. Eu pergunto e vou preenchendo. Diga voltar, pular ou cancelar quando quiser.', { mudo: true }); wizIniciar(WIZ_OF, pre); return true;
   }
@@ -89638,7 +89649,7 @@ window.__perTxt = function (p) {
     d.classList.remove('mini');
     render(); atualizarVoz();
     carregarMem(); checarNotif(true); puxarHistServidor();
-    diag('abrir'); if (!S.__st) { S.__st = 1; window.apiFetch('/api/jarvis/status').then(function (r) { return r.json(); }).then(function (j) { if (j && j.ok) S.vozServ = j.voz_servidor ? true : false; var sm = d.querySelector('.djv-marca small'); if (sm && j && j.ok) sm.textContent = (j.ia_conectada ? '🧠 IA local conectada (' + j.modelo + ')' : '⚙️ Motor do sistema') + ' · ' + j.ferramentas.length + ' ferramentas · OFs, estoque, compras, clientes, qualidade, financeiro (com senha)'; }).catch(function () {}); }
+    diag('abrir'); if (!S.__st) { S.__st = 1; window.apiFetch('/api/jarvis/status').then(function (r) { return r.json(); }).then(function (j) { if (j && j.ok) S.vozServ = j.voz_servidor ? true : false; var sm = d.querySelector('.djv-marca small'); if (sm && j && j.ok) sm.textContent = (j.nuvem && j.nuvem.length ? '🧠 IA grátis na nuvem (' + j.nuvem.join(', ') + ') + motor do sistema' : j.ia_conectada ? '🧠 IA local (' + j.modelo + ')' : '⚙️ Motor do sistema') + ' · ' + j.ferramentas.length + ' ferramentas · OFs, estoque, compras, clientes, qualidade, financeiro (com senha)'; }).catch(function () {}); }
     setTimeout(function () { var t = d.querySelector('[data-txt]'); if (t && window.innerWidth >= 900) t.focus(); }, 60);
     if (typeof q === 'string' && q.trim()) enviar(q);
     else {
@@ -89804,6 +89815,8 @@ window.__perTxt = function (p) {
     + '#djv .djv-tbts [data-x="ativ"],#djv .djv-tbts [data-x="painel"]{display:none}#djv .djv-marca small{display:none}#djv.ver-ativ .djv-ativ{position:absolute;inset:0;width:auto;z-index:4;border:0}#djv .djv-corpo{position:relative}#djv.ver-areas .djv-areas{position:absolute;inset:0 30% 0 0;z-index:5;box-shadow:10px 0 30px rgba(0,0,0,.35)}#djv .djv-msgs{padding:16px 14px}#djv .djv-input{margin-bottom:8px}}'
     + 'html[data-theme="light"] #djv.mini{background:var(--js)}html[data-theme="light"] .djv-mic{background:#fff}'
     + '@media (max-width:600px){.djv-top{padding:10px 12px}.djv-tb{padding:0 10px;font-size:13px}.djv-tb[data-x="limpar"]{font-size:0}.djv-tb[data-x="limpar"]::before{content:"🧹";font-size:16px}.djv-b{font-size:14px}.djv-m.eu .djv-b{max-width:88%}.djv-bv h2{font-size:21px}}'
+    + '@media (min-width:1100px){#djv .djv-msgs,#djv .djv-input{max-width:min(1240px,calc(100% - 80px))}#djv .djv-msgs{font-size:15.5px;padding:28px 32px}#djv .djv-msgs .djv-card,#djv .djv-msgs article{max-width:none}}'
+    + '@media (min-width:1600px){#djv .djv-msgs,#djv .djv-input{max-width:min(1440px,calc(100% - 120px))}#djv .djv-msgs{font-size:16px}}'
     + 'html[data-theme="light"] #djv{background:#f4f6fb}html[data-theme="light"] .djv-li{background:#f1f5f9}html[data-theme="light"] .djv-chip.w{color:#b91c1c}html[data-theme="light"] .djv-chip.u{color:#b45309}';
   document.head.appendChild(css);
 })();
