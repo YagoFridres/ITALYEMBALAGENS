@@ -84,6 +84,37 @@ Gemini e OpenRouter (grátis) ficam fora das perguntas com dados da empresa. Cha
 * **Orçamentos** (senha): quantos, valor, por status, quantos viraram OF, por cliente/período.
 * Por escrito o assistente de cadastro fica no chat (pergunta por escrito); por voz usa o painel pequeno sobre a tela.
 
+## Entidades, ficha do cliente, auditoria e catálogo (07/12/2026) — por regras, sem IA
+
+* **Cliente por aproximação** (`_jvResolverCliente`): índice leve dos nomes (cadastro + OFs, refeito a cada 10 min), peso
+  por raridade da palavra (BM25 simplificado), prefixo e trigramas para erro de digitação/escuta e plural. Ambíguo → pergunta
+  qual. Usado em ficha, vendas, OFs do cliente e na IA (`achar_cliente`).
+* **Ficha do cliente**: cadastro, vendedor, OFs por situação, cliente desde / última OF / frequência, produtos que mais pede
+  (último preço com senha), máquinas, OFs em aberto; vendas mês/ano/12 meses com senha.
+* **Vendas por cliente** ("quanto vendemos em novembro pra X"): mesma base do relatório oficial (`_relatoriosFetchOfsConcluidas`).
+* **Auditoria** ("faz uma auditoria"): só leitura — OFs sem empresa/cliente/entrega/máquina/quantidade, entrega 30+ dias antes
+  do lançamento, concluídas sem valor/sem data, abertas há 90+ dias, número repetido, clientes duplicados/sem cidade/fora do cadastro.
+* **Catálogo** ("o que você sabe fazer"): montado das próprias ferramentas (`JARVIS_FERRAMENTAS`) — ferramenta nova entra sozinha.
+* **Várias OFs numa mensagem** (uma por linha, ";" ou "outra OF …"): lança uma de cada vez, herdando o cliente; "outra OF para o
+  mesmo cliente …" usa o cliente da última OF.
+
+### Matriz de cobertura (o que já responde de verdade)
+
+| Módulo | Situação | Exemplos |
+|---|---|---|
+| OFs / PCP | completo | OFs em aberto/atrasadas/concluídas/canceladas por cliente, empresa, máquina, período; ficha da OF + alterar entrega/máquina/urgência/obs com confirmação |
+| Clientes | completo | ficha do cliente, achar por nome aproximado, sumidos, perfil |
+| Vendas / faturamento | completo (senha) | por período, empresa, cliente; meta do mês |
+| Estoque de chapas | completo | por medida, total, valor estimado (senha), entradas e saídas |
+| Compras de papelão | completo | última, pendentes, por fornecedor, itens |
+| Orçamentos | completo (senha) | quantos, valor, status, por cliente; montar por voz/texto |
+| Produção / máquinas | completo | produção por período, capacidade, gargalo, fila sugerida |
+| Perdas / inconformidades / laudos | parcial | registrar por voz; consultas via `consultar_dados` |
+| Comissões | parcial | só pela IA com `consultar_dados` (senha) |
+| Facas e clichês | parcial | consulta genérica; reaproveitamento ainda não |
+| Contas a pagar/receber | indisponível | o ERP não tem |
+| Suíte de 1.000 perguntas | não feito | laboratório atual mede uso real; suíte grande fica para a próxima etapa |
+
 ## Arquitetura (custo zero de API)
 
 ```
