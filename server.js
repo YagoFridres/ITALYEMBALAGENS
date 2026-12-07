@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261207095845';
-const SW_RUNTIME_VERSION = '20261207095845';
+const PATCH_RUNTIME_VERSION = '20261207095952';
+const SW_RUNTIME_VERSION = '20261207095952';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36973,9 +36973,11 @@ function _jvPcpNumeros(perg) {
 }
 async function _jvPcpBuscarOfs(nums) {
   if (!nums.length) return { achadas: [], faltam: [] };
-  const lista = nums.map((n) => `"${n}"`).join(',');
-  const { data } = await supabase.from('ofs').select('id,of,numero,status,cliNome,cliente_nome,descricao,produto,qtd,quantidade,data_entrega,ent,dia_programacao,data_programada,maquina_atual,maquina,maquina_agendada,maq,fluxo_maquinas,maquina_atual_index,passou_maquina,urgente,urg,sem_papel,previsao_entrega_papel,deleted_at,empNome')
-    .or(`of.in.(${lista}),numero.in.(${lista})`).limit(60);
+  let data = [];
+  for (const n of nums) { // mesma busca da ficha da OF (que funciona com os tipos das colunas)
+    const r = await supabase.from('ofs').select('*').or(`of.eq.${n},numero.eq.${n},of_num.eq.${n}`).limit(10);
+    if (r.error) console.warn('[JARVIS-PCP] busca OF', n, r.error.message); else data = data.concat(r.data || []);
+  }
   const achadas = [], faltam = [], ambiguas = [];
   nums.forEach((n) => {
     let l = (data || []).filter((o) => String(o.of || o.numero || '').replace(/\D/g, '') === n && !o.deleted_at);
