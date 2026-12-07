@@ -82681,11 +82681,13 @@ window.__perTxt = function (p) {
   function cardsHtml(lista) {
     var A = agrupar(lista), totI = lista.length, totP = lista.reduce(function (s, c) { return s + qtd(c); }, 0), totT = lista.reduce(function (s, c) { return s + tonDe(c); }, 0);
     var h = '<div class="drv-cards">'
-      + '<div class="drv-card drv-tot"><span>Retalhos no estoque</span><b>' + N(totI) + '</b><small>' + N(totP) + ' peças · ' + N(totT, 3) + ' t</small></div>';
+      + '<div class="drv-card drv-tot"><span>Retalhos no estoque</span><b>' + N(totI) + '</b><small>' + N(totP) + ' peças · ' + N(totT, 3) + ' t</small></div>'
+      // 07/12: valor total dos retalhos — clicando abre o detalhe por fornecedor
+      + (function () { var tv = lista.reduce(function (s, c) { return s + qtd(c) * vu(c); }, 0), sv = lista.filter(function (c) { return qtd(c) > 0 && !(vu(c) > 0); }).length; return '<button type="button" class="drv-card drv-val" data-drv-valor><span><i></i>Valor em retalhos</span><b>' + R(tv) + '</b><small>' + N(A.fs.length) + ' fornecedores · toque para ver o detalhe</small>' + (sv ? '<small class="drv-sv">⚠️ ' + sv + ' retalho' + (sv > 1 ? 's' : '') + ' com saldo e sem valor</small>' : '') + '</button>'; })();
     A.fs.forEach(function (f) {
-      var l = A.g[f], p = l.reduce(function (s, c) { return s + qtd(c); }, 0), t = l.reduce(function (s, c) { return s + tonDe(c); }, 0);
+      var l = A.g[f], p = l.reduce(function (s, c) { return s + qtd(c); }, 0), t = l.reduce(function (s, c) { return s + tonDe(c); }, 0), vf = l.reduce(function (s, c) { return s + qtd(c) * vu(c); }, 0);
       var noms = {}; l.forEach(function (c) { var n = nom(c) || '—'; noms[n] = (noms[n] || 0) + 1; });
-      h += '<button type="button" class="drv-card" data-drv-ir="' + esc(f) + '" style="--fc:' + corForn(f) + '"><span><i></i>' + esc(f) + '</span><b>' + N(l.length) + ' <em>retalhos</em></b><small>' + N(p) + ' peças · ' + N(t, 3) + ' t</small><small class="drv-noms">' + Object.keys(noms).sort().map(function (n) { return esc(n) + ' (' + noms[n] + ')'; }).join(' · ') + '</small></button>';
+      h += '<button type="button" class="drv-card" data-drv-ir="' + esc(f) + '" style="--fc:' + corForn(f) + '"><span><i></i>' + esc(f) + '</span><b>' + N(l.length) + ' <em>retalhos</em></b><small>' + N(p) + ' peças · ' + N(t, 3) + ' t</small><small class="drv-fv">' + R(vf) + '</small><small class="drv-noms">' + Object.keys(noms).sort().map(function (n) { return esc(n) + ' (' + noms[n] + ')'; }).join(' · ') + '</small></button>';
     });
     return h + '</div>';
   }
@@ -82737,6 +82739,49 @@ window.__perTxt = function (p) {
     w.document.open(); w.document.write('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Retalhos por fornecedor</title><style>' + css + '</style></head><body>' + h + '<script>setTimeout(function(){window.print()},350)<\/script></body></html>'); w.document.close();
   }
   window.dsImprimirRetalhos = imprimir;
+  // 07/12: DETALHE DO VALOR DOS RETALHOS — por fornecedor > código (gramatura) > cada retalho
+  function valorDetalhe() {
+    var base = todos(), A = agrupar(base), tot = base.reduce(function (s, c) { return s + qtd(c) * vu(c); }, 0), totP = base.reduce(function (s, c) { return s + qtd(c); }, 0), totT = base.reduce(function (s, c) { return s + tonDe(c); }, 0);
+    var forns = A.fs.map(function (f) { var l = A.g[f]; return { f: f, l: l, v: l.reduce(function (s, c) { return s + qtd(c) * vu(c); }, 0), p: l.reduce(function (s, c) { return s + qtd(c); }, 0), t: l.reduce(function (s, c) { return s + tonDe(c); }, 0), m2: l.reduce(function (s, c) { return s + qtd(c) * area(c) / 1e6; }, 0) }; }).sort(function (a, b) { return b.v - a.v || b.p - a.p; });
+    var semV = base.filter(function (c) { return qtd(c) > 0 && !(vu(c) > 0); });
+    var pct = function (v) { return tot > 0 ? v / tot * 100 : 0; };
+    var h = '<div class="dvr-hd"><div><h2>💰 Valor dos retalhos</h2><small>Valor de cada retalho = área × preço por m² da gramatura (igual ao estoque de chapas) · ' + esc(new Date().toLocaleString('pt-BR')) + '</small></div><div class="dvr-hb"><button type="button" data-dvr-print>🖨 Imprimir</button><button type="button" data-dvr-x>✕ Fechar</button></div></div>'
+      + '<div class="dvr-bd"><div class="dvr-kpis"><div class="dvr-k dvr-k1"><span>Valor total</span><b>' + R(tot) + '</b></div><div class="dvr-k"><span>Peças</span><b>' + N(totP) + '</b></div><div class="dvr-k"><span>Toneladas</span><b>' + N(totT, 3) + '</b></div><div class="dvr-k"><span>Valor médio por peça</span><b>' + R(totP ? tot / totP : 0) + '</b></div></div>'
+      + '<div class="dvr-bar" title="Participação de cada fornecedor no valor">' + forns.filter(function (x) { return x.v > 0; }).map(function (x) { return '<i style="width:' + pct(x.v).toFixed(2) + '%;background:' + corForn(x.f) + '" title="' + esc(x.f) + ' ' + N(pct(x.v), 1) + '%"></i>'; }).join('') + '</div>'
+      + '<div class="dvr-leg">' + forns.map(function (x) { return '<span><i style="background:' + corForn(x.f) + '"></i>' + esc(x.f) + ' <b>' + N(pct(x.v), 1) + '%</b></span>'; }).join('') + '</div>'
+      + (semV.length ? '<div class="dvr-av">⚠️ ' + semV.length + ' retalho' + (semV.length > 1 ? 's' : '') + ' com saldo ainda sem valor (não entram no total): ' + esc(Array.from(new Set(semV.map(function (c) { return forn(c) + ' ' + nom(c); }))).join(', ')) + ' — não há gramatura cadastrada com esse código.</div>' : '');
+    forns.forEach(function (x) {
+      var cor = corForn(x.f), cods = {};
+      x.l.forEach(function (c) { var k = nom(c) || '—'; var o = cods[k] = cods[k] || { k: k, l: [], v: 0, p: 0, m2: 0, g: c.gramatura }; o.l.push(c); o.v += qtd(c) * vu(c); o.p += qtd(c); o.m2 += qtd(c) * area(c) / 1e6; });
+      var lc = Object.keys(cods).map(function (k) { return cods[k]; }).sort(function (a, b) { return b.v - a.v || b.p - a.p; });
+      h += '<section class="dvr-f" style="--fc:' + cor + '"><header><div><b><i></i>' + esc(x.f) + '</b><small>' + N(x.l.length) + ' retalhos · ' + N(x.p) + ' peças · ' + N(x.m2, 1) + ' m² · ' + N(x.t, 3) + ' t</small></div><div class="dvr-fv"><b>' + R(x.v) + '</b><small>' + N(pct(x.v), 1) + '% do total · média ' + R(x.p ? x.v / x.p : 0) + '/peça</small></div></header>'
+        + lc.map(function (o) {
+          var pm2 = o.m2 ? o.v / o.m2 : 0, its = o.l.slice().sort(function (a, b) { return qtd(b) * vu(b) - qtd(a) * vu(a) || area(b) - area(a); });
+          return '<details class="dvr-c"><summary><span class="dvr-cn"><b>' + esc(o.k) + '</b><small>' + (o.g ? esc(o.g) + ' g · ' : '') + (pm2 ? R(pm2) + '/m² · ' : '') + N(o.l.length) + ' tamanhos · ' + N(o.p) + ' peças</small></span><span class="dvr-cv"><b>' + (o.v > 0 ? R(o.v) : '<em>sem valor</em>') + '</b><i style="width:' + (x.v ? Math.max(2, o.v / x.v * 100) : 0).toFixed(1) + '%"></i></span></summary>'
+            + '<table><thead><tr><th>Tamanho</th><th class="n">Qtd</th><th class="n">Valor unit.</th><th class="n">Total</th></tr></thead><tbody>'
+            + its.map(function (c) { var q = qtd(c), v = vu(c); return '<tr class="' + (q ? '' : 'dvr-z') + '"><td>' + esc(tam(c)) + '</td><td class="n">' + N(q) + '</td><td class="n">' + (v > 0 ? R(v) : '—') + '</td><td class="n"><b>' + R(q * v) + '</b></td></tr>'; }).join('')
+            + '<tr class="dvr-tt"><td>Total ' + esc(o.k) + '</td><td class="n">' + N(o.p) + '</td><td></td><td class="n">' + R(o.v) + '</td></tr></tbody></table></details>';
+        }).join('') + '</section>';
+    });
+    h += '</div>';
+    var ov = document.createElement('div'); ov.id = 'dvr-ov'; ov.innerHTML = '<div class="dvr-box">' + h + '</div>';
+    document.body.appendChild(ov);
+    var k = function (e) { if (e.key === 'Escape') fechar(); };
+    var fechar = function () { ov.remove(); document.removeEventListener('keydown', k); };
+    document.addEventListener('keydown', k);
+    ov.addEventListener('click', function (e) {
+      if (e.target === ov || e.target.closest('[data-dvr-x]')) return fechar();
+      if (e.target.closest('[data-dvr-print]')) {
+        var w = window.open('', '_blank'); if (!w) { try { window.toast('Libere as janelas (pop-up) do navegador para imprimir', 'var(--red)'); } catch (_) {} return; }
+        var css = 'body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:16px;font-size:12px}h2{font-size:19px;margin:0}small{color:#555}.dvr-hb,.dvr-bar,.dvr-leg{display:none}.dvr-kpis{display:flex;gap:10px;margin:10px 0}.dvr-k{border:1px solid #cbd5e1;border-radius:6px;padding:6px 10px}.dvr-k span{display:block;font-size:10px;color:#555;text-transform:uppercase}.dvr-k b{font-size:15px}.dvr-av{margin:8px 0;color:#92400e}'
+          + 'section{margin-top:14px;page-break-inside:avoid}header{display:flex;justify-content:space-between;border-left:6px solid var(--fc);background:#f1f5f9;padding:6px 10px;-webkit-print-color-adjust:exact;print-color-adjust:exact}header b{font-size:14px}header small{display:block}details{margin:4px 0 0 8px}summary{display:flex;justify-content:space-between;font-weight:700;list-style:none}summary small{font-weight:400;margin-left:6px}summary i{display:none}table{width:100%;border-collapse:collapse;margin:3px 0 6px}th,td{border:1px solid #cbd5e1;padding:3px 6px}.n{text-align:right}.dvr-tt{font-weight:700;background:#f8fafc}.dvr-z{color:#999}@page{size:A4 portrait;margin:10mm}';
+        var html = ov.querySelector('.dvr-box').innerHTML.replace(/<details /g, '<details open ');
+        w.document.open(); w.document.write('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Valor dos retalhos</title><style>' + css + '</style></head><body>' + html + '<script>setTimeout(function(){window.print()},350)<\/script></body></html>'); w.document.close();
+      }
+    });
+  }
+  window.dsRetalhosValor = valorDetalhe;
+  document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('[data-drv-valor]')) valorDetalhe(); });
   var ultimaAss = '';
   function render() {
     var pg = document.getElementById('page-estoque'); if (!pg) return;
@@ -82807,6 +82852,25 @@ window.__perTxt = function (p) {
     + '.drv-hd-b{display:flex;gap:8px;flex-wrap:wrap}.drv-fs .dsef-bd .drv-tw{max-height:none!important;overflow:visible!important}.drv-fs .dsef-bd table{font-size:15px!important}'
     + '.drv-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:14px}'
     + '.drv-card{text-align:left;font:inherit;color:var(--text,#e2e8f0);background:var(--surface,#141518);border:1px solid var(--border,#2a2d33);border-left:6px solid var(--fc,#64748b);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:3px;cursor:pointer;min-height:96px}'
+    + '.drv-card.drv-val{border-left-color:#22c55e;background:linear-gradient(135deg,rgba(34,197,94,.14),transparent 70%),var(--surface,#141518)}.drv-card.drv-val>b{color:#22c55e;font-size:22px}.drv-card.drv-val>span i{background:#22c55e}.drv-card.drv-val:hover{box-shadow:0 0 0 2px #22c55e inset}.drv-card .drv-sv{color:#f59e0b!important}.drv-card .drv-fv{font-weight:800;color:#22c55e!important;font-size:13px!important}'
+    + '#dvr-ov{position:fixed;inset:0;z-index:100050;background:rgba(2,6,23,.72);display:flex;align-items:center;justify-content:center;padding:16px;font-family:inherit}'
+    + '#dvr-ov .dvr-box{width:min(980px,100%);height:100%;max-height:960px;background:var(--bg,#0d0e10);color:var(--text,#e2e8f0);border:1px solid var(--border,#2a2d33);border-radius:18px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 30px 80px -20px rgba(0,0,0,.6)}'
+    + '#dvr-ov .dvr-hd{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;padding:16px 18px;border-bottom:1px solid var(--border,#2a2d33)}#dvr-ov h2{margin:0;font-size:20px}#dvr-ov .dvr-hd small{color:var(--text2,#94a3b8);font-size:12.5px}'
+    + '#dvr-ov .dvr-hb{display:flex;gap:8px;flex:none}#dvr-ov .dvr-hb button{min-height:38px;padding:0 14px;border-radius:10px;border:1px solid var(--border,#334155);background:transparent;color:inherit;font:inherit;font-weight:700;cursor:pointer}'
+    + '#dvr-ov .dvr-bd{overflow:auto;padding:16px 18px 24px;display:flex;flex-direction:column;gap:12px}'
+    + '#dvr-ov .dvr-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}#dvr-ov .dvr-k{border:1px solid var(--border,#2a2d33);border-radius:12px;padding:10px 12px;background:var(--surface,#141518)}#dvr-ov .dvr-k span{display:block;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--text2,#94a3b8)}#dvr-ov .dvr-k b{font-size:20px;font-variant-numeric:tabular-nums}#dvr-ov .dvr-k1{border-color:#22c55e;background:rgba(34,197,94,.1)}#dvr-ov .dvr-k1 b{color:#22c55e;font-size:24px}'
+    + '#dvr-ov .dvr-bar{display:flex;height:14px;border-radius:99px;overflow:hidden;background:var(--s2,#1b1d22);flex:none}#dvr-ov .dvr-bar i{display:block;height:100%}'
+    + '#dvr-ov .dvr-leg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px}#dvr-ov .dvr-leg span{display:flex;align-items:center;gap:6px}#dvr-ov .dvr-leg i{width:10px;height:10px;border-radius:50%}'
+    + '#dvr-ov .dvr-av{padding:10px 12px;border-radius:10px;border:1px solid rgba(245,158,11,.45);background:rgba(245,158,11,.1);color:#f59e0b;font-size:13px}'
+    + '#dvr-ov .dvr-f{border:1px solid var(--border,#2a2d33);border-left:6px solid var(--fc);border-radius:14px;overflow:hidden;background:var(--surface,#141518);flex:none}'
+    + '#dvr-ov .dvr-f header{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:12px 14px;background:color-mix(in srgb,var(--fc) 16%,transparent)}#dvr-ov .dvr-f header b{font-size:16px;display:flex;align-items:center;gap:8px}#dvr-ov .dvr-f header b i{width:11px;height:11px;border-radius:50%;background:var(--fc)}#dvr-ov .dvr-f header small{display:block;color:var(--text2,#94a3b8);font-size:12.5px;margin-top:2px}'
+    + '#dvr-ov .dvr-fv{text-align:right}#dvr-ov .dvr-fv b{font-size:20px!important;color:#22c55e;justify-content:flex-end}'
+    + '#dvr-ov details.dvr-c{border-top:1px solid var(--border,rgba(148,163,184,.15))}#dvr-ov summary{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 14px;cursor:pointer;list-style:none}#dvr-ov summary::-webkit-details-marker{display:none}#dvr-ov summary:hover{background:color-mix(in srgb,var(--fc) 8%,transparent)}'
+    + '#dvr-ov .dvr-cn b{font-size:14.5px}#dvr-ov .dvr-cn b::before{content:"▸ ";color:var(--fc)}#dvr-ov details[open] .dvr-cn b::before{content:"▾ "}#dvr-ov .dvr-cn small{display:block;color:var(--text2,#94a3b8);font-size:12px}'
+    + '#dvr-ov .dvr-cv{display:flex;flex-direction:column;align-items:flex-end;gap:4px;min-width:150px}#dvr-ov .dvr-cv b{font-variant-numeric:tabular-nums}#dvr-ov .dvr-cv em{color:#f59e0b;font-style:normal;font-size:12.5px}#dvr-ov .dvr-cv i{display:block;height:5px;border-radius:9px;background:var(--fc);max-width:100%}'
+    + '#dvr-ov details table{width:calc(100% - 28px);margin:0 14px 12px;border-collapse:collapse;font-size:13px}#dvr-ov details th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--text2,#94a3b8);padding:6px 8px;border-bottom:1px solid var(--border,#2a2d33)}#dvr-ov details td{padding:6px 8px;border-bottom:1px solid var(--border,rgba(148,163,184,.12));font-variant-numeric:tabular-nums}#dvr-ov .n{text-align:right}#dvr-ov .dvr-z td{opacity:.45}#dvr-ov .dvr-tt td{font-weight:800;background:color-mix(in srgb,var(--fc) 10%,transparent)}'
+    + '@media (max-width:700px){#dvr-ov{padding:0}#dvr-ov .dvr-box{max-height:none;border-radius:0}#dvr-ov .dvr-kpis{grid-template-columns:1fr 1fr}#dvr-ov .dvr-hd{flex-direction:column}#dvr-ov .dvr-hb{width:100%}#dvr-ov .dvr-hb button{flex:1}#dvr-ov .dvr-f header{flex-direction:column;align-items:flex-start}#dvr-ov .dvr-fv{text-align:left}#dvr-ov .dvr-cv{min-width:96px}}'
+    + 'html[data-theme="light"] #dvr-ov .dvr-box{background:#fff;color:#111}'
     + '.drv-card.drv-tot{cursor:default;border-left-color:#f59e0b}.drv-card:hover:not(.drv-tot){box-shadow:0 0 0 2px var(--fc) inset}'
     + '.drv-card>span{font-size:11.5px;font-weight:900;letter-spacing:.06em;text-transform:uppercase;color:var(--text2,#94a3b8);display:flex;align-items:center;gap:6px}.drv-card>span i{width:10px;height:10px;border-radius:50%;background:var(--fc)}'
     + '.drv-card>b{font-size:24px;font-weight:900;line-height:1.1}.drv-card>b em{font-size:13px;font-style:normal;font-weight:700;color:var(--text2,#94a3b8)}.drv-card small{font-size:12px;color:var(--text2,#94a3b8)}.drv-card .drv-noms{font-size:11.5px;line-height:1.35}'
