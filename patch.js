@@ -88604,13 +88604,57 @@ window.__perTxt = function (p) {
     salvarHist(); render();
     if (nota < 0) narrar('Obrigado, anotei para melhorar. Se quiser me corrigir, diga o certo — por exemplo "lembra que …" ou "quando eu falar X é Y".', { mudo: true });
   }
+  // 07/12: UM modal só para tudo que dá para configurar no Jarvis (abas), aberto pelo ⚙️
+  var CFG_ABAS = [['geral', '⚙️ Geral'], ['ia', '🧠 Inteligência'], ['mem', '📚 Memória'], ['avisos', '📣 Avisos'], ['lab', '🔬 Laboratório']];
+  function cfgTela(t) { var f = { geral: telaGeral, ia: telaIA, mem: telaMemoria, avisos: telaAvisos, lab: telaLab }[t] || telaGeral; f(); }
   function modalJv(id, titulo, html) {
-    var old = document.getElementById('djv-ia'); if (old) old.remove();
-    var o = document.createElement('div'); o.id = 'djv-ia'; o.setAttribute('data-tela', id);
-    o.innerHTML = '<div class="djv-ia-box djv-lab"><div class="djv-lab-h"><h3>' + esc(titulo) + '</h3><button type="button" class="djv-mini" data-ia-x>Fechar</button></div><div data-lab-c>' + (html || 'Carregando…') + '</div></div>';
-    document.getElementById('djv').appendChild(o);
-    o.addEventListener('click', function (e) { if (e.target === o || e.target.closest('[data-ia-x]')) o.remove(); });
+    var o = document.getElementById('djv-ia');
+    if (!o || !o.classList.contains('djv-cfgm')) {
+      if (o) o.remove();
+      o = document.createElement('div'); o.id = 'djv-ia'; o.className = 'djv-cfgm';
+      o.innerHTML = '<div class="djv-ia-box djv-lab djv-cfgm-box"><div class="djv-lab-h"><h3>⚙️ Configurações do Jarvis</h3><button type="button" class="djv-mini" data-ia-x>Fechar</button></div>'
+        + '<small class="djv-cfgm-sub">O que for salvo aqui vale para todos os usuários. Custo sempre R$ 0,00.</small>'
+        + '<nav class="djv-cfgm-nav">' + CFG_ABAS.map(function (a) { return '<button type="button" data-cfgt="' + a[0] + '">' + a[1] + '</button>'; }).join('') + '<button type="button" data-cfgx="senha">🔑 Senha</button><button type="button" data-cfgx="sair">🔒 Sair</button></nav>'
+        + '<h4 class="djv-cfgm-t"></h4><div data-lab-c></div></div>';
+      document.getElementById('djv').appendChild(o);
+      o.addEventListener('click', function (e) {
+        if (e.target === o || e.target.closest('[data-ia-x]')) return o.remove();
+        var t = e.target.closest('[data-cfgt]'); if (t) return cfgTela(t.getAttribute('data-cfgt'));
+        var x = e.target.closest('[data-cfgx]'); if (!x) return;
+        if (x.getAttribute('data-cfgx') === 'senha') return cfgPedirSenha(null, true);
+        try { sessionStorage.removeItem('jv_cfg_tok'); } catch (_) {}
+        cfgLiberar(false); o.remove(); narrar('🔒 Saí do modo configuração.');
+      });
+    }
+    o.setAttribute('data-tela', id);
+    o.querySelectorAll('[data-cfgt]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-cfgt') === id); });
+    o.querySelector('.djv-cfgm-t').textContent = titulo || '';
+    var c = o.querySelector('[data-lab-c]'), n = c.cloneNode(false); n.innerHTML = html || 'Carregando…'; c.parentNode.replaceChild(n, c);
     return o;
+  }
+  function telaGeral() {
+    var o = modalJv('geral', 'Como o Jarvis está configurado agora'), c = o.querySelector('[data-lab-c]');
+    function lin(ok, tit, det) { return '<div class="djv-lab-it"><div><b>' + (ok === true ? '✅ ' : ok === false ? '⚠️ ' : '• ') + esc(tit) + '</b></div>' + (det ? '<small>' + det + '</small>' : '') + '</div>'; }
+    Promise.all([window.apiFetch('/api/jarvis/ia-painel').then(function (r) { return r.json(); }).catch(function () { return null; }), window.apiFetch('/api/jarvis/config-status').then(function (r) { return r.json(); }).catch(function () { return null; })]).then(function (rs) {
+      var j = rs[0] || {}, s = rs[1] || {}, pv = j.provedores || [], erp = pv.filter(function (p) { return p.recebe_dados_erp; }), lig = erp.filter(function (p) { return p.configurado; });
+      var semAreas = false; try { semAreas = localStorage.getItem('djv_sem_areas') === '1'; } catch (_) {}
+      c.innerHTML = '<h4>Para todos os usuários</h4>'
+        + lin(!!s.senha_definida, s.senha_definida ? 'Senha das configurações definida' : 'Senha das configurações ainda não definida', s.senha_definida ? 'Só quem tem a senha muda o que está aqui.' : 'Toque em 🔑 Senha (acima) para criar.')
+        + lin(j.ok ? !!j.nuvem_ligada : null, 'IA na nuvem grátis ' + (j.nuvem_ligada ? 'ligada' : 'desligada'), 'Usa ' + (lig.length ? lig.map(function (p) { return esc(p.nome); }).join(', ') : 'nenhum provedor com chave') + '. Para em 90% do limite grátis e troca de provedor — nunca gera cobrança.')
+        + lin(lig.length >= 2 ? true : (lig.length ? null : false), lig.length + ' de ' + erp.length + ' provedores grátis conectados', erp.filter(function (p) { return !p.configurado; }).length ? 'Sem chave: ' + erp.filter(function (p) { return !p.configurado; }).map(function (p) { return esc(p.nome); }).join(', ') + ' (opcional — mais provedores = mais folga no limite). <button type="button" class="djv-mini" data-cfgt="ia">Abrir Inteligência</button>' : 'Todos conectados.')
+        + lin(j.voz_local !== false, 'Voz do Jarvis (Piper) no próprio servidor', 'Grátis, nada sai do servidor.')
+        + lin(j.ouvir_local !== false, 'Entender a voz (whisper.cpp) no próprio servidor', 'Grátis, o áudio não sai do servidor.' + (j.audio_externo ? ' Groq Whisper também ligado.' : ' Groq Whisper desligado (só com sua autorização, em Inteligência).'))
+        + lin(true, 'Motor do sistema sempre ligado', 'Consultas, PCP, chapas e alertas funcionam mesmo sem nenhuma IA externa.')
+        + lin(true, 'Foto da programação', 'Lida e descartada na hora — a imagem não fica salva.')
+        + '<h4>Só neste aparelho</h4>'
+        + '<label class="djv-ia-ck"><input type="checkbox" data-pv="voz"' + (S.voz ? ' checked' : '') + '> Jarvis responde falando</label>'
+        + '<label class="djv-ia-ck"><input type="checkbox" data-pv="areas"' + (semAreas ? '' : ' checked') + '> Mostrar a lateral de conversas (no computador)</label>';
+    });
+    c.addEventListener('change', function (e) {
+      var i = e.target.closest('[data-pv]'); if (!i) return;
+      if (i.getAttribute('data-pv') === 'voz') { S.voz = i.checked; try { localStorage.setItem(VK, S.voz ? '1' : '0'); } catch (_) {} try { if (!S.voz) speechSynthesis.cancel(); } catch (_) {} try { atualizarVoz(); } catch (_) {} }
+      else { var dd = document.getElementById('djv'); if (dd) dd.classList.toggle('sem-areas', !i.checked); try { localStorage.setItem('djv_sem_areas', i.checked ? '0' : '1'); } catch (_) {} }
+    });
   }
   function telaMemoria() {
     var o = modalJv('mem', 'Memória e automações'), c = o.querySelector('[data-lab-c]');
@@ -88706,14 +88750,12 @@ window.__perTxt = function (p) {
   }
   // ---------- 04/12: conectar a IA local gratuita (Ollama no computador da empresa) — só administrador ----------
   function telaIA() {
-    var old = document.getElementById('djv-ia'); if (old) old.remove();
-    var o = document.createElement('div'); o.id = 'djv-ia';
-    o.innerHTML = '<form class="djv-ia-box"><h3>Inteligência do Jarvis</h3><p>Provedores de IA com plano grátis permanente. O Jarvis nunca passa de 90% do limite grátis: perto do fim, troca de provedor ou usa o motor do próprio sistema. Custo: <b>R$ 0,00</b>.</p>'
+    var o = modalJv('ia', 'Inteligência — IAs grátis e voz', '<form data-iaf><p>Provedores de IA com plano grátis permanente. O Jarvis nunca passa de 90% do limite grátis: perto do fim, troca de provedor ou usa o motor do próprio sistema. Custo: <b>R$ 0,00</b>.</p>'
       + '<label class="djv-ia-ck"><input type="checkbox" data-nuv> Usar IA na nuvem (manda o mínimo necessário de dados do ERP só para Groq, Cerebras ou Cloudflare)</label>'
       + '<label class="djv-ia-ck"><input type="checkbox" data-aud> Entender a voz pelo Groq (Whisper large v3, bem mais preciso; o áudio vai para o Groq)</label>'
       + '<div data-provs class="djv-ia-provs">Carregando…</div>'
-      + '<div class="djv-conf"><button type="button" class="djv-mini" data-ia-x>Fechar</button><button type="submit" class="djv-ok">Salvar</button></div><div class="djv-ia-st" data-st></div></form>';
-    document.getElementById('djv').appendChild(o);
+      + '<div class="djv-conf"><button type="submit" class="djv-ok">Salvar</button></div><div class="djv-ia-st" data-st></div></form>');
+    o = o.querySelector('[data-lab-c]');
     var st = o.querySelector('[data-st]');
     function carregar() {
       window.apiFetch('/api/jarvis/ia-painel').then(function (r) { return r.json(); }).then(function (j) {
@@ -88731,7 +88773,6 @@ window.__perTxt = function (p) {
     }
     carregar();
     o.addEventListener('click', function (e) {
-      if (e.target === o || e.target.closest('[data-ia-x]')) return o.remove();
       var t = e.target.closest('[data-testar]'); if (t) { t.disabled = true; t.textContent = 'Testando…'; window.apiFetch('/api/jarvis/ia-testar', { method: 'POST', body: { id: t.getAttribute('data-testar') } }).then(function (r) { return r.json(); }).then(function (j) { t.disabled = false; t.textContent = j.ok ? '✓ ' + j.ms + ' ms' : 'Falhou'; st.textContent = j.ok ? 'Funcionou (' + j.modelo + ').' : 'Erro: ' + j.error; }).catch(function () { t.disabled = false; t.textContent = 'Falhou'; }); }
     });
     o.querySelector('form').onsubmit = function (e) {
@@ -88946,10 +88987,7 @@ window.__perTxt = function (p) {
   // 07/12: CONFIGURAÇÕES DO JARVIS com senha — quem tem a senha muda; o que salvar vale para todos
   function cfgTok() { try { return sessionStorage.getItem('jv_cfg_tok') || ''; } catch (_) { return ''; } }
   function cfgLiberar(sim) { var dd = document.getElementById('djv'); if (dd) dd.classList.toggle('cfg-on', !!sim); }
-  function cfgMenu() {
-    S.hist.push({ de: 'ia', t: '⚙️ Configurações do Jarvis (valem para todos os usuários):', narr: true, menu: 'cfg' });
-    salvarHist(); render();
-  }
+  function cfgMenu() { cfgTela('geral'); }
   function cfgPedirSenha(depois, definir) {
     var ov = document.createElement('div'); ov.className = 'djv-cfg-ov';
     ov.innerHTML = '<form class="djv-cfg-box"><b>' + (definir ? '🔑 Nova senha das configurações' : '🔒 Configurações do Jarvis') + '</b><small>' + (definir ? 'Quem souber esta senha poderá mudar as configurações do Jarvis para todos.' : 'Digite a senha das configurações.') + '</small><input type="password" autocomplete="off" required minlength="4" maxlength="60" placeholder="Senha"><div><button type="button" data-c>Cancelar</button><button type="submit">' + (definir ? 'Salvar senha' : 'Entrar') + '</button></div><em></em></form>';
@@ -88962,16 +89000,16 @@ window.__perTxt = function (p) {
       window.apiFetch(definir ? '/api/jarvis/config-senha' : '/api/jarvis/config-entrar', { method: 'POST', body: definir ? { nova: v } : { senha: v } }).then(function (r) { return r.json(); }).then(function (j) {
         if (!j || !j.ok) { em.textContent = (j && j.error) || 'Não deu certo.'; return; }
         ov.remove();
-        if (definir) { narrar('🔑 Senha das configurações salva.'); return; }
+        if (definir) { ativ('Senha das configurações salva', 'ok'); var om = document.getElementById('djv-ia'); if (om && om.getAttribute('data-tela') === 'geral') telaGeral(); else narrar('🔑 Senha das configurações salva.'); return; }
         try { sessionStorage.setItem('jv_cfg_tok', j.token); } catch (_) {}
         cfgLiberar(true); if (depois) depois(); else cfgMenu();
       }).catch(function (er) { em.textContent = 'Erro: ' + (er && er.message || er); });
     };
   }
   function cfgAbrir(alvo) {
-    var ir = function () { if (alvo === 'ia') return telaIA(); if (alvo === 'mem') return telaMemoria(); if (alvo === 'avisos') return telaAvisos(); if (alvo === 'lab') return telaLab(); cfgMenu(); };
+    var ir = function () { cfgTela(alvo || 'geral'); };
     window.apiFetch('/api/jarvis/config-status').then(function (r) { return r.json(); }).then(function (j) {
-      if (j && j.liberado) { cfgLiberar(true); if (!j.senha_definida && j.admin) narrar('⚠️ A senha das configurações ainda não foi definida — toque em "🔑 Trocar a senha das configurações" para criar.', { mudo: true }); return ir(); }
+      if (j && j.liberado) { cfgLiberar(true); return ir(); }
       if (j && !j.senha_definida) return narrar('🔒 As configurações do Jarvis ainda não têm senha. Peça para um administrador abrir ⚙️ e definir a senha.');
       cfgPedirSenha(ir);
     }).catch(function () { cfgPedirSenha(ir); });
@@ -90183,6 +90221,7 @@ window.__perTxt = function (p) {
     + '#djv-ia .djv-ia-box{background:var(--jb,#111);font-family:inherit}#djv-ia .djv-ia-provs{display:grid;gap:10px;max-height:52vh;overflow:auto}#djv-ia .djv-ia-p{border:1px solid var(--jl,#333);border-radius:12px;padding:10px 12px;display:grid;gap:4px}#djv-ia .djv-ia-ph{display:flex;justify-content:space-between;gap:8px}#djv-ia .djv-ia-ph span{font-size:12px;color:var(--jt2,#999)}#djv-ia .djv-ia-ph span.ok{color:#22c55e}#djv-ia small{color:var(--jt2,#999);font-size:12px;line-height:1.4}#djv-ia small.er{color:#ef4444}#djv-ia .djv-ia-in{display:flex;gap:6px;flex-wrap:wrap}#djv-ia .djv-ia-in input{flex:1 1 180px}#djv-ia .djv-ia-ck{display:flex!important;align-items:flex-start;gap:10px;text-align:left;font-weight:500!important;grid-template-columns:none!important}#djv-ia .djv-ia-ck input{width:18px!important;height:18px!important;min-height:0!important;flex:0 0 18px;margin:2px 0 0;accent-color:#3b82f6}'
     + '#djv .djv-sino{position:relative}#djv .djv-sino i{position:absolute;top:4px;right:3px;min-width:15px;height:15px;border-radius:999px;background:var(--ja);color:#fff;font:600 10px/15px Inter,sans-serif;font-style:normal;padding:0 3px}#fab-principal.djv-tem-aviso{position:relative}#fab-principal.djv-tem-aviso::after{content:"";position:absolute;top:4px;right:4px;width:11px;height:11px;border-radius:50%;background:#3b82f6;border:2px solid var(--bg,#0b0f17)}'
     + '#djv .djv-fb{display:flex;gap:2px;margin-top:6px;opacity:.55}#djv .djv-m.ia:hover .djv-fb{opacity:1}#djv .djv-fb button{width:30px;height:28px;min-height:0;border:0;border-radius:8px;background:transparent;cursor:pointer;font-size:14px;padding:0;filter:grayscale(1)}#djv .djv-fb button:hover{background:var(--js2);filter:none}#djv .djv-fb small{color:var(--jt2);font-size:12px}'
+    + '#djv-ia.djv-cfgm .djv-cfgm-box{width:min(880px,100%);height:min(88vh,920px);max-height:none;align-content:start;grid-template-rows:auto auto auto auto 1fr;overflow:hidden}#djv-ia.djv-cfgm [data-lab-c]{overflow:auto;min-height:0;padding-right:4px}#djv-ia .djv-cfgm-sub{margin-top:-6px}#djv-ia .djv-cfgm-nav{display:flex;flex-wrap:wrap;gap:6px;border-bottom:1px solid var(--jl,#333);padding-bottom:10px}#djv-ia .djv-cfgm-nav button{border:1px solid var(--jl,#333);background:transparent;color:inherit;border-radius:999px;padding:7px 13px;font:inherit;font-size:13px;cursor:pointer}#djv-ia .djv-cfgm-nav button.on{background:#2563eb;border-color:#2563eb;color:#fff}#djv-ia .djv-cfgm-nav [data-cfgx]{margin-left:0;opacity:.8}#djv-ia .djv-cfgm-nav [data-cfgx="senha"]{margin-left:auto}#djv-ia .djv-cfgm-t{margin:2px 0 0!important}#djv-ia.djv-cfgm form[data-iaf]{display:grid;gap:10px}#djv-ia.djv-cfgm .djv-ia-provs{max-height:none}@media(max-width:640px){#djv-ia.djv-cfgm{padding:0}#djv-ia.djv-cfgm .djv-cfgm-box{height:100%;border-radius:0}#djv-ia .djv-cfgm-nav{flex-wrap:nowrap;overflow-x:auto}#djv-ia .djv-cfgm-nav button{white-space:nowrap}#djv-ia .djv-cfgm-nav [data-cfgx="senha"]{margin-left:0}}'
     + '#djv-ia .djv-lab{width:min(720px,100%)}#djv-ia .djv-lab-h{display:flex;justify-content:space-between;align-items:center;gap:10px}#djv-ia .djv-lab h4{margin:14px 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--jt2,#999)}#djv-ia .djv-lab p{font-size:13.5px;margin:0;line-height:1.5}#djv-ia .djv-lab p.vz{color:var(--jt2,#999)}'
     + '#djv-ia .djv-lab-it{border:1px solid var(--jl,#333);border-radius:12px;padding:8px 10px;margin:6px 0;display:grid;gap:6px;font-size:13.5px}#djv-ia .djv-lab-ed{display:flex;gap:6px;align-items:center}#djv-ia .djv-lab-ed input{flex:1;min-width:0;min-height:38px!important;font-size:15px!important}#djv-ia .djv-lab-tg{display:flex;flex-wrap:wrap;gap:6px;align-items:center}#djv-ia .djv-lab-tg span{font-size:12px;color:var(--jt2,#999);padding:2px 8px;border-radius:999px;background:var(--js2,#222)}#djv-ia .djv-lab-tg span.pend{color:#f59e0b}#djv-ia .djv-lab-tg .djv-mini{min-height:32px;padding:0 10px;border-radius:999px}#djv-ia .djv-lab-tg .djv-mini.ok{color:#22c55e}'
     + '#djv-ia .djv-avu-ta{width:100%;box-sizing:border-box;border-radius:12px;border:1px solid var(--jl,#333);background:var(--js,#111);color:inherit;font:inherit;font-size:15px;padding:10px 12px;resize:vertical}#djv-ia .djv-avu-us{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;max-height:150px;overflow:auto}#djv-ia .djv-avu-ck{display:flex!important;align-items:center;gap:6px;font-size:13.5px;font-weight:400!important}#djv-ia .djv-avu-ck input{width:17px;height:17px;min-height:0;accent-color:#3b82f6}'
