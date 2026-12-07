@@ -82521,14 +82521,23 @@ window.__perTxt = function (p) {
       }
       var m = cache[id], b = cacheB[id]; if (!m) return;
       var totB = (b || []).reduce(function (a, x) { return a + x.qtd; }, 0);
-      var assinatura = m.map(function (x) { return x.qtd; }).join('+') + '|' + totB;
+      // 07/12: retalho zerado não mostra mais os montes antigos — só "0" e a data da última entrada/baixa
+      var zerado = false, tdN = tr.querySelector('td.col-num');
+      if (tdN) { var cl = tdN.cloneNode(true); Array.prototype.forEach.call(cl.querySelectorAll('.ds-montes'), function (z) { z.remove(); }); var tx = String(cl.textContent || '').replace(/\s+/g, ' ').trim(); if (/^-?[\d.]+/.test(tx)) zerado = Number(tx.match(/^-?[\d.]+/)[0].replace(/\./g, '')) <= 0; else { var cR = chapaPorId(id); zerado = !!cR && saldoDe(cR) === 0; } }
+      var assinatura = m.map(function (x) { return x.qtd; }).join('+') + '|' + totB + '|' + (zerado ? 'z' : '');
       if (tr.getAttribute('data-montes') === assinatura) return;
       tr.setAttribute('data-montes', assinatura);
       var td = tr.querySelector('td.col-num'); if (!td) return;
       var velho = td.querySelector('.ds-montes'); if (velho) velho.remove();
+      if (zerado) {
+        var ult = null; m.forEach(function (x) { if (x.em && (!ult || String(x.em) > String(ult.em))) ult = { em: x.em, t: 'entrada' }; }); (b || []).forEach(function (x) { if (x.em && (!ult || String(x.em) >= String(ult.em))) ult = { em: x.em, t: 'baixa' }; });
+        if (!ult) return;
+        var dz = document.createElement('div'); dz.className = 'ds-montes ds-montes-zero'; dz.textContent = 'Última ' + ult.t + ': ' + fmtData(ult.em);
+        dz.style.color = 'var(--text3, #8b8b92)'; td.appendChild(dz); return;
+      }
       if (m.length < 2 && !totB) return;
       var div = document.createElement('div'); div.className = 'ds-montes';
-      div.textContent = (m.length >= 2 ? m.length + ' montes: ' + m.map(function (x) { return N(x.qtd); }).join(' + ') : '') + (totB ? (m.length >= 2 ? ' · ' : '') + 'baixado ' + N(totB) : '');
+      div.textContent =(m.length >= 2 ? m.length + ' montes: ' + m.map(function (x) { return N(x.qtd); }).join(' + ') : '') + (totB ? (m.length >= 2 ? ' · ' : '') + 'baixado ' + N(totB) : '');
       div.title = m.map(function (x, i) { return 'Monte ' + (i + 1) + ': ' + N(x.qtd) + ' un. · ' + fmtData(x.em) + (x.por ? ' · ' + x.por : ''); }).concat((b || []).map(function (x) { return 'Baixa: −' + N(x.qtd) + ' un. · ' + fmtData(x.em) + (x.obs ? ' · ' + x.obs : '') + (x.por ? ' · ' + x.por : ''); })).join('\n');
       td.appendChild(div);
     });
