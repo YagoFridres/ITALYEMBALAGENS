@@ -73409,7 +73409,11 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     diaDe: function (o) { return diaDe(o); },
     salvarSeq: function (m, lista) { return salvarSeq(window.dsOfmaqApi.nomeMaq(m), lista); },
     fixa: function (o) { return urg(o) || emProducao(o); },
-    render: function () { try { if (ativa()) render(); } catch (_) {} }
+    render: function () { try { if (ativa()) render(); } catch (_) {} try { if (E.opAberto) renderOp(); } catch (_) {} },
+    pronto: function () { return carregarApoio(false); },
+    // aplica na hora, na lista que já está na tela (o servidor já gravou; a recarga completa vem depois, sem esperar)
+    aplicarLocal: function (id, campos) { var vistos = []; [(typeof OFs !== 'undefined' && Array.isArray(OFs)) ? OFs : null, window.OFs, E.ultimaLista].forEach(function (arr) { if (!Array.isArray(arr) || vistos.indexOf(arr) >= 0) return; vistos.push(arr); arr.forEach(function (o) { if (o && o.id === id) Object.assign(o, campos); }); }); },
+    recarregarDepois: function () { setTimeout(function () { recarregarOfs().then(function () { return carregarApoio(true); }).then(function () { try { if (ativa()) render(); if (E.opAberto) renderOp(); } catch (_) {} }); }, 300); }
   };
   function clique(ev) {
     var mq = ev.target.closest('.dom-maq[data-maq]');
@@ -73560,12 +73564,15 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     var G = grupos();
     if (!E.opMaq || !G.g[E.opMaq]) {
       op.innerHTML = '<div class="op-caixa"><header class="op-head"><div><h1>Modo Operador</h1><p>Escolha a máquina em que você está trabalhando</p></div><button type="button" class="op-fechar" data-o="sair">Sair</button></header>'
-        + '<div class="op-maqs">' + G.ord.filter(function (m) { return m !== 'Sem máquina'; }).map(function (m) { var s = sessaoDe(m); return '<button type="button" class="op-maq" data-o="maq" data-maq="' + esc(m) + '"><b>' + esc(m) + '</b><span>' + G.g[m].length + ' OFs na fila</span>' + (s ? '<em>Produzindo OF ' + esc(s.of_numero) + '</em>' : '') + '</button>'; }).join('') + '</div></div>';
+        + '<div class="op-maqs">' + G.ord.filter(function (m) { return m !== 'Sem máquina'; }).map(function (m) { var s = sessaoDe(m); return '<button type="button" class="op-maq" data-o="maq" data-maq="' + esc(m) + '"><b>' + esc(m) + '</b><span>' + G.g[m].filter(function (o) { return diaDe(o) <= utilIso(hojeIso()) || urg(o) || emProducao(o); }).length + ' para hoje · ' + G.g[m].length + ' na fila</span>' + (s ? '<em>Produzindo OF ' + esc(s.of_numero) + '</em>' : '') + '</button>'; }).join('') + '</div></div>';
       return;
     }
     var m = E.opMaq, l = G.g[m] || [], s = sessaoDe(m);
     var atual = s ? (ofsBase().find(function (o) { return o.id === s.of_id; }) || null) : null;
-    var fila = l.filter(function (o) { return !s || o.id !== s.of_id; });
+    // 07/12: o operador vê só o que é para HOJE (o que o PCP programou para o dia), mais urgentes e em produção; "Ver próximos dias" mostra tudo
+    var alvoOp = utilIso(hojeIso()), filaToda = l.filter(function (o) { return !s || o.id !== s.of_id; });
+    var fila = E.opTodos ? filaToda : filaToda.filter(function (o) { return diaDe(o) <= alvoOp || urg(o) || emProducao(o); });
+    var restam = filaToda.length - fila.length;
     var bloco = s
       ? '<section class="op-atual"><span class="op-rot">Produzindo agora</span><div class="op-of">OF ' + esc(s.of_numero) + '</div>'
         + (atual ? '<div class="op-cli">' + esc(cliOf(atual)) + '</div><div class="op-prod">' + esc(prodOf(atual)) + ' · <b>' + qtdOf(atual).toLocaleString('pt-BR') + ' caixas</b></div>' : '')
@@ -73575,17 +73582,18 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       : '<section class="op-atual op-livre"><span class="op-rot">Máquina livre</span><div class="op-info">Toque em <b>Iniciar</b> na próxima OF da fila.</div></section>';
     op.innerHTML = '<div class="op-caixa"><header class="op-head"><div><h1>' + esc(m) + '</h1><p>Modo Operador</p></div><div class="op-head-b"><button type="button" class="op-fechar" data-o="trocar">Trocar máquina</button><button type="button" class="op-fechar" data-o="sair">Sair</button></div></header>'
       + bloco
-      + '<h2 class="op-h2">Fila de produção <small>' + fila.length + ' OFs</small></h2><ol class="op-fila">'
+      + '<h2 class="op-h2">' + (E.opTodos ? 'Fila completa' : 'Para fazer hoje · ' + fmtData(alvoOp)) + ' <small>' + fila.length + ' OFs</small> <button type="button" class="op-fechar" data-o="optodos" style="margin-left:8px;font-size:13px">' + (E.opTodos ? 'Só hoje' : 'Ver próximos dias' + (restam ? ' (+' + restam + ')' : '')) + '</button></h2><ol class="op-fila">'
       + fila.map(function (o, i) {
         var e = entOf(o);
         return '<li class="' + (i === 0 ? 'op-prox' : '') + '"><div class="op-li-txt"><b>OF ' + esc(numOf(o)) + '</b>' + (urg(o) ? ' <span class="dom-tag t-red">Urgente</span>' : '') + '<span>' + esc(cliOf(o)) + ' · ' + esc(prodOf(o)) + '</span><small>' + qtdOf(o).toLocaleString('pt-BR') + ' caixas · entrega ' + fmtData(e) + ' · previsto ' + fmtMin(minutosPrevistos(o, m)) + '</small></div>'
           + (s ? '' : '<button type="button" class="op-btn op-ini" data-o="iniciar" data-id="' + esc(o.id) + '">Iniciar</button>') + '</li>';
-      }).join('') + '</ol>' + (fila.length ? '' : '<div class="dom-vazio">Fila vazia.</div>') + '</div>';
+      }).join('') + '</ol>' + (fila.length ? '' : '<div class="dom-vazio">' + (E.opTodos ? 'Fila vazia.' : 'Nada programado para hoje nesta máquina.' + (restam ? ' Toque em "Ver próximos dias" para ver as ' + restam + ' seguintes.' : '')) + '</div>') + '</div>';
   }
   function cliqueOp(ev) {
     var b = ev.target.closest('[data-o]'); if (!b) return;
     var a = b.getAttribute('data-o');
     if (a === 'sair') return fecharOperador();
+    if (a === 'optodos') { E.opTodos = !E.opTodos; return renderOp(); }
     if (a === 'trocar') { E.opMaq = ''; try { localStorage.removeItem('ds_operador_maq'); } catch (_) {} return renderOp(); }
     if (a === 'maq') { E.opMaq = b.getAttribute('data-maq'); try { localStorage.setItem('ds_operador_maq', E.opMaq); } catch (_) {} return renderOp(); }
     if (a === 'iniciar') {
@@ -88647,33 +88655,56 @@ window.__perTxt = function (p) {
     });
     return out;
   }
+  function pcpLocalDe(p) { // o que muda na OF quando cada passo dá certo (para a tela mudar na hora)
+    var u = String(p.url || p.rota || ''), c = {};
+    if (/passou-maquina/.test(u)) c = { passou_maquina: true, status: 'Passou pela máquina' };
+    else if (/pos-passagem/.test(u)) { c = { status: 'Em aberto' }; if (p.patch && p.patch.proxima_maquina) { c.passou_maquina = false; c.maquina_atual = p.patch.proxima_maquina; c.maquina_atual_index = p.patch.indice; } }
+    else if (/\/urgente$/.test(u)) { var v = !!(p.patch && p.patch.urgente); c = { urgente: v, urg: v, prioridade_ordem: v ? 1 : 999 }; }
+    else { c = Object.assign({}, p.patch || {}); delete c.motivo; if (c.maquina) c.maquina_atual = c.maquina; }
+    return c;
+  }
   function pcpExecutar(a) {
-    var passos = a.passos || [], feitos = [], i = 0, avisoSeq = '';
-    ativ('PCP: alterando ' + (a.resumo || 'OFs'), 'run');
-    function prox() {
-      if (i >= passos.length) return Promise.resolve();
-      var p = passos[i++];
-      return window.apiFetch(p.url || ('/api/ofs/' + encodeURIComponent(p.id) + (p.rota || '')), { method: p.metodo || 'PATCH', body: p.patch }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok || (j && j.ok === false)) throw new Error('OF ' + p.of + ': ' + ((j && j.error) || ('erro ' + r.status))); if (feitos.indexOf(p.of) < 0) feitos.push(p.of); }); }).then(prox);
+    if (a.__rodando) return; a.__rodando = true; // nunca grava duas vezes a mesma coisa
+    var passos = a.passos || [], feitos = [], api = pcpApi(), avisoSeq = '';
+    ativ('PCP: gravando ' + (a.resumo || 'OFs'), 'run');
+    // as OFs diferentes vão juntas (em paralelo); os passos da mesma OF, em ordem
+    var grupos = {}; passos.forEach(function (p) { (grupos[p.id] = grupos[p.id] || []).push(p); });
+    function rodarGrupo(l) {
+      return l.reduce(function (pr, p) { return pr.then(function () {
+        return window.apiFetch(p.url || ('/api/ofs/' + encodeURIComponent(p.id) + (p.rota || '')), { method: p.metodo || 'PATCH', body: p.patch }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) {
+          if (!r.ok || (j && j.ok === false)) throw new Error('OF ' + p.of + ': ' + ((j && j.error) || ('erro ' + r.status)));
+          if (feitos.indexOf(p.of) < 0) feitos.push(p.of);
+          try { if (api) api.aplicarLocal(p.id, pcpLocalDe(p)); } catch (_) {}
+        }); });
+      }); }, Promise.resolve());
     }
     var ids = []; passos.concat(a.seq ? a.seq.ofs : []).forEach(function (x) { if (!ids.some(function (y) { return y.id === x.id; })) ids.push({ id: x.id, of: x.of }); });
-    return prox().then(function () {
-      var api = pcpApi();
-      if (!api) { try { if (window.carregarOFs) window.carregarOFs({ forcar: true }); } catch (_) {} if (a.seq) throw new Error('a tela OFs por Máquina ainda não carregou — abra ela uma vez e peça de novo a sequência'); return; }
-      return api.carregar().then(function () {
-        if (!a.seq) return;
+    return Promise.all(Object.keys(grupos).map(function (k) { return rodarGrupo(grupos[k]); })).then(function () {
+      if (!a.seq) return;
+      if (!api) throw new Error('a tela OFs por Máquina ainda não carregou — abra ela uma vez e peça de novo a sequência');
+      return Promise.resolve(api.pronto()).then(function () {
         var fila = api.fila(a.seq.maquina), r = pcpNovaOrdem(api, fila, a.seq);
         if (r.faltam.length === a.seq.ofs.length) throw new Error('não achei essas OFs na fila da ' + a.seq.maquina);
         if (r.foraDoDia.length) avisoSeq = '\n⚠️ A OF ' + a.seq.ofs.filter(function (x) { return r.foraDoDia.indexOf(x.id) >= 0; }).map(function (x) { return x.of; }).join(', ') + ' está em outro dia, por isso não entrou na sequência do dia ' + pcpFmt(r.dia) + ' (diga o dia junto para eu mudar).';
-        return Promise.resolve(api.salvarSeq(a.seq.maquina, r.lista)).then(function () { return api.carregar(); });
+        return Promise.resolve(api.salvarSeq(a.seq.maquina, r.lista)).then(function () {
+          // confere a posição pedida × a que ficou
+          if (a.seq.modo === 'pos' && a.seq.ofs.length === 1) {
+            var f2 = api.fila(a.seq.maquina), o = f2.find(function (z) { return z.id === a.seq.ofs[0].id; });
+            if (o) { var d = api.diaDe(o), dd = f2.filter(function (z) { return a.seq.escopo === 'fila' || api.diaDe(z) === d; }), pos = dd.indexOf(o) + 1;
+              if (pos !== Number(a.seq.pos)) { var fixas = dd.filter(function (z) { return api.fixa(z); }).length; avisoSeq += '\n⚠️ Ficou em ' + pos + 'º e não em ' + a.seq.pos + 'º' + (api.fixa(o) ? ' porque ela é urgente/em produção (fica no topo)' : (fixas && a.seq.pos <= fixas ? ' porque as ' + fixas + ' primeiras são urgentes/em produção' : (a.seq.pos > dd.length ? ' porque o dia só tem ' + dd.length + ' OFs' : ''))) + '.'; } }
+          }
+        });
       });
     }).then(function () {
-      var api2 = pcpApi(); try { if (api2) api2.render(); } catch (_) {}
+      try { if (api) api.render(); } catch (_) {}
       ativ('PCP alterado e salvo', 'ok');
-      var est = api2 ? pcpEstado(api2, ids) : [];
-      var fixas = api2 && a.seq ? api2.fila(a.seq.maquina).filter(function (o) { return api2.fixa(o); }).length : 0;
-      narrar('✅ Pronto, fiz e salvei para você:\n' + (a.feito || []).map(function (t) { return '• ' + t; }).join('\n') + (est.length ? '\n📋 Como ficou agora no OFs por Máquina:\n' + est.join('\n') : '') + (fixas && a.seq ? '\n(as ' + fixas + ' OFs urgentes/em produção ficam sempre no topo da fila)' : '') + avisoSeq);
+      var est = api ? pcpEstado(api, ids) : [];
+      narrar('✅ Pronto, fiz e salvei (já aparece para todos):\n' + (a.feito || []).map(function (t) { return '• ' + t; }).join('\n') + (est.length ? '\n📋 Como ficou no OFs por Máquina:\n' + est.join('\n') : '') + avisoSeq);
+      try { if (api) api.recarregarDepois(); else if (window.carregarOFs) window.carregarOFs({ forcar: true }); } catch (_) {}
     }).catch(function (e) {
+      a.__rodando = false;
       narrar('⚠️ Travei: ' + (e && e.message || e) + '.' + (feitos.length ? ' Já tinha gravado: OF ' + feitos.join(', ') + '.' : ' Nada foi mudado.'));
+      try { if (api) api.recarregarDepois(); } catch (_) {}
     });
   }
   // 07/12: estoque de chapas pelo Jarvis (criar chapa/retalho, entrada, saída) — mesmos endpoints da tela
@@ -88715,6 +88746,7 @@ window.__perTxt = function (p) {
   function executar(k, ok) {
     var a = S.acoes[k]; S.hist.forEach(function (m) { if (m.acaoIdx === k) m.feito = true; });
     if (!a) return;
+    if (a.__decidida) return; a.__decidida = true; try { render(); } catch (_) {} // 07/12: clique duplo ou "sim" + botão não executam duas vezes
     if (!ok) return narrar('Certo, cancelei. Não fiz nada. 👍');
     if (/_of$/.test(a.tipo || '')) return acaoOf(a);
     if (a.tipo === 'orcamento_novo') return wizIniciar(WIZ_ORC, { onda: (a.dados || {}).onda });

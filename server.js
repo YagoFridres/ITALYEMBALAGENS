@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261207104233';
-const SW_RUNTIME_VERSION = '20261207104233';
+const PATCH_RUNTIME_VERSION = '20261207105936';
+const SW_RUNTIME_VERSION = '20261207105936';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -35335,8 +35335,9 @@ async function _jvCarregarOfs() {
   return out;
 }
 function _jvOfCompacta(o, hoje) {
-  const maq = Array.isArray(o.maq) ? o.maq.join(', ') : (o.maquina_atual || o.maquina || o.maq || '');
-  return { of: o.of || o.numero, cliente: o.cliNome || o.cliente_nome, produto: o.descricao || o.prodDesc || o.produto, qtd: o.qtd || o.quantidade,
+  let maq = ''; try { maq = _jvPcpMaqDaOf(o); } catch (_) {} if (!maq) maq = Array.isArray(o.maq) ? o.maq.join(', ') : (o.maquina_atual || o.maquina || o.maq || '');
+  const passou = o.passou_maquina === true || o.passou_maquina === 'true';
+  return { passou: passou || undefined, sem_papel: (o.sem_papel === true || o.sem_papel === 'true') || undefined, of: o.of || o.numero, cliente: o.cliNome || o.cliente_nome, produto: o.descricao || o.prodDesc || o.produto, qtd: o.qtd || o.quantidade,
     situacao: _jvSituacao(o, hoje), status: o.status, entrega: String(o.data_entrega || o.ent || '').slice(0, 10) || null, criada: String(o.created_at || '').slice(0, 10),
     num_pedido: o.num_pedido || undefined, cidade: o.cidade_entrega || undefined, urgente: (o.urg === true || o.urg === 'true' || o.urgente === true) || undefined,
     maquina: maq || undefined, vendedor: o.vendNome || o.vendedor || undefined, valor: Number(o.valor_total || o.valor_venda || 0) || undefined, empresa: o.emp_id || undefined };
@@ -35529,7 +35530,7 @@ function _jlSomaDias(iso, d) { const x = new Date(iso + 'T12:00:00'); x.setDate(
 let _JL_OFS = null;
 async function _jlOfs() { if (_JL_OFS && Date.now() - _JL_OFS.t < 60000) return _JL_OFS.l; const l = await _jvCarregarOfs(); _JL_OFS = { t: Date.now(), l }; return l; }
 async function _jlTabela(tab, cols) { const { data, error } = await supabase.from(tab).select(cols || '*').limit(5000); if (error) throw error; return (data || []).filter((r) => !r.deleted_at && r.excluido !== true); }
-function _jlLinhaOf(c) { return `• OF ${c.of} · ${c.cliente || '—'} · ${c.produto || '—'}${c.qtd ? ' · ' + _jlN(c.qtd) + ' cx' : ''} · entrega ${_jlData(c.entrega)}${c.situacao === 'atrasada' ? ' ⚠️ atrasada' : ''}${c.urgente ? ' 🔥' : ''}`; }
+function _jlLinhaOf(c) { const ab = c.situacao === 'aberta' || c.situacao === 'atrasada'; return `• OF ${c.of} · ${c.cliente || '—'} · ${c.produto || '—'}${c.qtd ? ' · ' + _jlN(c.qtd) + ' cx' : ''}${ab ? (c.passou ? ' · já passou pela ' + (c.maquina || 'máquina') : (c.maquina ? ' · na ' + c.maquina : '')) : ''}${c.status ? ' · ' + c.status : ''} · entrega ${_jlData(c.entrega)}${c.situacao === 'atrasada' ? ' ⚠️ atrasada' : ''}${c.urgente ? ' 🔥' : ''}${c.sem_papel ? ' 🟨 sem papel' : ''}`; }
 function _jlListaOfs(lista, hoje, titulo, max) {
   const ord = lista.slice().sort((x, y) => String(x.data_entrega || x.ent || '9').localeCompare(String(y.data_entrega || y.ent || '9')));
   const m = max || 25;
@@ -36694,7 +36695,7 @@ function _jvTxtOrc(r, a) {
 async function _jvOfsCliente(cliente, c) {
   const l = (await _jlOfs()).filter((o) => _jvMatchTexto([o.cliNome, o.cliente_nome], cliente)); const hoje = c.hoje, cont = { aberta: 0, atrasada: 0, concluida: 0, cancelada: 0 };
   l.forEach((o) => { cont[_jvSituacao(o, hoje)]++; });
-  return { cliente, total: l.length, ...cont, abertas: l.filter((o) => ['aberta', 'atrasada'].includes(_jvSituacao(o, hoje))).sort((x, y) => String(x.data_entrega || x.ent || '9').localeCompare(String(y.data_entrega || y.ent || '9'))).slice(0, 15).map((o) => _jvOfCompacta(o, hoje)), ultima_concluida: (() => { const z = l.filter((o) => _jvSituacao(o, hoje) === 'concluida').sort((x, y) => String(y.data_conclusao || '').localeCompare(String(x.data_conclusao || '')))[0]; return z ? { of: z.of || z.numero, data: String(z.data_conclusao || '').slice(0, 10), produto: z.descricao } : null; })() };
+  return { cliente, total: l.length, ...cont, abertas: l.filter((o) => ['aberta', 'atrasada'].includes(_jvSituacao(o, hoje))).sort((x, y) => String(x.data_entrega || x.ent || '9').localeCompare(String(y.data_entrega || y.ent || '9'))).slice(0, 40).map((o) => _jvOfCompacta(o, hoje)), ultima_concluida: (() => { const z = l.filter((o) => _jvSituacao(o, hoje) === 'concluida').sort((x, y) => String(y.data_conclusao || '').localeCompare(String(x.data_conclusao || '')))[0]; return z ? { of: z.of || z.numero, data: String(z.data_conclusao || '').slice(0, 10), produto: z.descricao } : null; })() };
 }
 
 JARVIS_FERRAMENTAS.push(
@@ -37167,7 +37168,17 @@ async function _jvRotaPcp(perg, nn, ctx, c, fim) {
       : seq.modo === 'fim' ? seq.ofs.map((x) => x.of).join(' → ') + ' no fim ' + onde
       : seq.ofs.map((x) => x.of).join(' → ') + (seq.modo === 'depois' ? ' logo depois da ' : ' logo antes da ') + seq.ancora.of;
     linhas.push(`• Sequência: ${desc}. As outras OFs continuam na ordem delas.`); feito.push('Sequência: ' + desc);
-    if (ofs.some(_jvPcpUrg) && !(quer.urg === false)) avisos.push('OF urgente fica sempre no topo da fila (a tela não deixa ela abaixo das outras).');
+    // urgente/em produção ficam sempre no topo: para mudar a posição de uma urgente, tira a urgência (mostrado na proposta)
+    ofs.forEach((o) => {
+      if (/produ/i.test(String(o.status || ''))) { avisos.push(`OF ${o.of} está EM PRODUÇÃO — fica no topo enquanto produz; a posição vale quando parar.`); return; }
+      const soTopo = seq.modo === 'pos' && seq.pos === 1 && ofs.length === 1;
+      if (_jvPcpUrg(o) && quer.urg == null && !soTopo && !passos.some((p) => p.id === o.id && p.rota === '/urgente')) {
+        passos.push({ id: o.id, of: String(o.of), patch: { urgente: false }, rota: '/urgente' });
+        linhas.push(`• OF ${o.of}: é 🔥 URGENTE e urgente fica sempre no topo — para ela ficar na posição pedida vou TIRAR a urgência (🔥 → normal). Se não quiser, diga "não".`);
+        feito.push(`OF ${o.of}: tirei a urgência para ela poder ficar na posição pedida`);
+      }
+    });
+    avisos.push('OFs urgentes e em produção da máquina ficam sempre na frente das outras.');
   }
   if (faltam.length) avisos.push(`Não achei: ${faltam.join(', ')}.`);
   if (fechadas.length) avisos.push(`Ignorei a OF ${fechadas.map((o) => o.of + ' (' + String(o.status).toLowerCase() + ')').join(', ')}.`);
