@@ -89594,7 +89594,7 @@ window.__perTxt = function (p) {
       narrar('Certo, vou registrar a perda. Pergunto só o que faltar e no fim leio tudo para você conferir.', { mudo: true }); wizIniciar(WIZ_PERDA, sp); return true; }
     // 07/12: "outra OF para o mesmo cliente…" usa o cliente da última OF lançada pelo Jarvis
     if (S.ultCliOF && /\bmesmo cliente\b/.test(s)) { q = String(q).replace(/\b(?:(?:para|pra|pro)\s+)?(?:o\s+)?mesmo cliente\b/i, 'para o cliente ' + S.ultCliOF); s = nrm(q); }
-    var ehOf = /\b(lanc\w*|cri\w*|nova|novo|abr\w*|faz\w*|cadastr\w*|gera\w*|quero|preciso|outra|mais uma)\b.*\b(of|ofs|ordem|ordem de fabricacao)\b/.test(s) && !/\bvoz\b/.test(s) && !/\b(of|ordem)\s*\d/.test(s) && !/\b(quantas|atrasad|abert|lista|mostra)\b/.test(s);
+    var ehOf = /\b(lanc\w*|cri\w*|nova|novo|abr\w*|faz\w*|cadastr\w*|gera\w*|quero|preciso|outra|mais uma)\b.*\b(of|ofs|ordem|ordem de fabricacao)\b/.test(s) && !/\bvoz\b/.test(s) && !/\b(of|ordem)\s*\d[\d.]*(?!\s*(?:caixas|cx|unidades|pecas|mil)\b)(?![\d.])/.test(s) && !/\b(quantas|atrasad|abert|lista|mostra)\b/.test(s);
     var ehOrc = /\borcament\w*\b/.test(s) && (/\b(faz\w*|fac[ao]|fazer|cri\w*|nov\w*|mont\w*|quero|queria|gera\w*|preciso|vamos|bora|abr\w*|comec\w*|inici\w*|outro)\b/.test(s) || s.split(' ').length <= 3) && !/\b(do cliente|dos clientes|ultimos|quantos|lista|aberto|abertos)\b/.test(s);
     var ehCmp = (/\b(compra\w*|pedido)\b/.test(s) && /\b(chapa\w*|papelao|papel)\b/.test(s) && /\b(faz\w*|nova|novo|quero|preciso|lanc\w*|comprar|cri\w*)\b/.test(s)) || /\bnova compra\b/.test(s);
     if (!ehOf && !ehOrc && !ehCmp) return false;
