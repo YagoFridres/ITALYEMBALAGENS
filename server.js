@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261207105936';
-const SW_RUNTIME_VERSION = '20261207105936';
+const PATCH_RUNTIME_VERSION = '20261207110103';
+const SW_RUNTIME_VERSION = '20261207110103';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -37174,7 +37174,7 @@ async function _jvRotaPcp(perg, nn, ctx, c, fim) {
       const soTopo = seq.modo === 'pos' && seq.pos === 1 && ofs.length === 1;
       if (_jvPcpUrg(o) && quer.urg == null && !soTopo && !passos.some((p) => p.id === o.id && p.rota === '/urgente')) {
         passos.push({ id: o.id, of: String(o.of), patch: { urgente: false }, rota: '/urgente' });
-        linhas.push(`• OF ${o.of}: é 🔥 URGENTE e urgente fica sempre no topo — para ela ficar na posição pedida vou TIRAR a urgência (🔥 → normal). Se não quiser, diga "não".`);
+        linhas.splice(Math.max(0, linhas.length - 1), 0, `• OF ${o.of}: é 🔥 URGENTE e urgente fica sempre no topo — para ela ficar na posição pedida vou TIRAR a urgência (🔥 → normal). Se não quiser, diga "não".`);
         feito.push(`OF ${o.of}: tirei a urgência para ela poder ficar na posição pedida`);
       }
     });
