@@ -90636,6 +90636,7 @@ window.__DS_PATCH_FIM = true;
     + R + ' .dom-tabela tr{display:grid;grid-template-columns:52px minmax(0,1fr) auto;grid-template-areas:"pos of acao" "pos cli cli" "pos prod qtd" "pos dt ent" "pos rod rod";gap:2px 10px;padding:12px 12px 12px 0;margin:0 0 10px;border:1px solid var(--border,#334155);border-radius:14px;background:var(--s1,#0f172a);position:relative;overflow:hidden}'
     + R + ' .dom-tabela tr.dom-grupo{display:block;border:0;background:transparent;padding:8px 2px;margin:4px 0}'
     + R + ' .dom-tabela tr > td{display:block;padding:0!important;border:0!important;background:transparent!important;min-width:0}'
+    + R + ' .dom-tabela tr.dom-urg > td,' + R + ' .dom-tabela tr.dom-atras > td,' + R + ' .dom-tabela tr.dom-sempapel > td,' + R + ' .dom-tabela tr.dom-em-prod > td{border:0!important}'
     + R + ' .dom-tabela tr > td:first-child{box-shadow:none!important}'
     + R + ' .dom-tabela tr::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:transparent}'
     + R + ' .dom-tabela tr.dom-urg::before{background:#ef4444}' + R + ' .dom-tabela tr.dom-atras::before{background:#f97316}' + R + ' .dom-tabela tr.dom-sempapel::before{background:#eab308}' + R + ' .dom-tabela tr.dom-em-prod::before{background:#22c55e}'
