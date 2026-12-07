@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261207092400';
-const SW_RUNTIME_VERSION = '20261207092400';
+const PATCH_RUNTIME_VERSION = '20261207093115';
+const SW_RUNTIME_VERSION = '20261207093115';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -28019,6 +28019,7 @@ app.get('/api/chapas-montes', authMiddleware, async (req, res) => {
   } catch (e) { return res.status(500).json({ ok: false, error: String(e && e.message || e) }); }
 });
 
+const _CHAPAS_REQ_IDS = new Map(); // 07/12: req_id do cadastro → id criado (tentativa repetida não duplica)
 app.post('/api/chapas_estoque', authMiddleware, async (req, res) => {
   try {
     try { await _chapasEnsureColorColumn(); } catch (_) {}
@@ -28045,6 +28046,27 @@ app.post('/api/chapas_estoque', authMiddleware, async (req, res) => {
       // com forcar_novo=true cria separado mesmo existindo um parecido.
       const _forcarNovo = b.forcar_novo === true || String(b.forcar_novo || '') === '1' || String(b.forcar_novo || '') === 'true';
       delete payload.forcar_novo;
+      delete payload.req_id;
+      // 07/12: tentativa repetida do MESMO cadastro (a 1ª salvou, mas a tela não recebeu a resposta) — devolve o que já foi criado
+      // em vez de dizer "já existe" (e evita alguém "somar" de novo e dobrar o saldo)
+      const _reqId = String(b.req_id || '').trim().slice(0, 300);
+      const _devolverJaCriado = async (id) => {
+        const { data: rowJa } = await supabase.from('chapas_estoque_v2').select('*').eq('id', id).maybeSingle();
+        if (!rowJa || rowJa.deleted_at) return false;
+        res.json({ ok: true, ja_criado: true, data: _chapasCanonicalFromAny(rowJa, 'chapas_estoque_v2') });
+        return true;
+      };
+      if (_reqId) {
+        const ant = _CHAPAS_REQ_IDS.get(_reqId);
+        if (ant) {
+          try { const idAnt = ant.id || (ant.p ? await ant.p : null); if (idAnt && await _devolverJaCriado(idAnt)) return; } catch (_) {}
+        }
+      }
+      let _reqResolver = null;
+      if (_reqId) { const p = new Promise((r) => { _reqResolver = r; }); _CHAPAS_REQ_IDS.set(_reqId, { t: Date.now(), id: null, p }); }
+      const _reqFim = (id) => { if (!_reqId) return; if (id) _CHAPAS_REQ_IDS.set(_reqId, { t: Date.now(), id }); else _CHAPAS_REQ_IDS.delete(_reqId); try { _reqResolver && _reqResolver(id || null); } catch (_) {} };
+      res.on('finish', () => { const e = _CHAPAS_REQ_IDS.get(_reqId); if (e && !e.id) _reqFim(null); });
+      if (_CHAPAS_REQ_IDS.size > 500) { const lim = Date.now() - 30 * 60 * 1000; for (const [k, v] of _CHAPAS_REQ_IDS) if (v.t < lim) _CHAPAS_REQ_IDS.delete(k); }
       if (!_forcarNovo) {
         try {
           const ehRetN = /^retalho/i.test(String(payload.categoria || ''));
@@ -28052,6 +28074,18 @@ app.post('/api/chapas_estoque', authMiddleware, async (req, res) => {
           const existente = (parecidos || []).find((r) => !r.deleted_at && /^retalho/i.test(String(r.categoria || '')) === ehRetN) || null;
           if (existente) {
             const qtdEx = Math.trunc(Number(existente.quantidade_atual ?? existente.quantidade ?? 0));
+            // 07/12: o "parecido" é o que ESTA pessoa acabou de criar (últimos 5 min, mesma quantidade inicial) = é a mesma tentativa repetida
+            try {
+              const { data: movs } = await supabase.from('chapas_estoque_movimentos_v2').select('origem,delta,usuario,created_at').eq('chapa_id', existente.id).order('created_at', { ascending: true }).limit(3);
+              const m0 = (movs || [])[0];
+              const recente = m0 && m0.origem === 'entrada_inicial' && (Date.now() - new Date(m0.created_at).getTime()) < 5 * 60 * 1000;
+              const mesmaQtd = m0 && Math.trunc(Number(m0.delta) || 0) === qtdInicial && (movs || []).length === 1;
+              const mesmoUsuario = m0 && String(m0.usuario || '') === String(req?.usuario?.nome || 'sistema');
+              if (qtdInicial > 0 && recente && mesmaQtd && mesmoUsuario && qtdEx === qtdInicial) {
+                if (_reqId) _reqFim(existente.id);
+                if (await _devolverJaCriado(existente.id)) return;
+              }
+            } catch (_) {}
             return res.status(409).json({ ok: false, duplicado: true, existente, error: `Já existe ${ehRetN ? 'um retalho' : 'uma chapa'} ${payload.fornecedor} ${payload.nomenclatura} ${payload.tamanho} no estoque (${existente.nome_uso || existente.nome || ''}, ${qtdEx} un.).` });
           }
         } catch (_) {}
@@ -28104,6 +28138,7 @@ app.post('/api/chapas_estoque', authMiddleware, async (req, res) => {
           if (r3?.data) data = r3.data;
         } catch (_) {}
       }
+      if (data && data.id) _reqFim(data.id);
 
       return res.json({ ok: true, data: _chapasCanonicalFromAny(data, 'chapas_estoque_v2') });
     }
