@@ -73175,7 +73175,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     var hoje = utilIso(hojeIso());
     lista.forEach(function (o) {
       var man = String(o.dia_programacao || o.data_programada || '').slice(0, 10);
-      if (man && man > hojeIso()) { E.diaAg[o.id] = utilIso(man); return; }
+      if (man && man >= hojeIso()) { E.diaAg[o.id] = utilIso(man); return; } // 07/12: dia marcado para HOJE também vale
       var base = '';
       try { var pl = typeof window.dsRoteiroPlano === 'function' ? window.dsRoteiroPlano(o) : null; if (pl && pl.noRoteiro && pl.dia) base = pl.dia; } catch (_) {}
       if (!base) base = entOf(o);
@@ -73400,6 +73400,17 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
   }
   function legado(sel) { var b = document.querySelector('#page-ofmaq ' + sel); if (b) { b.click(); return true; } toast('Abra a tela anterior uma vez para carregar esta função.', 'var(--yellow)'); return false; }
   function filaAtual(m) { return (grupos().g[m || E.maq] || []).slice(); }
+  // 07/12: o Jarvis organiza o PCP usando a MESMA fila e o mesmo salvamento desta tela
+  window.dsOfmaqApi = {
+    carregar: function () { return recarregarOfs().then(function () { return carregarApoio(true); }); },
+    maquinas: function () { return grupos().ord.slice(); },
+    nomeMaq: function (m) { var u = String(m || '').toUpperCase().replace(/\s+/g, ' ').trim(); return grupos().ord.find(function (x) { return String(x).toUpperCase().replace(/\s+/g, ' ').trim() === u; }) || m; },
+    fila: function (m) { return filaAtual(window.dsOfmaqApi.nomeMaq(m)); },
+    diaDe: function (o) { return diaDe(o); },
+    salvarSeq: function (m, lista) { return salvarSeq(window.dsOfmaqApi.nomeMaq(m), lista); },
+    fixa: function (o) { return urg(o) || emProducao(o); },
+    render: function () { try { if (ativa()) render(); } catch (_) {} }
+  };
   function clique(ev) {
     var mq = ev.target.closest('.dom-maq[data-maq]');
     if (mq && raiz.contains(mq)) { E.todas = false; E.maq = mq.getAttribute('data-maq'); try { localStorage.setItem('ds_ofmaq_maq', E.maq); } catch (_) {} render(); return; }
@@ -88575,12 +88586,72 @@ window.__perTxt = function (p) {
     if (a.tipo === 'abrir_of') { fechar(); setTimeout(function () { try { if (window.editarOf) window.editarOf(a.id); else if (window.abrirOf) window.abrirOf(a.id); } catch (e) { narrar('Não consegui abrir a OF ' + a.of + ' (' + (e && e.message || e) + ').'); } }, 150); return; }
     if (a.tipo === 'imprimir_of') { try { if (typeof window.imprimirOF === 'function') window.imprimirOF(String(a.of)); else narrar('Não achei a impressão da ficha nesta tela — abra a OF e use Imprimir.'); } catch (e) { narrar('Não consegui abrir a impressão (' + (e && e.message || e) + ').'); } return; }
     if (a.tipo === 'concluir_of') { return enviar('concluir a OF ' + a.of, { reenvio: true }); }
+    if (a.tipo === 'pcp_of') return pcpExecutar(a);
+    if (a.tipo === 'fila_maq_of') return pcpMostrarFila(a);
     if (a.tipo === 'alterar_of') {
       ativ('Alterando a OF ' + a.of + ': ' + a.rotulo + ' → ' + a.para, 'run');
       return window.apiFetch('/api/ofs/' + encodeURIComponent(a.id) + (a.rota || ''), { method: 'PATCH', body: a.patch }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok || (j && j.ok === false)) throw new Error((j && j.error) || ('erro ' + r.status)); }); })
         .then(function () { ativ('OF ' + a.of + ' alterada', 'ok'); narrar('✅ Pronto: ' + a.rotulo + ' da OF ' + a.of + ' agora é ' + a.para + '. (antes: ' + (a.de || '—') + ')'); try { if (window.carregarOFs) window.carregarOFs(); } catch (_) {} })
         .catch(function (e) { narrar('⚠️ Não consegui alterar a OF ' + a.of + ': ' + (e && e.message || e) + '. Nada foi mudado.'); });
     }
+  }
+  // 07/12: PCP pelo Jarvis — grava máquina/dia/entrega/urgência e monta a sequência com a mesma fila da tela OFs por Máquina
+  function pcpApi() { return window.dsOfmaqApi || null; }
+  function pcpFmt(iso) { return iso ? String(iso).slice(8, 10) + '/' + String(iso).slice(5, 7) : '—'; }
+  function pcpNum(o) { return String(o.numero || o.of || o.of_num || ''); }
+  function pcpNovaOrdem(fila, sq) {
+    var ids = sq.ofs.map(function (x) { return x.id; });
+    var bloco = ids.map(function (id) { return fila.find(function (o) { return o.id === id; }); }).filter(Boolean);
+    var resto = fila.filter(function (o) { return ids.indexOf(o.id) < 0; });
+    var k = resto.length;
+    if (sq.modo === 'trocar') { var l2 = fila.slice(), x1 = l2.findIndex(function (o) { return o.id === ids[0]; }), x2 = l2.findIndex(function (o) { return o.id === ids[1]; }); if (x1 >= 0 && x2 >= 0) { var tt = l2[x1]; l2[x1] = l2[x2]; l2[x2] = tt; } return { lista: l2, faltam: ids.filter(function (id) { return !l2.some(function (o) { return o.id === id; }); }) }; }
+    if (sq.modo === 'bloco') { var i0 = fila.findIndex(function (o) { return ids.indexOf(o.id) >= 0; }); k = i0 < 0 ? resto.length : fila.slice(0, i0).filter(function (o) { return ids.indexOf(o.id) < 0; }).length; }
+    else if (sq.modo === 'pos') k = Math.max(0, Math.min(resto.length, (Number(sq.pos) || 1) - 1));
+    else if ((sq.modo === 'depois' || sq.modo === 'antes') && sq.ancora) { var ia = resto.findIndex(function (o) { return o.id === sq.ancora.id; }); k = ia < 0 ? resto.length : ia + (sq.modo === 'depois' ? 1 : 0); }
+    return { lista: resto.slice(0, k).concat(bloco).concat(resto.slice(k)), faltam: ids.filter(function (id) { return !bloco.some(function (o) { return o.id === id; }); }) };
+  }
+  function pcpExecutar(a) {
+    var passos = a.passos || [], feitos = [], i = 0;
+    ativ('PCP: alterando ' + (a.resumo || 'OFs'), 'run');
+    function prox() {
+      if (i >= passos.length) return Promise.resolve();
+      var p = passos[i++];
+      return window.apiFetch('/api/ofs/' + encodeURIComponent(p.id) + (p.rota || ''), { method: 'PATCH', body: p.patch }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok || (j && j.ok === false)) throw new Error('OF ' + p.of + ': ' + ((j && j.error) || ('erro ' + r.status))); feitos.push(p.of); }); }).then(prox);
+    }
+    return prox().then(function () {
+      var api = pcpApi();
+      if (!a.seq) { if (api) return api.carregar(); try { if (window.carregarOFs) return window.carregarOFs({ forcar: true }); } catch (_) {} return null; }
+      if (!api) throw new Error('a tela OFs por Máquina ainda não carregou — abra ela uma vez e peça de novo a sequência');
+      return api.carregar().then(function () {
+        var fila = api.fila(a.seq.maquina), r = pcpNovaOrdem(fila, a.seq);
+        if (r.faltam.length === a.seq.ofs.length) throw new Error('não achei essas OFs na fila da ' + a.seq.maquina);
+        return Promise.resolve(api.salvarSeq(a.seq.maquina, r.lista)).then(function () {
+          var f2 = api.fila(a.seq.maquina);
+          a.__posicoes = a.seq.ofs.map(function (x) { var p = f2.findIndex(function (o) { return o.id === x.id; }); return x.of + (p >= 0 ? ' em ' + (p + 1) + 'º' : ' (fora da fila)'); });
+          a.__fixas = f2.filter(function (o) { return api.fixa(o); }).length;
+        });
+      });
+    }).then(function () {
+      try { var api2 = pcpApi(); if (api2) api2.render(); } catch (_) {}
+      ativ('PCP alterado', 'ok');
+      narrar('✅ Pronto' + (feitos.length ? ': OF ' + feitos.filter(function (x, k) { return feitos.indexOf(x) === k; }).join(', ') + ' alterada' + (feitos.length > 1 ? 's' : '') : '') + '.'
+        + (a.__posicoes ? '\n📋 Fila da ' + a.seq.maquina + ': ' + a.__posicoes.join(', ') + (a.__fixas ? ' (as ' + a.__fixas + ' urgentes/em produção ficam no topo)' : '') + '.' : ''));
+    }).catch(function (e) {
+      narrar('⚠️ Travei: ' + (e && e.message || e) + '.' + (feitos.length ? ' Já tinha gravado: OF ' + feitos.join(', ') + '.' : ' Nada foi mudado.'));
+    });
+  }
+  function pcpMostrarFila(a) {
+    var api = pcpApi(); if (!api) return narrar('A tela OFs por Máquina ainda não carregou — abra ela uma vez e me peça de novo.');
+    return api.carregar().then(function () {
+      var m = api.nomeMaq(a.maquina), l = api.fila(m);
+      if (a.dia) l = l.filter(function (o) { return api.diaDe(o) === a.dia; });
+      if (!l.length) return narrar('A fila da ' + m + (a.dia ? ' em ' + pcpFmt(a.dia) : '') + ' está vazia.');
+      var hoje = new Date(); var hj = hoje.getFullYear() + '-' + String(hoje.getMonth() + 1).padStart(2, '0') + '-' + String(hoje.getDate()).padStart(2, '0');
+      narrar('📋 Fila da ' + m + (a.dia ? ' em ' + pcpFmt(a.dia) : '') + ' — ' + l.length + ' OF' + (l.length > 1 ? 's' : '') + ':\n' + l.slice(0, 40).map(function (o, i) {
+        var ent = String(o.ent || o.data_entrega || '').slice(0, 10), u = o.urg === true || o.urgente === true || o.urg === 'true';
+        return (i + 1) + '. OF ' + pcpNum(o) + ' · ' + (o.cliNome || o.cliente_nome || o.cliente || '—') + ' · ' + (Number(o.qtd || o.quantidade) || 0).toLocaleString('pt-BR') + ' cx · dia ' + pcpFmt(api.diaDe(o)) + ' · entrega ' + pcpFmt(ent) + (u ? ' · 🔥' : (ent && ent < hj ? ' · ⚠️ atrasada' : '')) + (/produ/i.test(String(o.status || '')) ? ' · ▶ em produção' : '');
+      }).join('\n') + (l.length > 40 ? '\n…e mais ' + (l.length - 40) : '') + '\n💬 Ex.: "a ' + pcpNum(l[l.length - 1]) + ' primeiro", "' + (l[1] ? pcpNum(l[1]) + ' depois da ' + pcpNum(l[0]) : pcpNum(l[0]) + ' para IMP 02 dia 10') + '".');
+    }).catch(function (e) { narrar('⚠️ Não consegui ler a fila: ' + (e && e.message || e)); });
   }
   function executar(k, ok) {
     var a = S.acoes[k]; S.hist.forEach(function (m) { if (m.acaoIdx === k) m.feito = true; });
@@ -89538,27 +89609,15 @@ window.__perTxt = function (p) {
   function acaoOFPorFrase(q) {
     var s = nrm(q); if (/\b(como|onde)\b/.test(s)) return false;
     var nums = ofsDaFrase(s), maq = maqDaFrase(s), dia = diaDaFrase(s);
-    // fila da máquina: "a fila da IMP 3 amanhã é 5722, 5721 e 5700" / "coloca na IMP 3 amanhã as OFs 5722 5721"
-    var ehFila = /\b(fila|sequencia|ordem)\b/.test(s) && maq && nums.length >= 1 && /\b(e|sao|vai ser|vao ser|fica|ficam|coloca|organiza|monta|:)\b/.test(s);
-    if (ehFila || (maq && nums.length >= 2 && /\b(coloca|poe|organiza|monta|programa)\b/.test(s))) {
-      Promise.all(nums.map(buscarOF)).then(function (ofs) {
-        var ok = ofs.filter(Boolean), falta = nums.filter(function (n, i) { return !ofs[i]; });
-        if (!ok.length) return narrar('Não achei essas OFs.');
-        confirmarEExecutar('Vou montar a fila da ' + maq + (dia ? ' para ' + dataTxt(dia) : '') + ' nesta ordem: ' + ok.map(function (o) { return o.of + ' (' + o.cliente + ')'; }).join(', ') + (falta.length ? '. Não achei: ' + falta.join(', ') : '') + '. Posso fazer?', function () {
-          return ok.reduce(function (p, o) { return p.then(function () { var maqs = Array.isArray(o.maq) ? o.maq : []; var nova = [maq].concat(maqs.filter(function (x) { return x && x !== maq; }).slice(1)); var c = { maquina_agendada: maq, maq: nova }; if (dia) { c.dia_programacao = dia; c.data_agendamento = dia; } return patchOF(o.id, c); }); }, Promise.resolve())
-            .then(function () { return window.apiFetch('/api/ofmaq/sequencia', { method: 'POST', body: { maquina: maq, ordem: ok.map(function (o) { return o.id; }) } }); })
-            .then(function () { return '✅ Fila da ' + maq + ' montada com ' + ok.length + ' OF' + (ok.length > 1 ? 's' : '') + '.'; });
-        });
-      });
-      return true;
-    }
+    // 07/12: fila/sequência, máquina, dia e urgência agora são do PCP do Jarvis no servidor (mostra atual × novo e usa a fila da tela)
     if (!nums.length) return false;
     var umaOF = function (cb) { Promise.all(nums.map(buscarOF)).then(function (ofs) { var ok = ofs.filter(Boolean); if (!ok.length) return narrar('Não achei a OF ' + nums.join(', ') + '.'); cb(ok); }); };
     var lst = function (ofs) { return ofs.map(function (o) { return o.of + ' (' + o.cliente + ')'; }).join(', '); };
     if (/\bcancel\w*\b/.test(s) && !/\bnao cancel/.test(s)) { umaOF(function (ofs) { confirmarEExecutar('Vou CANCELAR a OF ' + lst(ofs) + '. Ela sai da produção. Confirma?', function () { return ofs.reduce(function (p, o) { return p.then(function () { return patchOF(o.id, { status: 'Cancelada', deleted_at: new Date().toISOString() }).then(function () { return window.apiFetch('/api/historico_acoes', { method: 'POST', body: { tipo_acao: 'cancelar_of', descricao: 'OF #' + o.of + ' cancelada pelo Jarvis', usuario: nomeUser() || 'Jarvis' } }).catch(function () {}); }); }); }, Promise.resolve()).then(function () { return '✅ OF ' + ofs.map(function (o) { return o.of; }).join(', ') + ' cancelada.'; }); }); }); return true; }
     if (/\bpassou\b|\bja passou\b|\bpassaram\b/.test(s) && !/\bpassa (para|pra)\b/.test(s)) { umaOF(function (ofs) { confirmarEExecutar('Vou marcar que a OF ' + lst(ofs) + ' passou' + (maq ? ' na ' + maq : ' na máquina atual') + '. Confirma?', function () { return ofs.reduce(function (p, o) { return p.then(function () { return window.apiFetch('/api/ofs/' + encodeURIComponent(o.id) + '/passou-maquina', { method: 'POST', body: maq ? { maquina_nome: maq } : {} }).then(function (r) { if (!r.ok) throw new Error('erro ' + r.status); }); }); }, Promise.resolve()).then(function () { return '✅ Marquei que passou.'; }); }); }); return true; }
-    if (/\burgent/.test(s) && /\b(marca|deixa|coloca|e|fica)\b/.test(s)) { var tira = /\b(tira|desmarca|nao e|nao)\b.*urgent/.test(s); umaOF(function (ofs) { confirmarEExecutar((tira ? 'Vou tirar o urgente da OF ' : 'Vou marcar como urgente a OF ') + lst(ofs) + '. Confirma?', function () { return ofs.reduce(function (p, o) { return p.then(function () { return patchOF(o.id, { urgente: !tira, urg: !tira }); }); }, Promise.resolve()).then(function () { return '✅ Feito.'; }); }); }); return true; }
+    // (urgência: servidor)
     var mAlt = s.match(/\b(?:altera|alterar|muda|mudar|troca|trocar|corrige|corrigir|atualiza|coloca|poe)\b.*?\b(entrega|data de entrega|quantidade|qtd|valor|preco|valor unitario|observacao|obs|produto|descricao)\b.*?\b(?:para|pra|como|em)\s+(.+)$/);
+    if (mAlt && (/entrega/.test(mAlt[1]) || maq || /urgent/.test(s))) mAlt = null; // 07/12: entrega/máquina/urgência → PCP do servidor
     if (mAlt) {
       var campo = mAlt[1], val = mAlt[2].trim(), corpo = null, fala = '';
       if (/entrega/.test(campo)) { var d0 = dataDe(val); if (d0) { corpo = { data_entrega: d0, ent: d0 }; fala = 'a entrega para ' + dataTxt(d0); } }
@@ -89570,15 +89629,7 @@ window.__perTxt = function (p) {
       umaOF(function (ofs) { confirmarEExecutar('Vou mudar ' + fala + ' na OF ' + lst(ofs) + '. Confirma?', function () { return ofs.reduce(function (p, o) { return p.then(function () { var c = Object.assign({}, corpo); if (c.qtd && o.vlunit) c.valor_total = c.qtd * o.vlunit; return patchOF(o.id, c); }); }, Promise.resolve()).then(function () { return '✅ Alterado.'; }); }); });
       return true;
     }
-    // mover de dia e/ou máquina
-    if ((dia || maq) && /\b(passa|passar|muda|mudar|troca|trocar|joga|jogar|coloca|colocar|move|mover|transfere|programa|agenda|leva|poe|bota)\b/.test(s)) {
-      umaOF(function (ofs) {
-        confirmarEExecutar('Vou passar a OF ' + lst(ofs) + (maq ? ' para a ' + maq : '') + (dia ? (maq ? ' no dia ' : ' para o dia ') + dataTxt(dia) : '') + '. Confirma?', function () {
-          return ofs.reduce(function (p, o) { return p.then(function () { var c = {}; if (dia) { c.dia_programacao = dia; c.data_agendamento = dia; } if (maq) { var maqs = Array.isArray(o.maq) ? o.maq : []; c.maquina_agendada = maq; c.maq = [maq].concat(maqs.slice(1).filter(function (x) { return x && x !== maq; })); } return patchOF(o.id, c); }); }, Promise.resolve()).then(function () { return '✅ Pronto, mudei.'; });
-        });
-      });
-      return true;
-    }
+    // mover de dia e/ou máquina: servidor (PCP do Jarvis)
     return false;
   }
 

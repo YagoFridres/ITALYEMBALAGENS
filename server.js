@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261207093115';
-const SW_RUNTIME_VERSION = '20261207093115';
+const PATCH_RUNTIME_VERSION = '20261207095845';
+const SW_RUNTIME_VERSION = '20261207095845';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36945,6 +36945,187 @@ JARVIS_FERRAMENTAS.push(
   { nome: 'cliches_reaproveitar', modulo: 'Estoque de clichês', financeiro: false, descricao: 'Clichês do estoque que podem ser reaproveitados para um cliente, nome/produto ou medida parecida (±20 mm).', parametros: { type: 'object', properties: { cliente: { type: 'string' }, texto: { type: 'string' }, medida: { type: 'string', description: 'ex.: 100x175' } } }, executar: (a) => _jvCliches(a) }
 );
 
+// ================= 07/12: PCP pelo Jarvis — OFs por Máquina =================
+// Entende: mudar máquina, dia (na máquina) ou entrega, urgência, sequência/fila — de uma ou várias OFs, juntos ou separados.
+// Sempre PROPÕE (atual × novo) e só grava depois do "sim"; quem grava é a tela (mesmos endpoints e a mesma fila da tela OFs por Máquina).
+const _JV_PCP_MAQS = ['IMP 01', 'IMP 02', 'IMP 03', 'IMP 04', 'IMP 05', 'Riscador', 'CORTE VINCO ROTATIVA'];
+const _JV_NUM_PAL = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5 };
+function _jvPcpUtil(iso) { const d = new Date(iso + 'T12:00:00'); while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1); return d.toISOString().slice(0, 10); }
+function _jvPcpAntUtil(iso) { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() - 1); while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() - 1); return d.toISOString().slice(0, 10); }
+function _jvPcpSemana(iso) { return ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][new Date(iso + 'T12:00:00').getDay()]; }
+function _jvPcpDataTxt(iso) { return iso ? _jlData(iso).slice(0, 5) + ' (' + _jvPcpSemana(iso) + ')' : '—'; }
+// máquinas citadas, na ordem em que aparecem (com a posição no texto)
+function _jvPcpMaquinas(nn) {
+  const out = []; const s = ' ' + nn + ' ';
+  const re = /\b(?:imp(?:ressora)?|maquina|maq)\s*(?:n(?:umero)?\s*)?0?([1-5]|um|uma|dois|duas|tres|quatro|cinco)\b/g; let m;
+  while ((m = re.exec(s))) { const k = /^\d$/.test(m[1]) ? Number(m[1]) : _JV_NUM_PAL[m[1]]; out.push({ i: m.index, maq: 'IMP 0' + k }); }
+  const re2 = /\b(riscador|rotativa|corte\s*(?:e\s*)?vinco)\b/g;
+  while ((m = re2.exec(s))) out.push({ i: m.index, maq: /riscador/.test(m[1]) ? 'Riscador' : 'CORTE VINCO ROTATIVA' });
+  return out.sort((a, b) => a.i - b.i).map((x) => Object.assign(x, { antes: s.slice(Math.max(0, x.i - 7), x.i) }));
+}
+function _jvPcpDestino(maqs) { if (!maqs.length) return null; const p = maqs.filter((x) => /\b(para|pra|pro|na|no|em|p)\s*$/.test(x.antes)); return (p.length ? p[p.length - 1] : maqs[maqs.length - 1]).maq; }
+// números de OF (3 a 6 dígitos), sem confundir com datas, máquinas e quantidades
+function _jvPcpNumeros(perg) {
+  let s = _jvNorm(perg).replace(/\b\d{1,2}\s*[\/.-]\s*\d{1,2}(?:\s*[\/.-]\s*\d{2,4})?\b/g, ' ').replace(/(\d)\.(\d{3})\b/g, '$1$2');
+  s = s.replace(/\b(?:imp(?:ressora)?|maquina|maq)\s*(?:n(?:umero)?\s*)?0?\d\b/g, ' ').replace(/\b\d+\s*(?:caixas?|cx|un|unidades|pecas|chapas|mm|cm|min|minutos|horas?|%)\b/g, ' ').replace(/\b(?:dia|dias|em|dentro de)\s+\d{1,2}\b/g, ' ');
+  const l = []; (s.match(/\b\d{3,6}\b/g) || []).forEach((x) => { if (!l.includes(x) && !/^20\d\d$/.test(x)) l.push(x); });
+  return l;
+}
+async function _jvPcpBuscarOfs(nums) {
+  if (!nums.length) return { achadas: [], faltam: [] };
+  const lista = nums.map((n) => `"${n}"`).join(',');
+  const { data } = await supabase.from('ofs').select('id,of,numero,status,cliNome,cliente_nome,descricao,produto,qtd,quantidade,data_entrega,ent,dia_programacao,data_programada,maquina_atual,maquina,maquina_agendada,maq,fluxo_maquinas,maquina_atual_index,passou_maquina,urgente,urg,sem_papel,previsao_entrega_papel,deleted_at,empNome')
+    .or(`of.in.(${lista}),numero.in.(${lista})`).limit(60);
+  const achadas = [], faltam = [], ambiguas = [];
+  nums.forEach((n) => {
+    let l = (data || []).filter((o) => String(o.of || o.numero || '').replace(/\D/g, '') === n && !o.deleted_at);
+    const ab = l.filter((o) => !/conclu|cancel|pedido pronto|despach|entreg|finaliz|faturad/i.test(String(o.status || '')));
+    if (ab.length) l = ab;
+    if (!l.length) faltam.push(n); else if (l.length > 1 && ab.length > 1) ambiguas.push({ n, l }); else achadas.push(l[0]);
+  });
+  return { achadas, faltam, ambiguas };
+}
+function _jvPcpArr(v) { if (Array.isArray(v)) return v; if (typeof v === 'string' && v.trim()) { try { const p = JSON.parse(v); return Array.isArray(p) ? p : [p]; } catch (_) { return v.split(',').map((x) => x.trim()).filter(Boolean); } } return v ? [v] : []; }
+function _jvPcpNomeMaq(x) { return String(x && typeof x === 'object' ? (x.nome || x.col || x.maquina || x.name || '') : (x || '')).trim(); }
+function _jvPcpMaqDaOf(o) { // igual à tela OFs por Máquina
+  const fl = _jvPcpArr(o.fluxo_maquinas).map(_jvPcpNomeMaq).filter(Boolean);
+  if (fl.length > 1) { let ix = Math.trunc(Number(o.maquina_atual_index) || 0); ix = Math.max(0, Math.min(fl.length - 1, ix)); return fl[ix]; }
+  const c = [o.maquina_atual, o.maquina, o.maquina_agendada].map(_jvPcpNomeMaq).filter(Boolean).map((x) => x.split(/\s*,\s*/)[0]);
+  if (c.length) return c[0]; const a = _jvPcpArr(o.maq); return a.length ? _jvPcpNomeMaq(a[0]) : '';
+}
+function _jvPcpDiaDaOf(o, hoje) { // dia em que a OF aparece na tela (sem o roteiro de entregas, que é calculado na tela)
+  const man = String(o.dia_programacao || o.data_programada || '').slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(man) && man >= hoje) return { d: _jvPcpUtil(man), fonte: 'marcado' };
+  const e = String(o.data_entrega || o.ent || '').slice(0, 10);
+  let d = /^\d{4}-\d{2}-\d{2}$/.test(e) ? _jvPcpAntUtil(e) : hoje; if (d < hoje) d = _jvPcpUtil(hoje);
+  return { d, fonte: 'pela entrega' };
+}
+function _jvPcpUrg(o) { const u = o.urg != null ? o.urg : o.urgente; return u === true || u === 1 || u === '1' || u === 'true'; }
+// patch da troca de máquina — igual ao "Mover de máquina" da tela (troca só a etapa atual do fluxo)
+function _jvPcpPatchMaquina(o, nova) {
+  const idx0 = Math.trunc(Number(o.maquina_atual_index) || 0), fl = _jvPcpArr(o.fluxo_maquinas != null ? o.fluxo_maquinas : o.maq);
+  const idx = fl.length ? Math.max(0, Math.min(idx0, fl.length - 1)) : 0;
+  const flNovo = (fl.length ? fl.slice() : [nova]).map((it, p) => (p !== idx ? it : (it && typeof it === 'object' && !Array.isArray(it) ? Object.assign({}, it, { nome: nova, maquina: nova, name: nova }) : nova)));
+  return { maquina: nova, maq: [nova], maquina_agendada: nova, fluxo_maquinas: flNovo, maquina_atual_index: idx, sem_papel: o.sem_papel === true || o.sem_papel === 'true' };
+}
+// o que a frase pede
+function _jvPcpLer(perg, nn, hoje) {
+  const s0 = _jvNorm(perg);
+  const maqs = _jvPcpMaquinas(nn), destino = _jvPcpDestino(maqs);
+  const nums = _jvPcpNumeros(perg);
+  const ehEntrega = /\b(entrega|prazo de entrega|data de entrega|entregar)\b/.test(nn);
+  const temDataTxt = /\b(hoje|amanha|depois de amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo)\b/.test(nn) || /\bdia\s+\d{1,2}\b/.test(nn) || /\b\d{1,2}\s*[\/.-]\s*\d{1,2}\b/.test(s0) || /\b\d{1,2}\s+de\s+[a-z]{3,}/.test(nn);
+  const data = temDataTxt ? _jvDataFalada(s0, hoje) : null;
+  let urg = null;
+  if (/\b(nao (e |eh |esta |fica )?(mais )?urgente|tira\w* (a |o )?urgen\w*|desmarc\w* (a |o |como )?urgen\w*|sem urgencia|remove\w* (a )?urgen\w*|normal)\b/.test(nn)) urg = false;
+  else if (/\burgent\w*\b/.test(nn) && !/\burgente ou nao\b/.test(nn)) urg = true;
+  const querMaq = /\b(maquina|maq)\b/.test(nn) && !destino, querDia = /\b(dia|data)\b/.test(nn) && !data;
+  // sequência / posição
+  let seq = null; const pos = nn.match(/\b(?:em|na|no|para|pra)?\s*(\d{1,2}|primeir\w*|segund\w*|terceir\w*|quart\w*|quint\w*)\s*(?:o|a|º|ª)?\s*(?:lugar|posicao|da fila)\b/) || nn.match(/\bposicao\s+(\d{1,2})\b/);
+  const ord = { primeir: 1, segund: 2, terceir: 3, quart: 4, quint: 5 };
+  const nPos = pos ? (/^\d+$/.test(pos[1]) ? Number(pos[1]) : ord[Object.keys(ord).find((k) => pos[1].startsWith(k))]) : null;
+  const rel = nn.match(/\b(depois|antes|atras|na frente)\s+(?:da|do|de)\s+(?:of\s*)?(\d{3,6})\b/);
+  if (nPos) seq = { modo: 'pos', pos: nPos };
+  else if (rel) seq = { modo: /depois|atras/.test(rel[1]) ? 'depois' : 'antes', ancora: rel[2] };
+  else if (/\b(primeir[oa]|no topo|pro topo|para o topo|na frente|comeco da fila|inicio da fila|furar a fila|antes de todas)\b/.test(nn)) seq = { modo: 'pos', pos: 1 };
+  else if (/\b(por ultimo|no fim|no final|fim da fila|final da fila|depois de todas|ultima)\b/.test(nn)) seq = { modo: 'fim' };
+  else if (nums.length === 2 && /\b(troc\w*|invert\w*|inverte)\b/.test(nn) && /\b(com|de lugar|posic\w*|ordem)\b/.test(nn) && !destino && !data) seq = { modo: 'trocar' };
+  else if (nums.length >= 2 && /\b(sequencia|seguida|ordem|fila|depois|primeiro|seguinte|nessa ordem|nesta ordem)\b/.test(nn)) seq = { modo: 'bloco' };
+  if (seq && seq.ancora) { const i = nums.indexOf(seq.ancora); if (i >= 0) nums.splice(i, 1); }
+  const verbo = /\b(mud\w*|alter\w*|troc\w*|pass\w*|coloc\w*|poe|por|bota\w*|jog\w*|mov\w*|transfer\w*|program\w*|agend\w*|reagend\w*|lev\w*|deix\w*|quero|marc\w*|desmarc\w*|tira\w*|organiz\w*|mont\w*|sequenc\w*|orden\w*|faz|fazer|prioriz\w*|adiant\w*|antecip\w*|adi\w*)\b/.test(nn);
+  const verFila = !nums.length && destino && /\b(fila|sequencia|ordem|programacao|programado|o que tem|quais ofs|que ofs|ofs da|ofs na|ofs no|tem na|tem no)\b/.test(nn) && !/\b(quanto|valor|fatur|vend)\w*/.test(nn);
+  return { maqs, destino, nums, ehEntrega, data, urg, seq, verbo, querMaq, querDia, verFila };
+}
+function _jvPcpOfTxt(o) { return `OF ${o.of || o.numero} · ${o.cliNome || o.cliente_nome || '—'}${Number(o.qtd || o.quantidade) ? ' · ' + _jlN(Number(o.qtd || o.quantidade)) + ' cx' : ''}`; }
+async function _jvRotaPcp(perg, nn, ctx, c, fim) {
+  const hoje = c.hoje; const L = _jvPcpLer(perg, nn, hoje);
+  const pend = ctx.pcpPend && Date.now() - ctx.pcpPend.t < 10 * 60000 ? ctx.pcpPend : null;
+  // ver a fila de uma máquina (a tela calcula a ordem exata)
+  if (L.verFila && !L.verbo) {
+    c.usadas.push('pcp_fila'); const dia = L.data || null;
+    return fim(`📋 Abrindo a fila da ${L.destino}${dia ? ' para ' + _jvPcpDataTxt(dia) : ''}…`, { acoes: [{ direta: true, tipo: 'fila_maq_of', maquina: L.destino, dia }] });
+  }
+  let nums = L.nums.slice();
+  const pedeAlgo = L.destino || L.data || L.urg != null || L.seq || L.querMaq || L.querDia;
+  // continuação: "IMP 02 dia 10" depois de eu ter perguntado
+  if (!nums.length && pend && pedeAlgo) nums = pend.nums.slice();
+  // "ela"/"essa OF" = a OF que está em foco
+  if (!nums.length && ctx.ofFoco && Date.now() - (ctx.ofFoco.t || 0) < 10 * 60000 && pedeAlgo && L.verbo && /\b(ela|essa|esta|dessa|desta|nela|a of|essa of)\b/.test(nn)) nums = [String(ctx.ofFoco.of).replace(/\D/g, '')];
+  if (!nums.length) return null;
+  if (!pedeAlgo) return null;
+  // sem verbo vale o jeito curto ("OF 5738 IMP 01 dia 10 urgente"), mas não pergunta nem frase sobre situação
+  if (!L.verbo && !(pend && !L.nums.length)) {
+    const pergunta = /\?\s*$/.test(String(perg).trim()) || /^(qual|quais|quando|quanto|onde|por que|porque|o que|como|sera)\b/.test(nn) || /\b(esta|ta|tem|foi|era|ficou|vai|atrasad\w*|entregue|pronta|status|situacao|sabe)\b/.test(nn);
+    if (pergunta) return null;
+  }
+  const quer = { maq: L.destino, dia: L.ehEntrega ? null : L.data, ent: L.ehEntrega ? L.data : null, urg: L.urg, seq: L.seq };
+  if (pend && !L.nums.length) { // completa o que faltava
+    if (!quer.maq && pend.parcial && pend.parcial.maq) quer.maq = pend.parcial.maq;
+    if (!quer.dia && pend.parcial && pend.parcial.dia) quer.dia = pend.parcial.dia;
+    if (quer.urg == null && pend.parcial && pend.parcial.urg != null) quer.urg = pend.parcial.urg;
+  }
+  const faltaMaq = (L.querMaq || (pend && pend.querMaq)) && !quer.maq, faltaDia = (L.querDia || (pend && pend.querDia)) && !quer.dia && !quer.ent;
+  const { achadas, faltam, ambiguas } = await _jvPcpBuscarOfs(nums); c.usadas.push('pcp');
+  if (ambiguas && ambiguas.length) return fim(`⚠️ O número ${ambiguas.map((a) => a.n).join(', ')} está aberto em mais de uma empresa (${ambiguas[0].l.map((o) => o.empNome || '—').join(' / ')}). Abra pela tela ou me diga o cliente.`);
+  if (!achadas.length) return fim(`Não achei ${faltam.length > 1 ? 'as OFs ' : 'a OF '}${faltam.join(', ')}. Confere o número?`);
+  const fechadas = achadas.filter((o) => /conclu|cancel|pedido pronto|despach|entreg|finaliz|faturad/i.test(String(o.status || '')));
+  const ofs = achadas.filter((o) => !fechadas.includes(o));
+  if (!ofs.length) return fim(`A OF ${fechadas.map((o) => o.of).join(', ')} está ${String(fechadas[0].status).toLowerCase()} — não entra mais na fila das máquinas.`);
+  if (ofs.length === 1) { const o = ofs[0]; ctx.ofFoco = { t: Date.now(), id: o.id, of: String(o.of), entrega: String(o.data_entrega || o.ent || '').slice(0, 10), maquinas: _jvPcpMaqDaOf(o), urgente: _jvPcpUrg(o), obs: o.obs }; }
+  if (faltaMaq || faltaDia) {
+    ctx.pcpPend = { t: Date.now(), nums: ofs.map((o) => String(o.of)), querMaq: faltaMaq, querDia: faltaDia, parcial: { maq: quer.maq, dia: quer.dia, urg: quer.urg } };
+    const a = ofs.map((o) => { const dd = _jvPcpDiaDaOf(o, hoje); return `• ${_jvPcpOfTxt(o)} — hoje na ${_jvPcpMaqDaOf(o) || '—'}, dia ${_jvPcpDataTxt(dd.d)}${dd.fonte === 'pela entrega' ? ' (pela entrega ' + _jlData(o.data_entrega || o.ent).slice(0, 5) + ')' : ''}${_jvPcpUrg(o) ? ' · 🔥 urgente' : ''}`;
+    }).join('\n');
+    const ex = [faltaMaq ? 'IMP 02' : '', faltaDia ? 'dia ' + Number(_jvPcpUtil(_jlSomaDias(hoje, 2)).slice(8, 10)) : '', 'urgente'].filter(Boolean).join(' ');
+    return fim(`${a}\n${faltaMaq && faltaDia ? 'Para qual máquina e qual dia?' : faltaMaq ? 'Para qual máquina? (IMP 01 a IMP 05, Riscador ou Rotativa)' : 'Para qual dia?'} Ex.: "${ex}" (urgente só se for).`);
+  }
+  ctx.pcpPend = null;
+  // monta a proposta
+  const passos = [], linhas = [], avisos = [];
+  ofs.forEach((o) => {
+    const maqAt = _jvPcpMaqDaOf(o), dd = _jvPcpDiaDaOf(o, hoje), ent = String(o.data_entrega || o.ent || '').slice(0, 10), u = _jvPcpUrg(o);
+    const patch = {}, ls = [];
+    if (o.passou_maquina === true || o.passou_maquina === 'true') avisos.push(`A OF ${o.of} já passou pela máquina — mudar a máquina põe ela de volta numa fila.`);
+    if (quer.maq && quer.maq.toUpperCase() !== String(maqAt).toUpperCase()) { Object.assign(patch, _jvPcpPatchMaquina(o, quer.maq)); ls.push(`Máquina: ${maqAt || '—'} → ${quer.maq}`); }
+    else if (quer.maq) ls.push(`Máquina: já está na ${maqAt}`);
+    if (quer.dia) {
+      const d = _jvPcpUtil(quer.dia); if (d !== quer.dia) avisos.push(`${_jlData(quer.dia)} cai no fim de semana — usei ${_jvPcpDataTxt(d)}.`);
+      if (d < hoje) return avisos.push(`OF ${o.of}: ${_jlData(d)} já passou — não mudei o dia.`);
+      if (d !== dd.d || dd.fonte !== 'marcado') { patch.dia_programacao = d; patch.data_agendamento = d; ls.push(`Dia na máquina: ${_jvPcpDataTxt(dd.d)}${dd.fonte === 'pela entrega' ? ' (calculado pela entrega)' : ''} → ${_jvPcpDataTxt(d)}`); }
+      else ls.push(`Dia na máquina: já está em ${_jvPcpDataTxt(d)}`);
+      if (ent && d > ent) avisos.push(`OF ${o.of}: o dia ${_jvPcpDataTxt(d)} fica DEPOIS da entrega (${_jlData(ent)}).`);
+      const pp = String(o.previsao_entrega_papel || '').slice(0, 10); if (pp && d < pp) avisos.push(`OF ${o.of}: o papel está previsto para ${_jlData(pp)} (depois desse dia).`);
+    }
+    if (quer.ent) { if (quer.ent !== ent) { patch.data_entrega = quer.ent; patch.ent = quer.ent; patch.motivo = 'Alterado pelo Jarvis a pedido do usuário'; ls.push(`Entrega: ${_jlData(ent)} → ${_jlData(quer.ent)}`); } else ls.push(`Entrega: já é ${_jlData(ent)}`); }
+    if (patch.maquina && !patch.motivo) patch.motivo = 'Alterado pelo Jarvis a pedido do usuário';
+    if (Object.keys(patch).length) passos.push({ id: o.id, of: String(o.of), patch, rota: '' });
+    if (quer.urg != null) { if (quer.urg !== u) { passos.push({ id: o.id, of: String(o.of), patch: { urgente: quer.urg }, rota: '/urgente' }); ls.push(`Urgência: ${u ? '🔥 urgente' : 'normal'} → ${quer.urg ? '🔥 URGENTE (vai para o topo da fila)' : 'normal'}`); } else ls.push(`Urgência: já está ${u ? 'urgente' : 'normal'}`); }
+    linhas.push(`• ${_jvPcpOfTxt(o)}\n   ` + (ls.length ? ls.join('\n   ') : 'nada a mudar'));
+  });
+  // sequência
+  let seq = null;
+  if (quer.seq) {
+    const maqSeq = quer.maq || (() => { const ms = [...new Set(ofs.map(_jvPcpMaqDaOf))]; return ms.length === 1 ? ms[0] : null; })();
+    if (!maqSeq) return fim(`Essas OFs estão em máquinas diferentes (${ofs.map((o) => o.of + ' na ' + _jvPcpMaqDaOf(o)).join(', ')}). Em qual máquina monto a sequência? Ex.: "na IMP 02".`, (ctx.pcpPend = { t: Date.now(), nums: ofs.map((o) => String(o.of)), querMaq: true, querDia: false, parcial: { dia: quer.dia, urg: quer.urg } }, {}));
+    if (!quer.maq) ofs.forEach((o) => { if (String(_jvPcpMaqDaOf(o)).toUpperCase() !== maqSeq.toUpperCase()) { passos.push({ id: o.id, of: String(o.of), patch: Object.assign(_jvPcpPatchMaquina(o, maqSeq), { motivo: 'Alterado pelo Jarvis a pedido do usuário' }), rota: '' }); } });
+    let anc = null;
+    if (quer.seq.ancora) { const r = await _jvPcpBuscarOfs([quer.seq.ancora]); anc = r.achadas[0] || null; if (!anc) return fim(`Não achei a OF ${quer.seq.ancora} para usar de referência.`); if (String(_jvPcpMaqDaOf(anc)).toUpperCase() !== maqSeq.toUpperCase()) return fim(`A OF ${anc.of} está na ${_jvPcpMaqDaOf(anc)}, não na ${maqSeq}. Quer que eu passe a ${ofs.map((o) => o.of).join(', ')} para a ${_jvPcpMaqDaOf(anc)}?`); }
+    seq = { maquina: maqSeq, ofs: ofs.map((o) => ({ id: o.id, of: String(o.of) })), modo: quer.seq.modo, pos: quer.seq.pos || null, ancora: anc ? { id: anc.id, of: String(anc.of) } : null };
+    const desc = seq.modo === 'bloco' ? 'nessa ordem: ' + seq.ofs.map((x) => x.of).join(' → ') + ' (juntas, no lugar da primeira delas na fila)'
+      : seq.modo === 'pos' ? (seq.ofs.length > 1 ? seq.ofs.map((x) => x.of).join(' → ') + ' a partir do ' : seq.ofs[0].of + ' no ') + seq.pos + 'º lugar'
+      : seq.modo === 'trocar' ? 'troca de lugar ' + seq.ofs[0].of + ' ↔ ' + seq.ofs[1].of
+      : seq.modo === 'fim' ? seq.ofs.map((x) => x.of).join(' → ') + ' no fim da fila'
+      : seq.ofs.map((x) => x.of).join(' → ') + (seq.modo === 'depois' ? ' logo depois da ' : ' logo antes da ') + seq.ancora.of;
+    linhas.push(`• Sequência na ${maqSeq}: ${desc}. As outras OFs da fila continuam na ordem delas.`);
+    if (ofs.some(_jvPcpUrg) && !(quer.urg === false)) avisos.push('OF urgente fica sempre no topo da fila (a tela não deixa ela abaixo das outras).');
+  }
+  if (faltam.length) avisos.push(`Não achei: ${faltam.join(', ')}.`);
+  if (fechadas.length) avisos.push(`Ignorei a OF ${fechadas.map((o) => o.of + ' (' + String(o.status).toLowerCase() + ')').join(', ')}.`);
+  if (!passos.length && !seq) return fim(`Nada a mudar:\n${linhas.join('\n')}${avisos.length ? '\n⚠️ ' + avisos.join('\n⚠️ ') : ''}`);
+  const acao = { tipo: 'pcp_of', passos, seq, resumo: ofs.map((o) => o.of).join(', ') };
+  return fim(`🛠️ PCP — confere antes de eu gravar:\n${linhas.join('\n')}${avisos.length ? '\n⚠️ ' + avisos.join('\n⚠️ ') : ''}\nConfirma? (sim / não)`, { acao });
+}
+
 // rotas por regra (sem IA) — chamadas no começo do rotear()
 async function _jvRotasConhecimento(nn, perg, ctx, c, fim, fin) {
   const hoje = c.hoje;
@@ -37044,6 +37225,8 @@ async function _jarvisCerebro({ pergunta, historico, user, fin, contexto, semIA 
     return null;
   };
   const complexo = !(ctx.vendas && Date.now() - (ctx.vendas.t || 0) < 15 * 60000 && /^(e |agora |so |somente |compara|separa|agrupa|divide|mostra|faz|tira|coloca)/.test(n)) && !/\b(cliche\w*|faca\w*|comiss\w*)\b/.test(n) && (/\b(por que|porque|pq|sugere|sugest\w*|recomend\w*|aconselh\w*|o que (eu )?(devo|posso|deveria|faco|fazer|voce acha)|como (melhorar|resolver|reduzir|aumentar|evitar|organizar|priorizar|posso|devo)|explic\w*|analis\w*|avali\w*|diferenca|vale a pena|estrategi\w*|opiniao|planej\w*|plano de|tendencia|causa|motivo|ideia|ideias|melhor forma|melhor jeito|prioriz\w*|perfil|curva abc|abc|caiu|cairam|cresceu|subiu|aumentou|diminuiu|sumid\w*|queda|amostras?|inconformidad\w*|laudos?|perdas?|perdid\w*|aparas|facas?|cliches?|cotac\w*|visitas?|apontament\w*|gargalo|capacidade|meta|metas|vao atrasar|vai atrasar|em risco|simul\w*|melhor ordem|sumid\w*|compras atrasad\w*|ritmo)\b/.test(n) || (/\bcompar\w*\b/.test(n) && /\b(com|e|x|versus)\b/.test(n) && !/\bmes passado\b|\bmes anterior\b/.test(n)) || n.split(' ').length > 18);
+  // 07/12: PCP (máquina / dia / entrega / urgência / sequência das OFs) — regra antes de qualquer IA
+  try { const rp = await _jvRotaPcp(perg, _jlNorm(perg), ctx, c, fim); if (rp) return rp; } catch (e) { console.warn('[JARVIS-PCP]', e && e.message); }
   if (complexo) { const ia = await tentarIA(); if (ia) return ia; }
   const rotear = async () => {
   const nn = _jlNorm(perg);
