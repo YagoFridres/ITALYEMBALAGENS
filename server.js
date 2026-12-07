@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261207143909';
-const SW_RUNTIME_VERSION = '20261207143909';
+const PATCH_RUNTIME_VERSION = '20261207144210';
+const SW_RUNTIME_VERSION = '20261207144210';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -4000,17 +4000,18 @@ app.get('/api/configuracoes/:chave', authMiddleware, async (req, res) => {
       throw error;
     }
     // 04/12: a chave secreta da IA local do Jarvis e a auditoria nunca saem por aqui
-    if (chave === 'jarvis_ia_segredos') return ok(res, null);
-    if (/^jarvis_(auditoria|diag|ia_uso|memoria|automacoes|notificacoes|feedback|lab|alertas|avisos_usuarios)$/.test(chave) && !/admin/i.test(String(req.usuario?.perfil || ''))) return ok(res, null);
+    if (chave === 'jarvis_ia_segredos' || chave === 'jarvis_config_senha') return ok(res, null);
+    if (/^jarvis_(auditoria|diag|ia_uso|memoria|automacoes|notificacoes|feedback|lab|alertas|avisos_usuarios)$/.test(chave) && !_jvPodeConfig(req)) return ok(res, null);
     if (/^jarvis_hist_/.test(chave)) return ok(res, null); // conversa de cada um: só pela rota própria
     if (chave === 'jarvis_ia' && data && data.valor && typeof data.valor === 'object') { const v = Object.assign({}, data.valor); if (v.chave) v.chave = '••••••'; return ok(res, v); }
     return ok(res, data ? (data.valor ?? null) : null);
   } catch (e) { return err(res, e); }
 });
 
-app.put('/api/configuracoes/:chave', authMiddleware, requireAdmin, async (req, res) => {
+app.put('/api/configuracoes/:chave', authMiddleware, (req, res, next) => (/^jarvis_/.test(String(req.params.chave || '')) && _jvCfgTokOk(req)) ? next() : requireAdmin(req, res, next), async (req, res) => {
   try {
     const chave = String(req.params.chave || '').trim();
+    if (chave === 'jarvis_config_senha' || chave === 'jarvis_ia_segredos') return res.status(403).json({ ok: false, error: 'use a tela de configurações do Jarvis' });
     if (!chave) return res.status(400).json({ ok: false, error: 'chave obrigatória' });
     const body = req.body || {};
     let valor = (body && Object.prototype.hasOwnProperty.call(body, 'valor')) ? body.valor : body;
@@ -36359,7 +36360,7 @@ JARVIS_FERRAMENTAS.push(
 
 // laboratório: o admin testa uma ferramenta do Jarvis direto (somente leitura, sem senha do Financeiro)
 app.post('/api/jarvis/ferramenta', authMiddleware, async (req, res) => {
-  try { if (!/admin/i.test(String(req.usuario?.perfil || ''))) return res.status(403).json({ ok: false });
+  try { if (!_jvPodeConfig(req)) return res.status(403).json({ ok: false });
     const c = { hoje: _assistTodayIso(), nome: 'lab', admin: true, fin: false, contexto: {}, acoes: [], usadas: [], precisa_senha: false };
     const r = await _jvRodar(String(req.body?.nome || ''), req.body?.args || {}, c); res.json({ ok: true, r });
   } catch (e) { res.status(500).json({ ok: false, error: String(e && e.message || e) }); }
@@ -37659,6 +37660,43 @@ async function _jvSttGroq(arqWav, segundos, prompt) {
     return String(j.text || '').trim();
   } catch (e) { _jvRegErro('groq', e); return null; }
 }
+// 07/12: CONFIGURAÇÕES DO JARVIS COM SENHA — quem souber a senha (definida pelo administrador, guardada só como hash no banco)
+// pode mudar as configurações do Jarvis; o que salvar vale para todos os usuários (fica em "configuracoes", igual antes).
+const _JV_CFG_TOK = new Map(), _JV_CFG_TENT = new Map();
+function _jvCfgTokOk(req) { const t = String(req.headers['x-jarvis-cfg'] || ''); const e = t && _JV_CFG_TOK.get(t); if (e && e.exp > Date.now()) return true; if (e) _JV_CFG_TOK.delete(t); return false; }
+function _jvPodeConfig(req) { return /admin/i.test(String(req.usuario?.perfil || '')) || _jvCfgTokOk(req); }
+function _jvHashSenha(senha, salt) { return crypto.createHash('sha256').update(String(salt) + '|' + String(senha)).digest('hex'); }
+app.get('/api/jarvis/config-status', authMiddleware, async (req, res) => {
+  try { const { data } = await supabase.from('configuracoes').select('valor').eq('chave', 'jarvis_config_senha').maybeSingle(); res.json({ ok: true, senha_definida: !!(data && data.valor && data.valor.hash), liberado: _jvPodeConfig(req), admin: /admin/i.test(String(req.usuario?.perfil || '')) }); }
+  catch (e) { res.json({ ok: false, error: String(e && e.message || e) }); }
+});
+app.post('/api/jarvis/config-entrar', authMiddleware, async (req, res) => {
+  try {
+    const uid = String(req.usuario?.id || req.ip || ''), t = _JV_CFG_TENT.get(uid) || { n: 0, desde: Date.now() };
+    if (Date.now() - t.desde > 10 * 60000) { t.n = 0; t.desde = Date.now(); }
+    if (t.n >= 6) return res.status(429).json({ ok: false, error: 'Muitas tentativas. Espere 10 minutos.' });
+    const { data } = await supabase.from('configuracoes').select('valor').eq('chave', 'jarvis_config_senha').maybeSingle();
+    const v = data && data.valor; if (!v || !v.hash) return res.json({ ok: false, error: 'A senha das configurações ainda não foi definida. Um administrador define em Jarvis › ⚙️ Configurações.' });
+    const h = _jvHashSenha(String(req.body?.senha || ''), v.salt || '');
+    const ok = h.length === String(v.hash).length && crypto.timingSafeEqual(Buffer.from(h), Buffer.from(String(v.hash)));
+    if (!ok) { t.n++; _JV_CFG_TENT.set(uid, t); return res.json({ ok: false, error: 'Senha errada.' }); }
+    _JV_CFG_TENT.delete(uid);
+    const tok = crypto.randomBytes(24).toString('hex'); _JV_CFG_TOK.set(tok, { uid, exp: Date.now() + 8 * 3600000 });
+    if (_JV_CFG_TOK.size > 300) for (const [k, e] of _JV_CFG_TOK) if (e.exp < Date.now()) _JV_CFG_TOK.delete(k);
+    _jvAuditar({ uid: req.usuario?.id, nome: req.usuario?.nome }, 'config_entrar', {});
+    res.json({ ok: true, token: tok, validade_h: 8 });
+  } catch (e) { res.status(500).json({ ok: false, error: String(e && e.message || e) }); }
+});
+app.post('/api/jarvis/config-senha', authMiddleware, async (req, res) => {
+  try {
+    if (!_jvPodeConfig(req)) return res.status(403).json({ ok: false, error: 'só administrador ou quem tem a senha atual' });
+    const nova = String(req.body?.nova || ''); if (nova.length < 4 || nova.length > 60) return res.json({ ok: false, error: 'A senha precisa ter de 4 a 60 caracteres.' });
+    const salt = crypto.randomBytes(12).toString('hex');
+    await supabase.from('configuracoes').upsert({ chave: 'jarvis_config_senha', valor: { hash: _jvHashSenha(nova, salt), salt, em: new Date().toISOString(), por: req.usuario?.nome || '' } }, { onConflict: 'chave' });
+    _jvAuditar({ uid: req.usuario?.id, nome: req.usuario?.nome }, 'config_senha', {});
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ ok: false, error: String(e && e.message || e) }); }
+});
 // painel discreto: provedores, limites, consumo, erros (custo sempre R$ 0,00)
 app.get('/api/jarvis/ia-painel', authMiddleware, async (req, res) => {
   try {
@@ -37670,7 +37708,7 @@ app.get('/api/jarvis/ia-painel', authMiddleware, async (req, res) => {
 // salvar chaves (só administrador; vazio = mantém a atual; a chave nunca volta para o navegador)
 app.post('/api/jarvis/ia-chaves', authMiddleware, async (req, res) => {
   try {
-    if (!/admin/i.test(String(req.usuario?.perfil || ''))) return res.status(403).json({ ok: false, error: 'só administrador' });
+    if (!_jvPodeConfig(req)) return res.status(403).json({ ok: false, error: 'precisa da senha das configurações do Jarvis' });
     const atual = Object.assign({}, await _jvSegredos()), b = req.body || {};
     ['groq', 'cerebras', 'gemini', 'openrouter'].forEach((k) => { if (typeof b[k] === 'string') { const v = b[k].trim(); if (v === '-') delete atual[k]; else if (v) atual[k] = v.slice(0, 300); } });
     if (b.cloudflare && typeof b.cloudflare === 'object') { const cf = Object.assign({}, atual.cloudflare || {}); if (b.cloudflare.conta) cf.conta = String(b.cloudflare.conta).trim().slice(0, 80); if (b.cloudflare.token) cf.token = String(b.cloudflare.token).trim().slice(0, 300); if (b.cloudflare.conta === '-') { delete atual.cloudflare; } else atual.cloudflare = cf; }
@@ -37920,7 +37958,7 @@ setTimeout(async () => {
   try { const v = await _jvCfgLer('jarvis_lab', {}); const d = _assistTodayIso(), h = v.dias && v.dias[d]; if (h && !_JV_MET.dia) Object.assign(_JV_MET, h, { dia: d }); else if (h && _JV_MET.dia === d) { ['perguntas', 'latSoma', 'lentas', 'erros', 'memoria_usada'].forEach((k) => { _JV_MET[k] += Number(h[k] || 0); }); } } catch (_) {}
   setInterval(() => { _jvAgendaTick().catch(() => {}); }, 60000).unref();
 }, 45000).unref();
-const _jvAdmin = (req) => /admin/i.test(String(req.usuario?.perfil || ''));
+const _jvAdmin = (req) => _jvPodeConfig(req);
 // memória: ver / editar / apagar / aprovar
 app.get('/api/jarvis/memoria', authMiddleware, async (req, res) => {
   try { const uid = String(req.usuario?.id || ''), adm = _jvAdmin(req); const l = await _jvMem();
