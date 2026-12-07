@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261207091116';
-const SW_RUNTIME_VERSION = '20261207091116';
+const PATCH_RUNTIME_VERSION = '20261207091254';
+const SW_RUNTIME_VERSION = '20261207091254';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36705,7 +36705,7 @@ async function _jvFichaCliente(nome, c) {
   const sit = { aberta: 0, atrasada: 0, concluida: 0, cancelada: 0 }; ofs.forEach((o) => { sit[_jvSituacao(o, hoje)]++; });
   const dt = (o) => String(o.created_at || o.dia || '').slice(0, 10);
   const datas = ofs.map(dt).filter(Boolean).sort();
-  const prod = {}; ofs.forEach((o) => { const p = String(o.descricao || '').trim(); if (!p) return; const x = prod[p] = prod[p] || { produto: p, ofs: 0, caixas: 0, ultima: '', vunit: null }; x.ofs++; x.caixas += Number(o.qtd || o.quantidade) || 0; if (dt(o) >= x.ultima) { x.ultima = dt(o); const it = (_jvJson(o.itens, []) || [])[0] || {}; x.vunit = Number(it.vunit || o.valor_unitario || o.preco) || x.vunit; } });
+  const prod = {}; ofs.forEach((o) => { const p = String(o.descricao || '').trim(); if (!p) return; const kp = _jvNorm(p).replace(/\s+/g, ' '); const x = prod[kp] = prod[kp] || { produto: p.toUpperCase(), ofs: 0, caixas: 0, ultima: '', vunit: null }; x.ofs++; x.caixas += Number(o.qtd || o.quantidade) || 0; if (dt(o) >= x.ultima) { x.ultima = dt(o); const it = (_jvJson(o.itens, []) || [])[0] || {}; x.vunit = Number(it.vunit || o.valor_unitario || o.preco) || x.vunit; } });
   const maq = {}; ofs.forEach((o) => { const m = _jvMaqTxt(o.maq).split(' → ')[0]; if (m) maq[m] = (maq[m] || 0) + 1; });
   const conc = ofs.filter((o) => _jvSituacao(o, hoje) === 'concluida'), dv = (o) => String(o.data_faturamento || o.data_conclusao || o.dia || '').slice(0, 10), val = (o) => Number(o.valor_total || o.valor_venda || o.total) || 0;
   const ym = hoje.slice(0, 7), ano = hoje.slice(0, 4), d12 = _jlSomaDias(hoje, -365);
@@ -36756,7 +36756,7 @@ async function _jvAuditoria(c) {
   add('OFs sem empresa', vivos.filter((o) => !_jvEmpDeOf(o)), 'defina a empresa na OF (relatórios por empresa não contam essas)');
   add('OFs sem cliente', vivos.filter((o) => !String(o.cliNome || o.cliente_nome || '').trim()), 'escolha o cliente na OF');
   add('OFs em aberto sem data de entrega', vivos.filter((o) => ab(o) && !(o.data_entrega || o.ent)), 'coloque a entrega');
-  add('OFs com entrega antes da data de criação', vivos.filter((o) => { const e = String(o.data_entrega || o.ent || '').slice(0, 10), cr = String(o.created_at || '').slice(0, 10); return e && cr && e < _jlSomaDias(cr, -1); }), 'data de entrega provavelmente digitada errada');
+  add('OFs com entrega muito antes do lançamento (30+ dias)', vivos.filter((o) => { const e = String(o.data_entrega || o.ent || '').slice(0, 10), cr = String(o.dia || o.created_at || '').slice(0, 10); return e && cr && e < _jlSomaDias(cr, -30); }), 'data de entrega provavelmente digitada errada (ex.: ano errado)');
   add('OFs sem quantidade', vivos.filter((o) => !(Number(o.qtd || o.quantidade) > 0)), 'falta a quantidade');
   add('OFs em aberto sem máquina', vivos.filter((o) => ab(o) && !_jvMaqTxt(o.maq).trim()), 'não aparecem em OFs por Máquina');
   add('OFs concluídas (de um ano para cá) sem valor', vivos.filter((o) => _jvSituacao(o, hoje) === 'concluida' && !(Number(o.valor_total || o.valor_venda || o.total) > 0) && String(o.data_conclusao || '').slice(0, 10) >= _jlSomaDias(hoje, -365)), 'não entram no faturamento/comissão');
@@ -36801,7 +36801,7 @@ async function _jvRotasEntidades(nn, perg, ctx, c, fim, fin) {
     if (!fin) { c.precisa_senha = true; return fim('🔒 Vendas são do Financeiro. Digite a senha do Financeiro e me pergunte de novo.'); }
     const per = _jvPeriodoTxt(nn, hoje) || { de: hoje.slice(0, 8) + '01', ate: hoje };
     const r = await _jvVendasCliente(cli, per.de, per.ate); c.usadas.push('vendas_cliente');
-    return fim(`💰 Vendas para ${cli} de ${_jlData(r.de)} a ${_jlData(r.ate)}: ${_jlRs(r.valor)} · ${_jlN(r.ofs)} OFs concluídas · ${_jlN(r.caixas)} caixas` + (Object.keys(r.por_empresa).length > 1 ? '\n' + Object.entries(r.por_empresa).map(([e, v]) => `• ${e} · ${_jlRs(v.valor)} (${_jlN(v.ofs)} OFs)`).join('\n') : '') + (r.lista.length ? '\n' + r.lista.map((x) => `• OF ${x.of} · ${x.produto || '—'} · ${_jlN(x.qtd)} cx · ${_jlRs(x.valor)}`).join('\n') : '') + '\n(mesma regra dos relatórios: data de faturamento › conclusão.)');
+    return fim(`💰 Vendas para ${cli} de ${_jlData(r.de)} a ${_jlData(r.ate)}: ${_jlRs(r.valor)} · ${_jlN(r.ofs)} OFs concluídas · ${_jlN(r.caixas)} caixas` + (Object.keys(r.por_empresa).length > 1 ? '\n' + Object.entries(r.por_empresa).map(([e, v]) => `• ${e} · ${_jlRs(v.valor)} (${_jlN(v.ofs)} OFs)`).join('\n') : '') + (r.lista.length ? '\n' + r.lista.map((x) => `• OF ${x.of}${x.produto ? ' · ' + x.produto : ''} · ${_jlN(x.qtd)} cx · ${_jlRs(x.valor)}`).join('\n') : '') + '\n(mesma regra dos relatórios: data de faturamento › conclusão.)');
   }
   const r = await _jvFichaCliente(cli, c); c.usadas.push('ficha_cliente');
   return fim(_jvTxtFichaCliente(r, fin), { acoes: [{ tipo: 'abrir_tela', pagina: 'clientes', buscar: cli }] });
