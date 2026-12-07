@@ -90592,3 +90592,87 @@ window.__DS_PATCH_FIM = true;
   st.textContent = '#djv .djv-input .djv-foto{width:auto!important;min-width:96px!important;height:44px!important;padding:0 16px!important;border-radius:22px!important;display:inline-flex!important;align-items:center;justify-content:center;gap:6px;font-size:15px!important;font-weight:700!important;background:#1d4ed8!important;border:1px solid #1d4ed8!important;color:#fff!important;flex:0 0 auto;white-space:nowrap;cursor:pointer}#djv .djv-input .djv-foto:hover{background:#2563eb!important}@media (max-width:600px){#djv .djv-input .djv-foto{min-width:44px!important;padding:0 10px!important;font-size:14px!important}}';
   document.head.appendChild(st);
 })();
+
+/* ===== 07/12: OFs por Máquina MINIMALISTA — mesmas funções, visual mais limpo; no celular cada OF vira um cartão =====
+ * - linhas sem fundo colorido: a situação aparece numa barrinha à esquerda + etiqueta discreta
+ *   (vermelho = urgente, laranja = atrasada, amarelo = sem papelão, verde = em produção)
+ * - colunas repetidas/vazias ficam discretas; "Máquina" some (o nome já está no título do bloco)
+ * - celular: cartão com Nº da OF grande, cliente, produto, quantidade, dia/entrega e o botão Ações */
+(function () {
+  if (document.getElementById('dom-mini-css')) return;
+  var R = 'html body #ds-ofmaq';
+  var css = ''
+    // ---- linhas: sem fundo pintado ----
+    + R + ' .dom-tabela tr.dom-urg > td,' + R + ' .dom-tabela tr.dom-atras > td,' + R + ' .dom-tabela tr.dom-sempapel > td,' + R + ' .dom-tabela tr.dom-urg:hover > td,' + R + ' .dom-tabela tr.dom-atras:hover > td,' + R + ' .dom-tabela tr.dom-sempapel:hover > td{background:transparent!important;color:inherit!important;border-top:0!important;border-bottom:1px solid var(--border)!important}'
+    + R + ' .dom-tabela tr.dom-urg > td *:not(img):not(.dom-chip):not(button):not(input),' + R + ' .dom-tabela tr.dom-atras > td *:not(img):not(.dom-chip):not(button):not(input),' + R + ' .dom-tabela tr.dom-sempapel > td *:not(img):not(.dom-chip):not(button):not(input){color:inherit!important;-webkit-text-fill-color:currentColor!important}'
+    + R + ' .dom-tabela tr.dom-urg button,' + R + ' .dom-tabela tr.dom-atras button,' + R + ' .dom-tabela tr.dom-sempapel button,' + R + ' .dom-tabela tr.dom-sempapel input,' + R + ' .dom-tabela tr.dom-urg input,' + R + ' .dom-tabela tr.dom-atras input{background:var(--s2,#1e293b)!important;color:var(--text,#e5e7eb)!important;-webkit-text-fill-color:var(--text,#e5e7eb)!important;border:1px solid var(--border,#334155)!important}'
+    + R + ' .dom-tabela tr > td:first-child{box-shadow:inset 4px 0 0 transparent!important}'
+    + R + ' .dom-tabela tr.dom-urg > td:first-child{box-shadow:inset 4px 0 0 #ef4444!important}'
+    + R + ' .dom-tabela tr.dom-atras > td:first-child{box-shadow:inset 4px 0 0 #f97316!important}'
+    + R + ' .dom-tabela tr.dom-sempapel > td:first-child{box-shadow:inset 4px 0 0 #eab308!important}'
+    + R + ' .dom-tabela tr.dom-em-prod > td:first-child{box-shadow:inset 4px 0 0 #22c55e!important}'
+    + R + ' .dom-tabela tr.dom-urg{background:color-mix(in srgb,#ef4444 6%,transparent)!important}'
+    + R + ' .dom-tabela tr:hover > td{background:color-mix(in srgb,var(--text,#fff) 4%,transparent)!important}'
+    // etiquetas discretas
+    + R + ' .dom-tabela .dom-chip{background:transparent!important;border:1px solid currentColor!important;font-weight:600!important;font-size:11.5px;padding:1px 8px}'
+    + R + ' .dom-tabela .dom-chip.st-normal{color:var(--text3,#64748b)!important;-webkit-text-fill-color:var(--text3,#64748b)!important;border-color:transparent!important}'
+    + R + ' .dom-tabela .dom-chip.st-urgente{color:#f87171!important;-webkit-text-fill-color:#f87171!important}'
+    + R + ' .dom-tabela .dom-chip.st-atrasada{color:#fb923c!important;-webkit-text-fill-color:#fb923c!important}'
+    + R + ' .dom-tabela .dom-chip.prod{color:#4ade80!important;-webkit-text-fill-color:#4ade80!important}'
+    + R + ' .dom-tabela .dom-c-ent.t-red,' + R + ' .dom-tabela tr .t-red{color:#fb923c!important;-webkit-text-fill-color:#fb923c!important;text-decoration:none!important;font-weight:700}'
+    // menos ruído: coluna Máquina some; colunas de detalhe mais claras
+    + R + ' .dom-tabela th:nth-child(14),' + R + ' .dom-tabela td.dom-c-maq{display:none}'
+    + R + ' .dom-tabela td.dom-c-txt,' + R + ' .dom-tabela td.dom-c-papel{color:var(--text2,#94a3b8)!important;font-size:12.5px}'
+    + R + ' .dom-tabela td.dom-c-of b{font-size:15px;letter-spacing:.01em}'
+    + R + ' .dom-tabela .dom-img.vazio{opacity:.25}'
+    + R + ' .dom-tabela th{font-weight:600;color:var(--text3,#64748b)!important;text-transform:none}'
+    + R + ' .dom-ferr .dom-btn{background:transparent;border-color:var(--border);font-size:12.5px}'
+    // ---- celular: cada OF é um cartão (as mesmas linhas, os mesmos botões) ----
+    + '@media (max-width:760px){'
+    + R + ' .dom-tabela-wrap{overflow:visible}'
+    + R + ' .dom-tabela, ' + R + ' .dom-tabela tbody{display:block;width:100%}'
+    + R + ' .dom-tabela thead{display:none}'
+    + R + ' .dom-tabela tr{display:grid;grid-template-columns:52px minmax(0,1fr) auto;grid-template-areas:"pos of acao" "pos cli cli" "pos prod qtd" "pos dt ent" "pos rod rod";gap:2px 10px;padding:12px 12px 12px 0;margin:0 0 10px;border:1px solid var(--border,#334155);border-radius:14px;background:var(--s1,#0f172a);position:relative;overflow:hidden}'
+    + R + ' .dom-tabela tr.dom-grupo{display:block;border:0;background:transparent;padding:8px 2px;margin:4px 0}'
+    + R + ' .dom-tabela tr > td{display:block;padding:0!important;border:0!important;background:transparent!important;min-width:0}'
+    + R + ' .dom-tabela tr > td:first-child{box-shadow:none!important}'
+    + R + ' .dom-tabela tr::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:transparent}'
+    + R + ' .dom-tabela tr.dom-urg::before{background:#ef4444}' + R + ' .dom-tabela tr.dom-atras::before{background:#f97316}' + R + ' .dom-tabela tr.dom-sempapel::before{background:#eab308}' + R + ' .dom-tabela tr.dom-em-prod::before{background:#22c55e}'
+    + R + ' .dom-tabela td.dom-c-pos{grid-area:pos;display:flex!important;flex-direction:column;align-items:center;gap:4px;padding-left:8px!important}'
+    + R + ' .dom-tabela td.dom-c-pos .dom-alca{display:none}'
+    + R + ' .dom-tabela td.dom-c-pos .dom-seq{width:40px;height:34px;text-align:center;font-size:16px;font-weight:800;border-radius:10px}'
+    + R + ' .dom-tabela td.dom-c-pos .dom-setas{display:flex;flex-direction:column;gap:4px}'
+    + R + ' .dom-tabela td.dom-c-pos .dom-setas button{width:40px;height:30px;font-size:13px;border-radius:8px}'
+    + R + ' .dom-tabela td.dom-c-img,' + R + ' .dom-tabela td.dom-c-txt,' + R + ' .dom-tabela td.dom-c-papel,' + R + ' .dom-tabela td.dom-c-maq{display:none!important}'
+    + R + ' .dom-tabela td.dom-c-of{grid-area:of;display:flex!important;align-items:center;gap:8px}'
+    + R + ' .dom-tabela td.dom-c-of b{font-size:22px!important;font-weight:800;line-height:1.1}'
+    + R + ' .dom-tabela td.dom-c-of b::before{content:"OF ";font-size:13px;font-weight:600;opacity:.6}'
+    + R + ' .dom-tabela td.dom-c-st{position:absolute;top:14px;right:118px}'
+    + R + ' .dom-tabela td.dom-c-st .dom-chip.st-normal{display:none}'
+    + R + ' .dom-tabela td.dom-c-acao{grid-area:acao;display:flex!important;gap:6px;align-items:flex-start}'
+    + R + ' .dom-tabela td.dom-c-acao .dom-acoes{height:38px;padding:0 14px;font-size:14px;border-radius:10px}'
+    + R + ' .dom-tabela td.dom-c-acao .dom-mais{height:38px;width:38px;border-radius:10px}'
+    + R + ' .dom-tabela td.dom-c-cli{grid-area:cli;font-size:15px;font-weight:700;line-height:1.25}'
+    + R + ' .dom-tabela td.dom-c-cli .dom-rot{display:block;font-weight:500;font-size:12px;margin-top:2px}'
+    + R + ' .dom-tabela td.dom-c-prod{grid-area:prod;color:var(--text2,#94a3b8);font-size:13.5px}'
+    + R + ' .dom-tabela td.dom-c-num:nth-child(9){grid-area:qtd;font-weight:800;font-size:15px;text-align:right}'
+    + R + ' .dom-tabela td.dom-c-num:nth-child(9)::after{content:" cx";font-weight:500;font-size:12px;opacity:.7}'
+    + R + ' .dom-tabela td.dom-c-dt{grid-area:dt;font-size:13px}'
+    + R + ' .dom-tabela td.dom-c-dt::before{content:"Dia ";opacity:.6}'
+    + R + ' .dom-tabela td.dom-c-ent{grid-area:ent;font-size:13px;text-align:right}'
+    + R + ' .dom-tabela td.dom-c-ent::before{content:"Entrega ";opacity:.6;font-weight:500}'
+    + R + ' .dom-tabela td.dom-c-num:nth-child(15){grid-area:rod;font-size:12px;color:var(--text3,#64748b);display:flex!important;gap:8px;align-items:baseline}'
+    + R + ' .dom-tabela td.dom-c-num:nth-child(15)::before{content:"⏱";}'
+    + R + ' .dom-tabela td.dom-c-num:nth-child(15) small{display:inline!important}'
+    // topo mais enxuto no celular
+    + R + ' .dom-maqs{display:flex!important;overflow-x:auto;gap:8px;scroll-snap-type:x mandatory;padding-bottom:4px}'
+    + R + ' .dom-maq{flex:0 0 46%;scroll-snap-align:start}'
+    + R + ' .dom-ferr{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}'
+    + R + ' .dom-ferr .dom-busca{flex:0 0 100%}'
+    + R + ' .dom-ferr{flex-wrap:wrap}'
+    + R + ' .dom-ferr .dom-btn{flex:0 0 auto}'
+    + R + ' .dom-fila-head{flex-direction:column;align-items:flex-start;gap:8px}'
+    + R + ' .dom-rod{display:none}'
+    + '}';
+  var st = document.createElement('style'); st.id = 'dom-mini-css'; st.textContent = css; document.head.appendChild(st);
+})();
