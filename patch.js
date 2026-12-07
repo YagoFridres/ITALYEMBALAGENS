@@ -78671,6 +78671,13 @@ window.__perTxt = function (p) {
       if (secAc) { var h3 = secAc.querySelector('h3'); if (h3) h3.lastChild.textContent = t === 'retalho' ? 'Observação' : 'Acabamento e observações'; }
       var secOrig = $('dsch-nf') && $('dsch-nf').closest('.dsch-sec'); if (secOrig) { var h3b = secOrig.querySelector('h3'); if (h3b) h3b.lastChild.textContent = t === 'retalho' ? 'Fornecedor e empresa' : 'De onde veio?'; }
       try { var pvn = ov.querySelector('[data-pv-nome]'); if (pvn && !$('dsch-nome').value.trim()) pvn.textContent = t === 'retalho' ? 'Novo retalho' : 'Nova chapa'; } catch (_) {}
+      // 07/12: os textos acompanham o tipo — retalho é "retalho" em tudo
+      try {
+        var h2 = ov.querySelector('.dsch-hd h2'), sub = ov.querySelector('.dsch-hd p'), bs = ov.querySelector('[data-salvar]');
+        if (h2) h2.textContent = edit ? (t === 'retalho' ? 'Editar retalho' : 'Editar chapa') : (t === 'retalho' ? 'Novo retalho' : 'Nova chapa');
+        if (sub && !edit) sub.innerHTML = (t === 'retalho' ? 'Cadastre o retalho em poucos passos.' : 'Cadastre a chapa em 4 passos rápidos.') + ' Campos com <b style="color:#f87171">*</b> são obrigatórios.';
+        if (bs && !bs.disabled) bs.textContent = edit ? '✓ Salvar alterações' : (t === 'retalho' ? '＋ Criar retalho' : '＋ Criar chapa');
+      } catch (_) {}
       if (!auto) return;
       if (ehRet(catSel.value) === (t === 'retalho') && catSel.value) return;
       var l = catsDoTipo();
@@ -78701,7 +78708,7 @@ window.__perTxt = function (p) {
       ov.querySelector('[data-pv-tot]').textContent = R(tot);
       var nome = $('dsch-nome').value.trim() || (tipo === 'retalho' ? (edit ? 'Retalho' : 'Novo retalho') : (edit ? 'Chapa' : 'Nova chapa'));
       ov.querySelector('[data-pv-nome]').textContent = nome;
-      var partes = [$('dsch-nomenclatura').value.trim(), $('dsch-tamanho').value.trim().toUpperCase(), $('dsch-fornecedor').value.trim().toUpperCase(), q ? N(q) + ' chapas' : ''].filter(Boolean);
+      var partes = [$('dsch-nomenclatura').value.trim(), $('dsch-tamanho').value.trim().toUpperCase(), $('dsch-fornecedor').value.trim().toUpperCase(), q ? N(q) + (tipo === 'retalho' ? ' peças' : ' chapas') : ''].filter(Boolean);
       ov.querySelector('[data-pv-sub]').textContent = partes.join(' · ') || 'Preencha os campos abaixo';
       var img = $('chapa-foto-prev'), ph = ov.querySelector('[data-ph]');
       if (img && img.getAttribute('src') && img.style.display !== 'none') { if (!ph.querySelector('img') || ph.querySelector('img').src !== img.src) ph.innerHTML = '<img alt="" src="' + esc(img.src) + '">'; } else if (ph.querySelector('img')) ph.textContent = '📦';
@@ -78732,7 +78739,7 @@ window.__perTxt = function (p) {
       var btn = this; btn.disabled = true; btn.textContent = 'Salvando…';
       var salvarOrig = Array.prototype.find.call(mo.querySelectorAll('button'), function (b) { return /salvarChapa|Criar Chapa|Salvar/i.test((b.getAttribute('onclick') || '') + b.textContent) && !/Cancelar/i.test(b.textContent); });
       try { if (salvarOrig) salvarOrig.click(); else window.salvarChapa(); } catch (e) { alert('Erro ao salvar: ' + (e && e.message || e)); }
-      setTimeout(function () { if (ov.parentNode) { btn.disabled = false; btn.textContent = edit ? '✓ Salvar alterações' : '＋ Criar chapa'; } }, 6000);
+      setTimeout(function () { if (ov.parentNode) { btn.disabled = false; btn.textContent = edit ? '✓ Salvar alterações' : (tipo === 'retalho' ? '＋ Criar retalho' : '＋ Criar chapa'); } }, 6000);
     };
     ov.aoFechar = function () {
       atual = null; clearInterval(fotoIv);
@@ -83585,12 +83592,137 @@ window.__perTxt = function (p) {
   }
   window.dsMovEditar = abrirEdicao;
 
+  // ---------- 07/12: RETALHOS em lote — entrada e saída pedindo os mesmos dados do "Novo Retalho" ----------
+  // (nomenclatura, tamanho, fornecedor, empresa, quantidade). Entrada de retalho que ainda não existe = cria o retalho.
+  var RL = { tipo: 'entrada', linhas: [] };
+  var RL_EMPS = ['Italy Embalagens', 'Cartoeste', 'Oestepack'];
+  function rlTam(v) { return String(v || '').toUpperCase().replace(/\s+/g, '').replace(/[×*]/g, 'X').replace(/POR/g, 'X'); }
+  function rlCasa(l) {
+    var nom = norm(l.nom), tam = rlTam(l.tam), forn = norm(l.forn), emp = norm(l.emp).split(' ')[0];
+    if (!nom || !tam) return null;
+    var c = (S.chapas || []).filter(function (x) { return ehRetalho(x) && !x.deleted_at && norm(x.nomenclatura) === nom && rlTam(x.tamanho) === tam && (!forn || norm(x.fornecedor) === forn) && (!emp || norm(x.empresa_vinculada || '').indexOf(emp) === 0); });
+    c.sort(function (a, b) { return saldoChapa(b) - saldoChapa(a); });
+    return c[0] || null;
+  }
+  function rlConhecidos() {
+    var m = {}; (S.chapas || []).forEach(function (x) { var k = String(x.nomenclatura || '').trim().toUpperCase(); if (k && !m[k]) m[k] = { forn: String(x.fornecedor || '').trim().toUpperCase(), gram: x.gramatura || null }; });
+    var f = {}; (S.chapas || []).forEach(function (x) { var k = String(x.fornecedor || '').trim().toUpperCase(); if (k) f[k] = 1; });
+    return { noms: m, forns: Object.keys(f).sort() };
+  }
+  function abrirRetalhoLote(tipo) {
+    RL.tipo = tipo === 'saida' ? 'saida' : 'entrada'; RL.linhas = [{ nom: '', tam: '', forn: '', emp: 'Italy Embalagens', q: '' }];
+    var corpo = '<div class="dmv-m">'
+      + '<div class="dmv-tipo"><button type="button" class="dmv-aba" data-rl-tipo="entrada">📥 Entrada de retalhos</button><button type="button" class="dmv-aba" data-rl-tipo="saida">📤 Saída de retalhos</button></div>'
+      + '<div class="dmv-mg"><label><span>Data</span><input id="rl-data" class="dmv-in" type="date" value="' + hojeIso() + '"></label>'
+      + '<label><span>Responsável</span><input id="rl-resp" class="dmv-in" type="text" value="' + esc(S.usuario || '') + '"></label>'
+      + '<label class="rl-so-ent"><span>Nº da NF (opcional)</span><input id="rl-nf" class="dmv-in" type="text" inputmode="numeric"></label>'
+      + '<label class="rl-so-sai"><span>OF (opcional)</span><input id="rl-of" class="dmv-in" type="text" placeholder="Nº da OF"></label>'
+      + '<label class="dmv-mfull"><span>Observação (opcional)</span><input id="rl-obs" class="dmv-in" type="text"></label></div>'
+      + '<datalist id="rl-dl-nom"></datalist><datalist id="rl-dl-forn"></datalist>'
+      + '<div class="rl-dica">Preencha como no <b>＋ Novo Retalho</b>: nomenclatura, tamanho, fornecedor, empresa e quantidade. <span class="rl-so-ent">Se o retalho ainda não existir, ele é <b>criado</b>.</span><span class="rl-so-sai">Só sai de retalho que existe e tem saldo.</span></div>'
+      + '<div id="rl-linhas"></div><button type="button" class="dmv-b" data-rl-add style="margin-top:8px">＋ Adicionar linha</button>'
+      + '<div id="rl-res" class="dmvm-res"></div></div>';
+    _abrirModalPadrao({ id: 'rl-modal', titulo: 'Retalhos — entrada / saída em lote', subtitulo: 'Vários retalhos de uma vez, com os mesmos dados do cadastro.', largura: '1100px', hero: '✂️', accent: 'green', corpoHTML: corpo,
+      footerHtml: '<button type="button" class="estoque-modal-btn estoque-modal-btn-ghost" data-modal-close="1">Cancelar</button><button type="button" id="rl-salvar" class="estoque-modal-btn">✓ Salvar</button>' });
+    carregarUsuario().then(function (u) { var r = document.getElementById('rl-resp'); if (r && !r.value) r.value = u; });
+    carregarChapas(true).then(function () {
+      var k = rlConhecidos();
+      var dn = document.getElementById('rl-dl-nom'); if (dn) dn.innerHTML = Object.keys(k.noms).sort().map(function (n0) { return '<option value="' + esc(n0) + '">' + esc(k.noms[n0].forn + (k.noms[n0].gram ? ' · ' + k.noms[n0].gram + ' g' : '')) + '</option>'; }).join('');
+      var df = document.getElementById('rl-dl-forn'); if (df) df.innerHTML = k.forns.map(function (f) { return '<option value="' + esc(f) + '">'; }).join('');
+      rlPintar();
+    }).catch(function (e) { toast('Erro ao carregar retalhos: ' + e.message, 'var(--red)'); });
+    rlTipo(RL.tipo);
+    var md = document.getElementById('rl-modal');
+    md.addEventListener('click', function (e) {
+      var t = e.target.closest('[data-rl-tipo],[data-rl-add],[data-rl-del]'); if (!t) return;
+      if (t.hasAttribute('data-rl-tipo')) return rlTipo(t.getAttribute('data-rl-tipo'));
+      if (t.hasAttribute('data-rl-add')) { var u = RL.linhas[RL.linhas.length - 1] || {}; RL.linhas.push({ nom: '', tam: '', forn: '', emp: u.emp || 'Italy Embalagens', q: '' }); rlPintar(); var ins = md.querySelectorAll('[data-rl-k="nom"]'); if (ins.length) ins[ins.length - 1].focus(); return; }
+      if (t.hasAttribute('data-rl-del')) { RL.linhas.splice(Number(t.getAttribute('data-rl-del')), 1); if (!RL.linhas.length) RL.linhas.push({ nom: '', tam: '', forn: '', emp: 'Italy Embalagens', q: '' }); rlPintar(); }
+    });
+    md.addEventListener('input', function (e) {
+      var el = e.target, i = el.getAttribute('data-rl-i'), k = el.getAttribute('data-rl-k'); if (i == null || !k) return;
+      var l = RL.linhas[Number(i)]; l[k] = el.value;
+      if (k === 'nom') { var kn = rlConhecidos().noms[String(el.value || '').trim().toUpperCase()]; if (kn && !l.fornEd) { l.forn = kn.forn; var f = md.querySelector('[data-rl-i="' + i + '"][data-rl-k="forn"]'); if (f) f.value = kn.forn; } }
+      if (k === 'forn') l.fornEd = true;
+      rlStatus(Number(i)); rlResumo();
+    });
+    md.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.getAttribute('data-rl-k') === 'q') { e.preventDefault(); md.querySelector('[data-rl-add]').click(); } });
+    document.getElementById('rl-salvar').onclick = rlSalvar;
+  }
+  function rlTipo(t) {
+    RL.tipo = t; var md = document.getElementById('rl-modal'); if (!md) return;
+    md.querySelectorAll('[data-rl-tipo]').forEach(function (x) { x.classList.toggle('on', x.getAttribute('data-rl-tipo') === t); });
+    md.querySelectorAll('.rl-so-ent').forEach(function (x) { x.style.display = t === 'entrada' ? '' : 'none'; });
+    md.querySelectorAll('.rl-so-sai').forEach(function (x) { x.style.display = t === 'saida' ? '' : 'none'; });
+    var sv = document.getElementById('rl-salvar'); if (sv) { sv.textContent = t === 'entrada' ? '✓ Salvar entrada de retalhos' : '✓ Salvar saída de retalhos'; sv.className = 'estoque-modal-btn ' + (t === 'entrada' ? 'estoque-modal-btn-green' : 'estoque-modal-btn-red'); }
+    RL.linhas.forEach(function (_, i) { rlStatus(i); }); rlResumo();
+  }
+  function rlPintar() {
+    var box = document.getElementById('rl-linhas'); if (!box) return;
+    var inp = function (i, k, v, ph, extra) { return '<input class="dmv-in" data-rl-i="' + i + '" data-rl-k="' + k + '" value="' + esc(v || '') + '" placeholder="' + ph + '" ' + (extra || '') + '>'; };
+    box.innerHTML = '<div class="rl-g rl-cab"><span>Nomenclatura *</span><span>Tamanho *</span><span>Fornecedor *</span><span>Empresa *</span><span>Quantidade *</span><span>Situação</span><span></span></div>'
+      + RL.linhas.map(function (l, i) {
+        return '<div class="rl-g">' + inp(i, 'nom', l.nom, 'Ex.: FCM07', 'list="rl-dl-nom" autocomplete="off"') + inp(i, 'tam', l.tam, '1020X1450', 'autocomplete="off"') + inp(i, 'forn', l.forn, 'FAPOLPA', 'list="rl-dl-forn" autocomplete="off"')
+          + '<select class="dmv-in" data-rl-i="' + i + '" data-rl-k="emp">' + RL_EMPS.map(function (e) { return '<option' + (e === l.emp ? ' selected' : '') + '>' + e + '</option>'; }).join('') + '</select>'
+          + inp(i, 'q', l.q, '0', 'inputmode="numeric" autocomplete="off"') + '<span class="rl-st" data-rl-st="' + i + '"></span><button type="button" class="dmv-ic" data-rl-del="' + i + '" title="Tirar linha">✕</button></div>';
+      }).join('');
+    RL.linhas.forEach(function (_, i) { rlStatus(i); }); rlResumo();
+  }
+  function rlStatus(i) {
+    var el = document.querySelector('[data-rl-st="' + i + '"]'), l = RL.linhas[i]; if (!el || !l) return;
+    var q = Math.trunc(n(l.q)) || 0, c = rlCasa(l);
+    if (!l.nom || !l.tam) { el.innerHTML = '<small>preencha</small>'; el.className = 'rl-st'; return; }
+    if (rlTam(l.tam) && !/^\d+([.,]\d+)?X\d+([.,]\d+)?$/.test(rlTam(l.tam))) { el.innerHTML = '⚠ tamanho tipo 1020X1450'; el.className = 'rl-st rl-bad'; return; }
+    if (c) { var s0 = saldoChapa(c), s1 = RL.tipo === 'entrada' ? s0 + q : s0 - q; el.innerHTML = 'saldo ' + num(s0) + (q ? ' → <b>' + num(s1) + '</b>' : ''); el.className = 'rl-st ' + (s1 < 0 ? 'rl-bad' : 'rl-ok'); if (s1 < 0) el.innerHTML += ' ⚠ falta saldo'; return; }
+    if (RL.tipo === 'entrada') { el.innerHTML = '🆕 retalho novo (será criado)'; el.className = 'rl-st rl-novo'; } else { el.innerHTML = '⚠ não existe esse retalho'; el.className = 'rl-st rl-bad'; }
+  }
+  function rlResumo() {
+    var r = document.getElementById('rl-res'); if (!r) return;
+    var ok = RL.linhas.filter(function (l) { return l.nom && l.tam && Math.trunc(n(l.q)) > 0; }), tot = ok.reduce(function (a, l) { return a + Math.trunc(n(l.q)); }, 0);
+    var novos = RL.tipo === 'entrada' ? ok.filter(function (l) { return !rlCasa(l); }).length : 0;
+    r.innerHTML = ok.length ? '<b>' + ok.length + '</b> linha(s) · <b>' + num(tot) + '</b> peças' + (novos ? ' · <b>' + novos + '</b> retalho(s) novo(s) será(ão) criado(s)' : '') : '';
+  }
+  function rlSalvar() {
+    var bt = document.getElementById('rl-salvar'); if (!bt || bt.disabled) return;
+    var ls = RL.linhas.filter(function (l) { return String(l.nom || l.tam || l.q || '').trim(); });
+    var erro = null;
+    ls.forEach(function (l, i) { if (erro) return; var q = Math.trunc(n(l.q)) || 0; if (!l.nom || !l.tam || !l.forn || !l.emp || q <= 0) erro = 'Linha ' + (i + 1) + ': preencha nomenclatura, tamanho, fornecedor, empresa e quantidade'; else if (!/^\d+([.,]\d+)?X\d+([.,]\d+)?$/.test(rlTam(l.tam))) erro = 'Linha ' + (i + 1) + ': tamanho no formato 1020X1450'; else if (RL.tipo === 'saida') { var c = rlCasa(l); if (!c) erro = 'Linha ' + (i + 1) + ': não existe retalho ' + l.nom + ' ' + rlTam(l.tam) + ' ' + l.forn; else if (q > saldoChapa(c)) erro = 'Linha ' + (i + 1) + ': saldo insuficiente (' + num(saldoChapa(c)) + ')'; } });
+    if (!ls.length) erro = 'Preencha pelo menos uma linha';
+    if (erro) { toast(erro, 'var(--red)'); return; }
+    var data = (document.getElementById('rl-data') || {}).value || hojeIso(), resp = String((document.getElementById('rl-resp') || {}).value || S.usuario || '').trim(), obs = String((document.getElementById('rl-obs') || {}).value || '').trim(), nf = String((document.getElementById('rl-nf') || {}).value || '').trim();
+    var exist = [], novos = [];
+    ls.forEach(function (l) { var c = rlCasa(l), q = Math.trunc(n(l.q)); if (c) { var j = exist.filter(function (x) { return x.c.id === c.id; })[0]; if (j) j.q += q; else exist.push({ c: c, q: q }); } else novos.push(l); });
+    bt.disabled = true; var txt = bt.textContent; bt.textContent = 'Salvando…';
+    var tok = 'rl-' + Date.now().toString(36);
+    var criar = novos.map(function (l, i) {
+      var kn = rlConhecidos().noms[String(l.nom).trim().toUpperCase()] || {}, nom = String(l.nom).trim().toUpperCase(), emp = l.emp;
+      var body = { categoria: 'Retalhos', nome_uso: nom, nome: nom, nomenclatura: nom, fornecedor: String(l.forn).trim().toUpperCase(), empresa_vinculada: emp, tamanho: rlTam(l.tam), quantidade: Math.trunc(n(l.q)), valor_unitario: 0, estoque_minimo: 200, nf: nf || null, gramatura: kn.gram || undefined, observacao: obs || undefined, req_id: [tok, i, nom, rlTam(l.tam), l.q, emp].join('|') };
+      try { if (typeof window.estEmpIdFromEmpresa === 'function') body.emp_id = window.estEmpIdFromEmpresa(emp); } catch (_) {}
+      return function () { return api('/api/chapas_estoque', { method: 'POST', body: body }).then(function (j) { if (j && j.duplicado) throw new Error('já existe retalho igual: ' + nom + ' ' + body.tamanho); return j; }); };
+    });
+    var lote = function () {
+      if (!exist.length) return Promise.resolve();
+      if (RL.tipo === 'entrada') return api('/api/chapas/entrada-lote', { method: 'POST', body: { data_entrada: data, fornecedor: '', responsavel: resp, observacoes: obs, emp_id: String(exist[0].c.emp_id || 'E1'), itens: exist.map(function (x) { return { chapa_id: x.c.id, quantidade: x.q, valor_unitario: Number(x.c.valor_unitario || 0) || 0, nf: nf, emp_id: x.c.emp_id || undefined, observacoes: '' }; }) } });
+      return api('/api/chapas/saida-lote', { method: 'POST', body: { data_saida: data, motivo: '', responsavel: resp, of_numero: String((document.getElementById('rl-of') || {}).value || '').trim(), observacoes: obs, emp_id: '', itens: exist.map(function (x) { return { chapa_id: x.c.id, quantidade: x.q }; }) } });
+    };
+    var feitosNovos = 0;
+    criar.reduce(function (pr, f) { return pr.then(f).then(function () { feitosNovos++; }); }, Promise.resolve()).then(lote).then(function () {
+      toast(RL.tipo === 'entrada' ? ('✓ Entrada de retalhos salva: ' + exist.length + ' retalho(s) somado(s)' + (feitosNovos ? ' e ' + feitosNovos + ' retalho(s) novo(s) criado(s)' : '')) : ('✓ Saída de retalhos salva: ' + exist.length + ' retalho(s)'), 'var(--green)');
+      try { _fecharModalPadrao('rl-modal'); } catch (_) {}
+      S.chapas = null; S.movs = null;
+      try { if (typeof window.chapasForcarReload === 'function') window.chapasForcarReload(); } catch (_) {}
+      if (document.getElementById('dmv-wrap')) { S.mes = mesAtual(); recarregar(); }
+    }).catch(function (e) { bt.disabled = false; bt.textContent = txt; toast('Erro ao salvar' + (feitosNovos ? ' (já criei ' + feitosNovos + ' retalho(s) novo(s))' : '') + ': ' + e.message, 'var(--red)'); S.chapas = null; carregarChapas(true).then(function () { RL.linhas.forEach(function (_, i) { rlStatus(i); }); }); });
+  }
+  window.dsRetalhoLote = abrirRetalhoLote;
+  function abaRetalhos() { var nova = document.getElementById('estoque-wire-nova'); return !!(nova && /retalho/i.test(nova.textContent || '')); }
+
   // ---------- botões no Estoque de Chapas ----------
   (function () { var _dsF = function () {
     var nova = document.getElementById('estoque-wire-nova');
     if (nova && nova.offsetParent !== null && !document.getElementById('dmv-est-ent')) {
-      var a = document.createElement('button'); a.type = 'button'; a.id = 'dmv-est-ent'; a.className = nova.className + ' dmv-est-b dmv-ent'; a.textContent = '📥 Dar entrada'; a.onclick = function () { abrirLancamento('entrada'); };
-      var b = document.createElement('button'); b.type = 'button'; b.id = 'dmv-est-sai'; b.className = nova.className + ' dmv-est-b dmv-sai'; b.textContent = '📤 Dar saída'; b.onclick = function () { abrirLancamento('saida'); };
+      var a = document.createElement('button'); a.type = 'button'; a.id = 'dmv-est-ent'; a.className = nova.className + ' dmv-est-b dmv-ent'; a.textContent = '📥 Dar entrada'; a.onclick = function () { if (abaRetalhos()) abrirRetalhoLote('entrada'); else abrirLancamento('entrada'); };
+      var b = document.createElement('button'); b.type = 'button'; b.id = 'dmv-est-sai'; b.className = nova.className + ' dmv-est-b dmv-sai'; b.textContent = '📤 Dar saída'; b.onclick = function () { if (abaRetalhos()) abrirRetalhoLote('saida'); else abrirLancamento('saida'); };
       nova.parentNode.insertBefore(a, nova); nova.parentNode.insertBefore(b, nova);
     }
     var alvos = []; var pe = document.getElementById('page-estoque'); if (pe && pe.offsetParent !== null) alvos.push(pe);
@@ -83699,7 +83831,7 @@ window.__perTxt = function (p) {
     + '.dmv-m{display:grid;gap:14px}.dmv-mg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.dmv-mg label,.dmv-busca-w label,.dmvm-it label{display:grid;gap:4px}.dmv-mg span,.dmv-busca-w span,.dmvm-it label span{font-size:12px;font-weight:700;color:var(--text2)}.dmv-mfull{grid-column:1/-1}'
     + '#dmv-modal.dmvm-ent .dmvm-so-sai,#dmv-modal.dmvm-sai .dmvm-so-ent{display:none!important}'
     + '.dmv-busca-w .dmv-in{min-height:46px;font-size:15px;border-width:2px;border-color:var(--accent,#2563eb)}'
-    + '.dmv-sug{position:fixed;z-index:100300;overflow:auto;background:var(--card,#0f172a);border:1px solid var(--border,#334155);border-radius:12px;box-shadow:0 18px 40px rgba(0,0,0,.35);padding:4px}'
+    + '.rl-g{display:grid;grid-template-columns:1.2fr 1fr 1fr 1.1fr .7fr 1.4fr 34px;gap:6px;align-items:center;margin-bottom:6px}.rl-cab{font-size:11px;text-transform:uppercase;color:var(--text2,#94a3b8);font-weight:700}.rl-st{font-size:12px}.rl-ok{color:#4ade80}.rl-bad{color:#f87171;font-weight:700}.rl-novo{color:#facc15;font-weight:700}.rl-dica{margin:10px 0;font-size:13px;color:var(--text2,#94a3b8)}@media(max-width:760px){.rl-g{grid-template-columns:1fr 1fr}.rl-cab{display:none}}.dmv-sug{position:fixed;z-index:100300;overflow:auto;background:var(--card,#0f172a);border:1px solid var(--border,#334155);border-radius:12px;box-shadow:0 18px 40px rgba(0,0,0,.35);padding:4px}'
     + '.dmv-sug-i{padding:9px 10px;border-radius:8px;cursor:pointer;display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13.5px;color:var(--text);border-left:4px solid var(--fc)}.dmv-sug-i.on,.dmv-sug-i:hover{background:color-mix(in srgb,var(--fc) 16%,transparent)}.dmv-sug-i em{margin-left:auto;font-style:normal;font-size:12px;color:var(--text2)}.dmv-sug-i small{color:var(--text2)}.dmv-sug-mais{padding:8px 10px;font-size:12px;color:var(--text2)}'
     + '.dmvm-itens{display:grid;gap:8px}.dmvm-it{display:grid;grid-template-columns:minmax(0,1fr) 120px 140px 130px auto;gap:10px;align-items:end;padding:10px 12px;border-radius:12px;border:1px solid var(--border,#334155);border-left:5px solid var(--fc);background:var(--s2,#1e293b)}'
     + '#dmv-modal.dmvm-sai .dmvm-it{grid-template-columns:minmax(0,1fr) 140px auto}'
