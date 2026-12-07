@@ -54656,7 +54656,7 @@ window._mbnActive = function(id) {
       + '<div style="width:min(760px,96vw);max-height:92vh;overflow:auto;background:#0f172a;border:1px solid rgba(148,163,184,0.2);border-radius:16px;box-shadow:0 24px 60px rgba(0,0,0,0.45);padding:22px">'
       + '  <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:18px">'
       + '    <div>'
-      + '      <div style="font-size:18px;font-weight:700;color:#f8fafc">⚠️ Registrar Perda / Inconformidade</div>'
+      + '      <div style="font-size:18px;font-weight:700;color:#f8fafc">⚠️ Registrar Perda</div>'
       + '      <div style="font-size:12px;color:#94a3b8;margin-top:4px">Preencha os dados da perda para alimentar a análise de caixas perdidas.</div>'
       + '    </div>'
       + '    <button type="button" id="btn-fechar-inconf-modal" style="background:none;border:none;color:#94a3b8;font-size:22px;cursor:pointer">✕</button>'
@@ -54778,7 +54778,7 @@ window._mbnActive = function(id) {
           ? ('Registro não confirmado (' + skippedMsg + ')' + skippedCols)
           : skippedMsg);
       }
-      toastLocal('✅ Inconformidade registrada com sucesso!');
+      toastLocal('✅ Perda registrada com sucesso!');
       var modal = document.getElementById('modal-nova-inconformidade');
       if (modal) modal.remove();
       try { document.body.style.overflow = ''; } catch (_) {}
@@ -89809,11 +89809,16 @@ window.__perTxt = function (p) {
     var mop = t.match(/\boperador(?:es|a)?\s*(?::|foi|era|e)?\s*(.{2,80}?)(?=\s*(?:;|\.|\bmotivo|\bna\s+(?:imp|impressora)|$))/i); if (mop) o.opsTxt = mop[1].trim();
     return o;
   }
+  function perdaRepor(w) { // se algo da tela apagou o que foi falado, coloca de novo
+    if (!w) return;
+    if (w.d.maqOk && !incV('inconf-maquina')) setVal(document.getElementById('inconf-maquina'), w.d.maqOk);
+    if (w.d.qtdOk && !Number(incV('inconf-qtd'))) { setVal(document.getElementById('inconf-qtd'), String(w.d.qtdOk)); try { window.calcularValorInconf(); } catch (_) {} }
+  }
   function incOv() { return document.getElementById('modal-nova-inconformidade'); }
   function incV(id) { var e = document.getElementById(id); return e ? String(e.value || '').trim() : ''; }
   function incOps() { return Array.prototype.map.call(document.querySelectorAll('#inconf-operadores-chips input:checked'), function (c) { return c.value; }); }
   function resumoPerda() {
-    var l = ['📋 Conferência da perda / inconformidade:'];
+    var l = ['📋 Conferência da perda (vai para Caixas Perdidas):'];
     if (incV('inconf-of-numero')) l.push('• OF · ' + incV('inconf-of-numero') + (incV('inconf-cliente') ? ' · ' + incV('inconf-cliente') : '') + (incV('inconf-produto') ? ' · ' + incV('inconf-produto') : ''));
     l.push('• Máquina · ' + (incV('inconf-maquina') || '— falta'));
     l.push('• Caixas perdidas · ' + (incV('inconf-qtd') ? Number(incV('inconf-qtd')).toLocaleString('pt-BR') : '— falta'));
@@ -89829,6 +89834,18 @@ window.__perTxt = function (p) {
     partes.forEach(function (p) { var r = ops.length ? acharCliente(p, ops) : []; if (r.length && r[0].__sc >= 70) ach.push(r[0].nome); else falt.push(p.trim()); });
     return { ach: ach, falt: falt };
   }
+  function perdasDaOF(num) {
+    narrar('🔎 Procurando as perdas da OF ' + num + '…', { mudo: true });
+    window.apiFetch('/api/jarvis/of?numero=' + encodeURIComponent(num)).then(function (r) { return r.json(); }).then(function (j) {
+      var o = j && j.ofs && j.ofs[0]; if (!o) return narrar('Não achei a OF ' + num + '.');
+      return window.apiFetch('/api/caixas-perdidas?of_id=' + encodeURIComponent(o.id)).then(function (r) { return r.json(); }).then(function (r2) {
+        var l = (Array.isArray(r2) ? r2 : (r2 && r2.data) || []).filter(function (x) { return String(x.of_id || '') === String(o.id) || String(x.of_numero || '') === String(num); });
+        if (!l.length) return narrar('A OF ' + num + ' (' + (o.cliente || '') + ') não tem nenhuma perda lançada. Se teve, diga por exemplo: "registrar perda da OF ' + num + ', 3 caixas na IMP 02, motivo corte, operadores Rubens e Douglas".');
+        var tot = l.reduce(function (a, x) { return a + (Number(x.qtd_perdida != null ? x.qtd_perdida : x.quantidade) || 0); }, 0);
+        narrar('📦 Perdas da OF ' + num + ' (' + (o.cliente || '') + '): ' + tot.toLocaleString('pt-BR') + ' caixa' + (tot === 1 ? '' : 's') + ' em ' + l.length + ' lançamento' + (l.length > 1 ? 's' : '') + ':\n' + l.map(function (x) { var dt = String(x.data || x.created_at || '').slice(0, 10).split('-').reverse().join('/'); return '• ' + (Number(x.qtd_perdida != null ? x.qtd_perdida : x.quantidade) || 0).toLocaleString('pt-BR') + ' cx na ' + (x.maquina || x.maquina_nome || '—') + (x.operador ? ' · ' + x.operador : '') + (x.motivo ? ' · ' + x.motivo : '') + (dt ? ' · ' + dt : '') + (/conclus/i.test(x.obs || '') ? ' (lançada na conclusão)' : ''); }).join('\n'));
+      });
+    }).catch(function (e) { narrar('⚠️ Não consegui ver as perdas: ' + (e && e.message || e)); });
+  }
   var WIZ_PERDA = { titulo: 'Jarvis registrando a perda…',
     inicio: function (w) {
       var abre = function (o) { return Promise.resolve(window.abrirModalInconformidade(o ? o.id : null, o ? o.of : null, null)).then(function () { return esperar(function () { return document.getElementById('inconf-qtd'); }, 8000); }); };
@@ -89838,18 +89855,18 @@ window.__perTxt = function (p) {
     passos: [
     { id: 'resumo', auto: function (w) { var o = w.d.of; if (w.d.semOf) return 'Não achei a OF ' + w.d.semOf + ', abri o registro sem OF.'; return o ? 'Abri o registro de perda da OF ' + o.of + (o.cliente ? ', cliente ' + o.cliente : '') + (o.produto ? ', ' + o.produto : '') + '.' : 'Abri o registro de perda.'; } },
     { id: 'maq', se: function (w) { return !!w.d.maq || !incV('inconf-maquina'); }, ja: function (w) { var m = w.d.maq; w.d.maq = null; return m || null; }, pergunta: 'Em qual máquina foi a perda?',
-      ler: function (t) { var m = maqDe(t); return m ? { v: m } : { erro: 'Fala a máquina, por exemplo IMP 3, rotativa ou coladeira 1.' }; },
-      aplicar: function (m) { setVal(document.getElementById('inconf-maquina'), m); return 'Máquina ' + m + '.'; } },
-    Object.assign(perguntaNumero('qtd', 'Quantas caixas foram perdidas?', function (n) { setVal(document.getElementById('inconf-qtd'), String(n)); try { window.calcularValorInconf(); } catch (_) {} return n.toLocaleString('pt-BR') + ' caixas perdidas.'; }, false, 1), { ja: function (w) { return w.d.qtd || null; } }),
+      ler: function (t, w) { var m = maqDe(t); if (m && w) { var n0 = numAntes(nrm(t), 'caixas?|cx|pecas|unidades|perdidas?'); if (n0) w.d.qtd = n0; } return m ? { v: m } : { erro: 'Fala a máquina, por exemplo IMP 3, rotativa ou coladeira 1.' }; },
+      aplicar: function (m, w) { if (w) w.d.maqOk = m; setVal(document.getElementById('inconf-maquina'), m); return 'Máquina ' + m + '.'; } },
+    Object.assign(perguntaNumero('qtd', 'Quantas caixas foram perdidas?', function (n, w) { if (w) w.d.qtdOk = n; setVal(document.getElementById('inconf-qtd'), String(n)); try { window.calcularValorInconf(); } catch (_) {} return n.toLocaleString('pt-BR') + ' caixas perdidas.'; }, false, 1), { ja: function (w) { var q0 = w.d.qtd; w.d.qtd = null; return q0 || null; } }),
     { id: 'motivo', opcional: true, ja: function (w) { return w.d.motivo || null; }, pergunta: 'Qual foi o motivo? Por exemplo erro de impressão, corte, dobra, cola, papel com defeito, configuração ou acidente.',
       ler: function (t) { if (nao(t)) return { v: '' }; return { v: motivoDe(t) || String(t).trim() }; },
       aplicar: function (m) { if (!m) return ''; setVal(document.getElementById('inconf-motivo'), m); return 'Motivo: ' + m + '.'; } },
     { id: 'ops', opcional: true, se: function (w) { return !!w.d.opsTxt || !incOps().length; }, ja: function (w) { var t = w.d.opsTxt; w.d.opsTxt = null; return t || null; }, pergunta: 'Quais operadores estavam? Pode falar mais de um, ou diga pular.',
       ler: function (t) { if (nao(t)) return { v: '' }; return { v: t }; },
       aplicar: function (t) { if (!t) return ''; var r = acharOperadores(t); r.ach.forEach(function (n) { window.adicionarOperadorInconf(n); }); r.falt.forEach(function (n) { window.adicionarOperadorInconf(n); }); return (r.ach.length ? 'Operador' + (r.ach.length > 1 ? 'es ' : ' ') + r.ach.join(', ') + '.' : '') + (r.falt.length ? ' Não achei ' + r.falt.join(', ') + ' no cadastro; coloquei como falei.' : ''); } },
-    { id: 'fim', pergunta: function () { return resumoPerda() + '\nEstá certo? Posso registrar? Diga sim, voltar para corrigir, ou não para deixar sem registrar.'; },
+    { id: 'fim', pergunta: function (w) { perdaRepor(w); return resumoPerda() + '\nEstá certo? Posso registrar? Diga sim, voltar para corrigir, ou não para deixar sem registrar.'; },
       ler: function (t) { if (sim(t) || /\b(registr|salv|grav)/.test(nrm(t))) return { v: true }; if (nao(t)) return { v: false }; return { erro: 'Registro? Sim ou não.' }; },
-      aplicar: function (v) { if (!v) return 'Tudo bem, não registrei. A tela ficou aberta.'; if (!incV('inconf-maquina') || !Number(incV('inconf-qtd'))) return 'Falta a máquina ou a quantidade, não dá para registrar ainda. Diga voltar para completar.';
+      aplicar: function (v, w) { if (!v) return 'Tudo bem, não registrei. A tela ficou aberta.'; perdaRepor(w); if (!incV('inconf-maquina') || !Number(incV('inconf-qtd'))) return 'Falta a máquina ou a quantidade, não dá para registrar ainda. Diga voltar para completar.';
         document.getElementById('btn-confirmar-inconf').click(); return esperar(function () { return !incOv(); }, 9000).then(function () { return '✅ Perda registrada! Já entra no relatório de caixas perdidas.'; }).catch(function () { return 'Não consegui confirmar o registro — olhe a tela, pode ter aparecido um erro.'; }); } }
   ] };
 
@@ -90133,6 +90150,9 @@ window.__perTxt = function (p) {
     // 05/12: perda / inconformidade e laudo falados
     var ehLau = /\blaudo\b/.test(s) && /\b(faz\w*|fac[ao]|cri\w*|nov[oa]|ger\w*|mont\w*|emit\w*|quero|preciso|abr\w*|lanc\w*)\b/.test(s) && !/\b(quantos|lista|ultimos|mostra)\b/.test(s);
     if (ehLau) { var nl = ofNumDe(q); narrar('Certo, vou montar o laudo. No fim eu leio tudo para você conferir antes de salvar.', { mudo: true }); wizIniciar(WIZ_LAUDO, { numero: nl || null }); return true; }
+    // 07/12: "a OF 4575 teve perdas?" é PERGUNTA — mostra as perdas lançadas, não abre o registro
+    var onP = ofNumDe(q), qtdFalada = numAntes(s.replace(/\b(?:of|ordem)\s*(?:n\w*\s*)?[\d.]+/, ' '), 'caixas?|cx|pecas|unidades');
+    if (onP && /\bperd\w*|\brefugo/.test(s) && !qtdFalada && (/\?\s*$/.test(String(q)) || /\b(teve|tem|houve|ha|quais|quantas|qual|ver|veja|mostra\w*|consegue|existe|saber|lista\w*)\b/.test(s)) && !/\b(registr\w*|lanc\w*|anot\w*|cri\w*|nov[oa]|abr\w*|faz\w*)\b/.test(s)) { perdasDaOF(onP); return true; }
     var ehPerda = (/\b(perd\w*|inconformidade\w*|refugo)\b/.test(s) && /\b(registr\w*|lanc\w*|anot\w*|cri\w*|nov[oa]|abr\w*|faz\w*|teve|tivemos|deu|perdemos|perdeu|perdi|quero|preciso)\b/.test(s)) && !/\b(quantas|quantos|quais|lista|mostra|relatorio|ranking|mais perd\w*|total|mes|semana)\b/.test(s);
     if (ehPerda) { var sp = slotsPERDA(q); ativ('Entendi da perda: ' + [sp.numero && 'OF ' + sp.numero, sp.qtd && sp.qtd + ' caixas', sp.maq, sp.motivo && 'motivo ' + sp.motivo, sp.opsTxt && 'operador ' + sp.opsTxt].filter(Boolean).join(' · '), 'campo');
       narrar('Certo, vou registrar a perda. Pergunto só o que faltar e no fim leio tudo para você conferir.', { mudo: true }); wizIniciar(WIZ_PERDA, sp); return true; }
