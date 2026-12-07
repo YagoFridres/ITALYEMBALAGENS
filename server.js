@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261207165307';
-const SW_RUNTIME_VERSION = '20261207165307';
+const PATCH_RUNTIME_VERSION = '20261207182918';
+const SW_RUNTIME_VERSION = '20261207182918';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -28035,6 +28035,22 @@ app.get('/api/chapas-montes', authMiddleware, async (req, res) => {
 });
 
 const _CHAPAS_REQ_IDS = new Map(); // 07/12: req_id do cadastro → id criado (tentativa repetida não duplica)
+// 07/12: valor unitário do RETALHO = área do retalho (m²) × preço por m² da gramatura de mesmo código e fornecedor
+// (mesmo cálculo das chapas do estoque). Só usa gramatura com o código exato — nunca chuta uma parecida.
+let _RET_GRAM_CACHE = { t: 0, l: [] };
+async function _retalhoValorDaGramatura(fornecedor, nomenclatura, tamanho) {
+  try {
+    const N = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const m = String(tamanho || '').match(/(\d+(?:[.,]\d+)?)\s*[xX×*]\s*(\d+(?:[.,]\d+)?)/); if (!m) return null;
+    const area = (Number(m[1].replace(',', '.')) * Number(m[2].replace(',', '.'))) / 1e6; if (!(area > 0)) return null;
+    if (Date.now() - _RET_GRAM_CACHE.t > 5 * 60000) { const { data } = await supabase.from('gramaturas').select('nome,valor_unitario'); _RET_GRAM_CACHE = { t: Date.now(), l: data || [] }; }
+    const cod = N(nomenclatura), fo = N(fornecedor).slice(0, 5);
+    const cands = _RET_GRAM_CACHE.l.filter((g) => N(String(g.nome || '').split(' - ')[0]) === cod && Number(g.valor_unitario) > 0);
+    const g = cands.find((x) => N(String(x.nome || '').split(' - ').pop()).includes(fo)) || (cands.length === 1 ? cands[0] : null);
+    if (!g) return null;
+    return { vu: Math.round(area * Number(g.valor_unitario) * 10000) / 10000, gramatura: g.nome, preco_m2: Number(g.valor_unitario) };
+  } catch (_) { return null; }
+}
 app.post('/api/chapas_estoque', authMiddleware, async (req, res) => {
   try {
     try { await _chapasEnsureColorColumn(); } catch (_) {}
@@ -28055,6 +28071,10 @@ app.post('/api/chapas_estoque', authMiddleware, async (req, res) => {
       const payload = _chapasPayloadV2FromBody({ ...b, fornecedor, nomenclatura, tamanho, nome_uso: nomeUso, nome: nomeUso }, req, false);
       if (empresaCtx.empresa_id && !String(payload.empresa_id || '').trim()) payload.empresa_id = empresaCtx.empresa_id;
       if (empresaCtx.emp_id && !String(payload.emp_id || '').trim()) payload.emp_id = empresaCtx.emp_id;
+      if (/^retalho/i.test(String(payload.categoria || '')) && !(Number(payload.valor_unitario) > 0)) {
+        const vg = await _retalhoValorDaGramatura(payload.fornecedor, payload.nomenclatura, payload.tamanho);
+        if (vg) payload.valor_unitario = vg.vu;
+      }
       const qtdInicial = Math.trunc(Number(payload.quantidade ?? 0) || 0);
       if (qtdInicial > 0) payload.quantidade = 0;
       // 30/11: o banco não bloqueia mais chapas/retalhos com a mesma medida. Aqui só AVISA (a pessoa escolhe somar ou criar nova);
