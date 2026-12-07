@@ -89058,9 +89058,7 @@ window.__perTxt = function (p) {
     var n = (S.testeLog || []).length; S.testeLog = [];
     ativ('Modo teste desligado', 'ok');
     narrar('✔️ Saí do modo teste. ' + (n ? 'Deixei de gravar ' + n + ' alteração(ões) — nada foi salvo. ' : '') + 'Recarreguei as telas com os dados reais. Agora o que você pedir volta a ser salvo de verdade.');
-    try { var api = pcpApi(); if (api) api.carregar().then(function () { try { api.render(); } catch (_) {} }); } catch (_) {}
-    try { if (window.carregarOFs) window.carregarOFs({ forcar: true }); } catch (_) {}
-    try { if (typeof window.chapasForcarReload === 'function') window.chapasForcarReload(); } catch (_) {}
+    try { var api = pcpApi(); if (api) api.recarregarDepois(); else if (window.carregarOFs) window.carregarOFs({ forcar: true }); } catch (_) {}
   }
   try { if (sessionStorage.getItem('djv_teste') === '1') { S.teste = true; setTimeout(testeBarra, 500); } } catch (_) {}
   window.dsJarvisTeste = function (on) { if (on === undefined) return !!S.teste; testeLigar(on); };
