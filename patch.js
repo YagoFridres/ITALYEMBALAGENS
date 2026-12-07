@@ -89033,7 +89033,7 @@ window.__perTxt = function (p) {
   }
   // 07/12: MODO TESTE — o Jarvis (e a tela) fazem tudo normalmente, mas NADA é gravado: toda escrita para /api vira um "ok" de mentira aqui mesmo
   var _fetchReal = window.fetch;
-  var TESTE_LIVRE = /\/api\/(assistente|pcp\/versao|jarvis\/(ler-imagem|historico|voz|tts|stt|ouvir|falar|fala|transcrev|config-status|config-entrar|ia-painel|notificacoes\/lidas))|\/(buscar|busca|consulta|calcular|preview|simular|pdf|relatorio)(\b|\/|\?)/i;
+  var TESTE_LIVRE = /\/api\/(assistente|pcp\/versao|_cliente\/versao|jarvis\/diag|jarvis\/(ler-imagem|historico|voz|tts|stt|ouvir|falar|fala|transcrev|config-status|config-entrar|ia-painel|notificacoes\/lidas))|\/(buscar|busca|consulta|calcular|preview|simular|pdf|relatorio)(\b|\/|\?)/i;
   function testeFetch(url, init) {
     var u = typeof url === 'string' ? url : String((url && url.url) || ''), m = String((init && init.method) || (url && url.method) || 'GET').toUpperCase();
     if (!S.teste || m === 'GET' || m === 'HEAD' || !/\/api\//.test(u) || TESTE_LIVRE.test(u)) {
@@ -89736,6 +89736,10 @@ window.__perTxt = function (p) {
   function concAchou(w, campo) { // escolhe a opção que a pessoa falou (tipo, gramatura, empresa); se não achar, avisa
     var txt = w.d.s && w.d.s[campo]; if (!txt) return null;
     if (campo === 'emp') txt = { italy: 'Italy', cartoeste: 'Cartoeste', oestepack: 'Oestepack' }[txt] || txt;
+    if (campo === 'gram') { // "KKK70 34C" = papel KKK70 na onda C → prefere a opção "KKK70 C"
+      var cod = String(txt).toUpperCase().split(/\s+/)[0].replace(/[^A-Z0-9]/g, ''), on = (String(txt).match(/(?:^|\s)\d*\s*(bc|eb|b|c|e)\b/i) || [])[1];
+      if (cod && on) { var re = new RegExp('^' + cod + '\\s+' + on.toUpperCase() + '\\b'), x = Array.prototype.find.call(dccF('gram').options, function (op) { return re.test(String(op.text).toUpperCase()); }); if (x) return { v: x.value, t: x.text }; }
+    }
     var o = escolherOpcao(dccF(campo), txt); if (o) return o;
     w.d.naoAchei = w.d.naoAchei || {}; w.d.naoAchei[campo] = txt; return null;
   }
