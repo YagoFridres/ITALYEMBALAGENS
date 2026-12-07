@@ -684,7 +684,7 @@ try {
             opts.__authRetried = true;
             resp = await origFetch(input, opts);
             await _syncAuthFromResponse(resp);
-          } else {
+          } else if (tokenAtual) {
             _scheduleAuthFeedback();
           }
         }

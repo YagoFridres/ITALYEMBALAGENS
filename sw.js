@@ -1,7 +1,7 @@
 /* sw.js ÔÇö Italy Embalagens ERP
    Service Worker atualizado: API sempre vai para a rede, nunca para cache */
 
-const CACHE_NAME = 'italy-erp-v20261205134241';
+const CACHE_NAME = 'italy-erp-v20261207082739';
 
 var CACHE_PREFIX = 'italy-erp-v';
 var STATIC_ASSET_RE = /\.(?:png|jpg|jpeg|gif|webp|svg|ico|woff|woff2|ttf|otf|eot)$/i;
@@ -99,15 +99,9 @@ self.addEventListener('fetch', function(event) {
     return;
   }
 
-  if (isNetworkOnlyPath(url, event.request)) {
-    // a página sempre confere com o servidor (no-cache): se não mudou, volta 304 sem baixar de novo
-    event.respondWith(
-      fetch(event.request, { cache: 'no-cache' }).catch(function() {
-        return new Response('Offline', { status: 503 });
-      })
-    );
-    return;
-  }
+  // 07/12: abrir o sistema (página principal) e o próprio sw.js NUNCA passam pelo service worker —
+  // o navegador busca direto do servidor (evita tela "Offline" ou travada em alguns celulares/navegadores)
+  if (isNetworkOnlyPath(url, event.request)) return;
 
   if (metodo !== 'GET') {
     event.respondWith(fetch(event.request));
@@ -134,9 +128,5 @@ self.addEventListener('fetch', function(event) {
     return;
   }
 
-  event.respondWith(
-    fetch(event.request).catch(function() {
-      return new Response('Offline', { status: 503 });
-    })
-  );
+  // demais arquivos: o navegador busca normalmente (sem interceptar)
 });
