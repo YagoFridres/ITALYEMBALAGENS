@@ -90586,3 +90586,9 @@ window.__DS_PATCH_FIM = true;
   }
   instalar(); setInterval(instalar, 3000);
 })();
+(function () { // 07/12: botão 📷 Foto do Jarvis bem visível (vence os estilos antigos dos botões redondos)
+  if (document.getElementById('djv-foto-css')) return;
+  var st = document.createElement('style'); st.id = 'djv-foto-css';
+  st.textContent = '#djv .djv-input .djv-foto{width:auto!important;min-width:96px!important;height:44px!important;padding:0 16px!important;border-radius:22px!important;display:inline-flex!important;align-items:center;justify-content:center;gap:6px;font-size:15px!important;font-weight:700!important;background:#1d4ed8!important;border:1px solid #1d4ed8!important;color:#fff!important;flex:0 0 auto;white-space:nowrap;cursor:pointer}#djv .djv-input .djv-foto:hover{background:#2563eb!important}@media (max-width:600px){#djv .djv-input .djv-foto{min-width:44px!important;padding:0 10px!important;font-size:14px!important}}';
+  document.head.appendChild(st);
+})();
