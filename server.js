@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261207092237';
-const SW_RUNTIME_VERSION = '20261207092237';
+const PATCH_RUNTIME_VERSION = '20261207092400';
+const SW_RUNTIME_VERSION = '20261207092400';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36821,7 +36821,7 @@ JARVIS_FERRAMENTAS.push(
 const _JV_COLS_VENDA = ['cliNome', 'cliente_nome', 'vendNome', 'vendedor', 'vendedor_id', 'descricao', 'qtd', 'qtd_produzida', 'maq', 'cli_id', 'cliente_id'];
 async function _jvVendasOficiais(de, ate, empresaId) {
   return _jvCache('vo:' + de + ':' + ate + ':' + (empresaId || ''), 3 * 60000, async () => {
-    const range = _relatoriosResolveDateRange({ inicio: de, fim: ate }, { defaultCurrentMonth: true });
+    const range = _relatoriosResolveDateRange({ data_inicio: de, data_fim: ate }, { defaultCurrentMonth: true });
     let l = await _listarOfsVendasOficiais(range, '', _JV_COLS_VENDA);
     l = _filtrarOfsNaoTesteGlobal(l).filter((o) => _vendasOficialDentroDoPeriodo(o, range));
     if (empresaId) l = _jj3FiltrarListaPorEmpresa(l, empresaId);
@@ -37008,7 +37008,7 @@ async function _jarvisCerebro({ pergunta, historico, user, fin, contexto, semIA 
     }
     return null;
   };
-  const complexo = /\b(por que|porque|pq|sugere|sugest\w*|recomend\w*|aconselh\w*|o que (eu )?(devo|posso|deveria|faco|fazer|voce acha)|como (melhorar|resolver|reduzir|aumentar|evitar|organizar|priorizar|posso|devo)|explic\w*|analis\w*|avali\w*|diferenca|vale a pena|estrategi\w*|opiniao|planej\w*|plano de|tendencia|causa|motivo|ideia|ideias|melhor forma|melhor jeito|prioriz\w*|perfil|curva abc|abc|caiu|cairam|cresceu|subiu|aumentou|diminuiu|sumid\w*|queda|amostras?|inconformidad\w*|laudos?|perdas?|perdid\w*|aparas|facas?|cliches?|cotac\w*|visitas?|apontament\w*|gargalo|capacidade|meta|metas|vao atrasar|vai atrasar|em risco|simul\w*|melhor ordem|sumid\w*|compras atrasad\w*|ritmo)\b/.test(n) || (/\bcompar\w*\b/.test(n) && /\b(com|e|x|versus)\b/.test(n) && !/\bmes passado\b|\bmes anterior\b/.test(n)) || n.split(' ').length > 18;
+  const complexo = !(ctx.vendas && Date.now() - (ctx.vendas.t || 0) < 15 * 60000 && /^(e |agora |so |somente |compara|separa|agrupa|divide|mostra|faz|tira|coloca)/.test(n)) && !/\b(cliche\w*|faca\w*|comiss\w*)\b/.test(n) && (/\b(por que|porque|pq|sugere|sugest\w*|recomend\w*|aconselh\w*|o que (eu )?(devo|posso|deveria|faco|fazer|voce acha)|como (melhorar|resolver|reduzir|aumentar|evitar|organizar|priorizar|posso|devo)|explic\w*|analis\w*|avali\w*|diferenca|vale a pena|estrategi\w*|opiniao|planej\w*|plano de|tendencia|causa|motivo|ideia|ideias|melhor forma|melhor jeito|prioriz\w*|perfil|curva abc|abc|caiu|cairam|cresceu|subiu|aumentou|diminuiu|sumid\w*|queda|amostras?|inconformidad\w*|laudos?|perdas?|perdid\w*|aparas|facas?|cliches?|cotac\w*|visitas?|apontament\w*|gargalo|capacidade|meta|metas|vao atrasar|vai atrasar|em risco|simul\w*|melhor ordem|sumid\w*|compras atrasad\w*|ritmo)\b/.test(n) || (/\bcompar\w*\b/.test(n) && /\b(com|e|x|versus)\b/.test(n) && !/\bmes passado\b|\bmes anterior\b/.test(n)) || n.split(' ').length > 18);
   if (complexo) { const ia = await tentarIA(); if (ia) return ia; }
   const rotear = async () => {
   const nn = _jlNorm(perg);
