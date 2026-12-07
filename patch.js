@@ -84745,6 +84745,7 @@ window.__perTxt = function (p) {
     Array.prototype.forEach.call(pg.children, function (c) { if (c !== raiz && c.style.display !== 'none') c.style.setProperty('display', 'none', 'important'); });
   }
   if (typeof window.__dsAoMudar === 'function') { try { var v = function () { vigiar(); }; v.__dsImediato = true; window.__dsAoMudar(v); } catch (_) {} }
+  window.dsPassagensRecarregar = function () { try { var pg = document.getElementById('page-historico-passagens'); if (pg && (pg.offsetParent !== null || pg.classList.contains('active'))) carregar(true); } catch (_) {} }; // 07/12: tempo real
   setInterval(vigiar, 800);
   var st = document.createElement('style'); st.id = 'dps-css';
   st.textContent = '.dps-dia{background:color-mix(in srgb,var(--dc,#64748b) 16%,transparent)!important;border-left:6px solid var(--dc,#64748b)!important;border-bottom:2px solid var(--dc,#64748b)!important;border-radius:8px 8px 0 0;margin-top:14px!important;padding:10px 12px 8px!important}'
@@ -90246,3 +90247,40 @@ window.__perTxt = function (p) {
 
 /* 16/11: marca que o arquivo do sistema carregou até o fim (o carregamento seguro do index.html espera isto) */
 window.__DS_PATCH_FIM = true;
+
+/* ===== 07/12: PCP em TEMPO REAL — mudou numa tela (ou pelo Jarvis), as outras telas abertas atualizam sozinhas =====
+ * Consulta só um número no servidor (/api/pcp/versao, ~20 bytes) a cada 4 s com a aba visível;
+ * quando muda, recarrega as OFs e redesenha OFs por Máquina, Central de OFs e Passagens. */
+(function () {
+  if (window.__dsPcpTempoReal) return; window.__dsPcpTempoReal = true;
+  var ult = null, ocupado = false, ultCarga = 0; // no máximo 1 recarga a cada 8 s por tela (não pesa o servidor)
+  function tok() { try { return localStorage.getItem('token') || ''; } catch (_) { return ''; } }
+  function mexendo() {
+    var a = document.activeElement;
+    if (document.querySelector('.dom-arrastando')) return true;
+    if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.closest && a.closest('#ds-ofmaq, #page-ofmaq, #ds-central, .dsc-tabela')) return true;
+    return false;
+  }
+  function atualizar() {
+    ocupado = true;
+    var api = window.dsOfmaqApi;
+    var p = api ? Promise.resolve(api.carregar()) : Promise.resolve(typeof window.carregarOFs === 'function' ? window.carregarOFs({ forcar: true }) : null);
+    return p.catch(function () {}).then(function () {
+      try { if (api) api.render(); } catch (_) {}
+      try { if (typeof window.dsPassagensRecarregar === 'function') window.dsPassagensRecarregar(); } catch (_) {}
+      try { var pcp = document.getElementById('page-pcp'); if (pcp && pcp.offsetParent !== null && typeof window.renderPCP === 'function') window.renderPCP(); } catch (_) {}
+    }).then(function () { ocupado = false; }, function () { ocupado = false; });
+  }
+  function checar() {
+    if (ocupado || document.visibilityState !== 'visible' || !tok()) return;
+    fetch((window.API_BASE || '') + '/api/pcp/versao?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+      var v = j && j.v; if (!v) return;
+      if (ult === null) { ult = v; return; }
+      if (v === ult) return;
+      if (mexendo() || Date.now() - ultCarga < 8000) return; // espera a pessoa terminar de arrastar/digitar
+      ult = v; ultCarga = Date.now(); atualizar();
+    }).catch(function () {});
+  }
+  setInterval(checar, 4000);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') checar(); });
+})();

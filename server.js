@@ -501,6 +501,19 @@ app.use((req, res, next) => {
   next();
 });
 
+// 07/12: tempo real do PCP — qualquer gravação em OFs / fila das máquinas / passagens muda a "versão";
+// as telas abertas consultam só esse número (leve) e recarregam quando ele muda.
+let _PCP_VER = Date.now();
+app.use((req, res, next) => {
+  try {
+    if (req.method !== 'GET' && /^\/api\/(ofs|ofmaq|operador|passagens|of_passagens|sequenciamento|producao)/.test(req.path)) {
+      res.on('finish', () => { if (res.statusCode < 400) _PCP_VER = Math.max(Date.now(), _PCP_VER + 1); });
+    }
+  } catch (_) {}
+  next();
+});
+app.get('/api/pcp/versao', (req, res) => { res.set('Cache-Control', 'no-store'); res.json({ v: _PCP_VER }); });
+
 const DEBUG_RUNTIME_SESSION_ID = 'erp-runtime-regressions';
 const DEBUG_RUNTIME_DIR = path.join(__dirname, '.dbg');
 const DEBUG_RUNTIME_LOG_FILE = path.join(DEBUG_RUNTIME_DIR, 'trae-debug-log-' + DEBUG_RUNTIME_SESSION_ID + '.ndjson');
@@ -997,6 +1010,7 @@ function cacheClearPrefix(prefix) {
 }
 function _clearOfsCaches() {
   try { cacheClearPrefix('ofs_'); } catch (_) {}
+  try { _PCP_VER = Math.max(Date.now(), _PCP_VER + 1); } catch (_) {}
 }
 const _MAP_UUID_SIGLA_EMP_GLOBAL = {
   'df5f7672-0a6b-402d-ae65-296554236c31': 'E1',
@@ -1332,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261207102315';
-const SW_RUNTIME_VERSION = '20261207102315';
+const PATCH_RUNTIME_VERSION = '20261207103219';
+const SW_RUNTIME_VERSION = '20261207103219';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -37025,7 +37039,7 @@ function _jvPcpLer(perg, nn, hoje) {
   let semPapel = null;
   if (/\b(tira\w* (o |do )?sem papel\w*|com papel\w*|papel\w* (ja )?cheg\w*|desmarc\w* (o )?sem papel\w*|ja tem papel\w*)\b/.test(nn)) semPapel = false;
   else if (/\bsem (o )?papel\w*\b|\bfalta (de |o )?papel\w*\b|\bfaltando papel\w*\b/.test(nn)) semPapel = true;
-  const passou = !/\?\s*$/.test(String(perg).trim()) && /\b(passou|ja passou|terminou|terminaram|finalizou|acabou|rodou)\b/.test(nn) && !/\bpassa (para|pra)\b/.test(nn) && !/\b(quando|quantas|quais|quanto|se)\b/.test(nn);
+  const passou = !/\?\s*$/.test(String(perg).trim()) && /\b(passou|passaram|ja passou|ja passaram|terminou|terminaram|finalizou|finalizaram|acabou|acabaram|rodou|rodaram)\b/.test(nn) && !/\bpassa (para|pra)\b/.test(nn) && !/\b(quando|quantas|quais|quanto|se)\b/.test(nn);
   const querMaq = /\b(maquina|maq)\b/.test(nn) && !destino && !passou, querDia = /\b(dia|data)\b/.test(nn) && !data && !/\bdia agendado\b/.test(nn);
   // sequência / posição (no DIA em que a OF aparece na máquina; "fila toda" = a fila inteira da máquina)
   let seq = null;
@@ -37077,7 +37091,7 @@ async function _jvRotaPcp(perg, nn, ctx, c, fim) {
     if (!quer.dia && pend.parcial && pend.parcial.dia) quer.dia = pend.parcial.dia;
     if (quer.urg == null && pend.parcial && pend.parcial.urg != null) quer.urg = pend.parcial.urg;
   }
-  const faltaMaq = (L.querMaq || (pend && pend.querMaq)) && !quer.maq, faltaDia = (L.querDia || (pend && pend.querDia)) && !quer.dia && !quer.ent && !quer.papel;
+  const faltaMaq = !quer.passou && (L.querMaq || (pend && pend.querMaq)) && !quer.maq, faltaDia = !quer.passou && (L.querDia || (pend && pend.querDia)) && !quer.dia && !quer.ent && !quer.papel;
   const { achadas, faltam, ambiguas } = await _jvPcpBuscarOfs(nums); c.usadas.push('pcp');
   if (ambiguas && ambiguas.length) return fim(`⚠️ O número ${ambiguas.map((a) => a.n).join(', ')} está aberto em mais de uma empresa (${ambiguas[0].l.map((o) => o.empNome || '—').join(' / ')}). Abra pela tela ou me diga o cliente.`);
   if (!achadas.length) return fim(`Não achei ${faltam.length > 1 ? 'as OFs ' : 'a OF '}${faltam.join(', ')}. Confere o número?`);
@@ -37090,7 +37104,7 @@ async function _jvRotaPcp(perg, nn, ctx, c, fim) {
     const a = ofs.map((o) => { const dd = _jvPcpDiaDaOf(o, hoje); return `• ${_jvPcpOfTxt(o)} — hoje na ${_jvPcpMaqDaOf(o) || '—'}, dia ${_jvPcpDataTxt(dd.d)}${dd.fonte === 'pela entrega' ? ' (pela entrega ' + _jlData(o.data_entrega || o.ent).slice(0, 5) + ')' : ''}${_jvPcpUrg(o) ? ' · 🔥 urgente' : ''}`;
     }).join('\n');
     const ex = [faltaMaq ? 'IMP 02' : '', faltaDia ? 'dia ' + Number(_jvPcpUtil(_jlSomaDias(hoje, 2)).slice(8, 10)) : '', 'urgente'].filter(Boolean).join(' ');
-    return fim(`${a}\n${faltaMaq && faltaDia ? 'Para qual máquina e qual dia?' : faltaMaq ? 'Para qual máquina? (IMP 01 a IMP 05, Riscador ou Rotativa)' : 'Para qual dia?'} Ex.: "${ex}" (urgente só se for).`);
+    return fim(`${a}\n${faltaMaq && faltaDia ? 'Para qual máquina e qual dia?' : faltaMaq ? 'Para qual máquina? (IMP 01 a IMP 05, Riscador ou Rotativa) — ou, se ela já foi feita, diga "passou"' : 'Para qual dia?'} Ex.: "${ex}" (urgente só se for).`);
   }
   ctx.pcpPend = null;
   // monta a proposta
@@ -37104,8 +37118,8 @@ async function _jvRotaPcp(perg, nn, ctx, c, fim) {
       const i = fl2.findIndex((x) => _jvNorm(x) === _jvNorm(m)), prox = i >= 0 ? (fl2[i + 1] || '') : '';
       if (o.passou_maquina === true || o.passou_maquina === 'true') { linhas.push(`• ${_jvPcpOfTxt(o)}\n   já está marcada como passou pela máquina`); return; }
       passos.push({ id: o.id, of: String(o.of), metodo: 'POST', url: '/api/ofs/' + encodeURIComponent(o.id) + '/passou-maquina', patch: { maquina_nome: m, maquina: m } });
-      passos.push({ id: o.id, of: String(o.of), metodo: 'POST', url: '/api/operador/pos-passagem', patch: { of_id: o.id, status_anterior: o.status, proxima_maquina: prox, indice: i + 1 } });
-      linhas.push(`• ${_jvPcpOfTxt(o)}\n   Passou pela ${m} → ${prox ? 'vai para a fila da ' + prox : 'sai das filas (era a última máquina)'}`); feito.push(`OF ${o.of}: marquei que passou pela ${m}${prox ? ' e mandei para a ' + prox : ''}`); return;
+      if (prox) passos.push({ id: o.id, of: String(o.of), metodo: 'POST', url: '/api/operador/pos-passagem', patch: { of_id: o.id, status_anterior: o.status, proxima_maquina: prox, indice: i + 1 } }); // última máquina: fica com status "Passou pela máquina"
+      linhas.push(`• ${_jvPcpOfTxt(o)}\n   Passou pela ${m} → ${prox ? 'vai para a fila da ' + prox : 'status "Passou pela máquina", sai do OFs por Máquina'} e fica registrada em Passagens`); feito.push(`OF ${o.of}: marquei que passou pela ${m}${prox ? ' e mandei para a ' + prox : ''}`); return;
     }
     if (quer.maq && quer.maq.toUpperCase() !== String(maqAt).toUpperCase()) { Object.assign(patch, _jvPcpPatchMaquina(o, quer.maq)); ls.push(`Máquina: ${maqAt || '—'} → ${quer.maq}`); }
     else if (quer.maq) ls.push(`Máquina: já está na ${maqAt}`);
