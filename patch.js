@@ -88327,6 +88327,15 @@ window.__perTxt = function (p) {
       if (!cand) { var dl = Array.prototype.filter.call(document.querySelectorAll('[role="dialog"],.modal,.modal-overlay,.ds-of-ov,[id*="modal"]'), function (el) { return el.offsetParent !== null && el.id !== 'djv' && !el.closest('#djv'); }); for (var i = dl.length - 1; i >= 0 && !cand; i--) { var m = String(dl[i].innerText || '').slice(0, 400).match(/\bOF\s*(?:n[ºo°.]*\s*)?#?\s*(\d{3,6})\b/i); if (m) cand = m[1]; } }
       if (cand) ctx.of = String(cand);
     } catch (_) {}
+    // 07/12: OFs da última mensagem que tinha OFs ("todas essas OFs para a máquina 01 dia 10")
+    try {
+      var hs = (S && S.hist) || [];
+      for (var hi = hs.length - 1, vistos = 0; hi >= 0 && vistos < 8; hi--, vistos++) {
+        var tx = String(hs[hi] && (hs[hi].t || hs[hi].texto) || ''), l = [];
+        tx.replace(/\b(?:OFs?|ordens?|ordem)\s*(?:n[ºo°.]*\s*)?#?\s*((?:\d{3,6}(?:\s*(?:,|e|;|\/|-)\s*)?)+)/gi, function (m0, g) { g.replace(/\d{3,6}/g, function (x) { if (l.indexOf(x) < 0) l.push(x); }); });
+        if (l.length) { ctx.ofs_recentes = l.slice(0, 60); break; }
+      }
+    } catch (_) {}
     return ctx;
   }
   function enviar(q, op) {
@@ -88588,6 +88597,7 @@ window.__perTxt = function (p) {
     if (a.tipo === 'imprimir_of') { try { if (typeof window.imprimirOF === 'function') window.imprimirOF(String(a.of)); else narrar('Não achei a impressão da ficha nesta tela — abra a OF e use Imprimir.'); } catch (e) { narrar('Não consegui abrir a impressão (' + (e && e.message || e) + ').'); } return; }
     if (a.tipo === 'concluir_of') { return enviar('concluir a OF ' + a.of, { reenvio: true }); }
     if (a.tipo === 'pcp_of') return pcpExecutar(a);
+    if (a.tipo === 'chapa_estoque_of') return chapaExecutar(a);
     if (a.tipo === 'fila_maq_of') return pcpMostrarFila(a);
     if (a.tipo === 'alterar_of') {
       ativ('Alterando a OF ' + a.of + ': ' + a.rotulo + ' → ' + a.para, 'run');
@@ -88665,6 +88675,29 @@ window.__perTxt = function (p) {
     }).catch(function (e) {
       narrar('⚠️ Travei: ' + (e && e.message || e) + '.' + (feitos.length ? ' Já tinha gravado: OF ' + feitos.join(', ') + '.' : ' Nada foi mudado.'));
     });
+  }
+  // 07/12: estoque de chapas pelo Jarvis (criar chapa/retalho, entrada, saída) — mesmos endpoints da tela
+  function chapaExecutar(a) {
+    var feitos = [], i = 0, ids = [];
+    ativ('Estoque de chapas: gravando', 'run');
+    function prox() {
+      if (i >= a.passos.length) return Promise.resolve();
+      var p = a.passos[i++], body = Object.assign({}, p.patch);
+      try { if (p.comEmpresa && typeof window.estEmpIdFromEmpresa === 'function') body.emp_id = window.estEmpIdFromEmpresa(body.empresa_vinculada); } catch (_) {}
+      return window.apiFetch(p.url, { method: p.metodo || 'POST', body: body }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) {
+        if (j && j.duplicado) throw new Error('já existe ' + (/retalho/i.test(body.categoria || '') ? 'um retalho igual' : 'uma chapa igual') + ' (' + ((j.existente && (j.existente.nome_uso || j.existente.nomenclatura)) || '') + ', saldo ' + ((j.existente && (j.existente.quantidade_atual != null ? j.existente.quantidade_atual : j.existente.quantidade)) || 0) + ') — peça "dá entrada" nele ou "cria separado"');
+        if (!r.ok || (j && j.ok === false)) throw new Error((j && j.error) || ('erro ' + r.status));
+        var id = (j && j.data && j.data.id) || (String(p.url).match(/chapas_estoque\/([^/]+)\/movimento/) || [])[1]; if (id) ids.push(decodeURIComponent(id));
+        feitos.push(p.rotulo + (j && j.ja_criado ? ' (já estava salvo — não dupliquei)' : ''));
+      }); }).then(prox);
+    }
+    return prox().then(function () {
+      return Promise.all(ids.map(function (id) { return window.apiFetch('/api/chapas_estoque/' + encodeURIComponent(id)).then(function (r) { return r.json(); }).then(function (j) { var c = (j && (j.data || j)) || {}; return (c.nomenclatura || '') + ' ' + (c.tamanho || '') + ' · ' + (c.fornecedor || '') + ': saldo agora ' + Number(c.quantidade_atual != null ? c.quantidade_atual : (c.quantidade || 0)).toLocaleString('pt-BR'); }).catch(function () { return ''; }); }));
+    }).then(function (saldos) {
+      try { if (typeof window.chapasForcarReload === 'function') window.chapasForcarReload(); } catch (_) {}
+      ativ('Estoque de chapas atualizado', 'ok');
+      narrar('✅ Pronto, fiz e salvei para você:\n• ' + feitos.join('\n• ') + (saldos.filter(Boolean).length ? '\n📦 Conferi no estoque: ' + saldos.filter(Boolean).join(' · ') : ''));
+    }).catch(function (e) { narrar('⚠️ Não gravei: ' + (e && e.message || e) + '.' + (feitos.length ? ' (antes disso já tinha feito: ' + feitos.join('; ') + ')' : '')); });
   }
   function pcpMostrarFila(a) {
     var api = pcpApi(); if (!api) return narrar('A tela OFs por Máquina ainda não carregou — abra ela uma vez e me peça de novo.');

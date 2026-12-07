@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261207103219';
-const SW_RUNTIME_VERSION = '20261207103219';
+const PATCH_RUNTIME_VERSION = '20261207104124';
+const SW_RUNTIME_VERSION = '20261207104124';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -37076,6 +37076,13 @@ async function _jvRotaPcp(perg, nn, ctx, c, fim) {
   const pedeAlgo = L.destino || L.data || L.urg != null || L.seq || L.querMaq || L.querDia || L.semPapel != null || L.passou;
   // continuação: "IMP 02 dia 10" depois de eu ter perguntado
   if (!nums.length && pend && pedeAlgo) nums = pend.nums.slice();
+  // "todas essas OFs/ordens", "elas", "as mesmas" = as OFs da última lista do chat (a tela manda) ou do último pedido
+  if (!nums.length && pedeAlgo && /\b(todas|todos|essas|esses|estas|estes|elas|eles|mesmas|aquelas|daquelas|dessas|destas)\b/.test(nn)) {
+    const rec = (c.contexto && Array.isArray(c.contexto.ofs_recentes) ? c.contexto.ofs_recentes : []).map((x) => String(x).replace(/\D/g, '')).filter((x) => x.length >= 3);
+    nums = rec.length ? rec.slice(0, 60) : (ctx.ultOfs && Date.now() - ctx.ultOfs.t < 30 * 60000 ? ctx.ultOfs.l.slice() : []);
+    if (!nums.length) return fim('Quais OFs? Não achei uma lista de OFs na conversa — escreva os números, ex.: "OF 5555, 4444 e 6666 para a máquina 01 dia 10".');
+  }
+  if (L.nums.length) ctx.ultOfs = { t: Date.now(), l: L.nums.slice() };
   // "ela"/"essa OF" = a OF que está em foco
   if (!nums.length && ctx.ofFoco && Date.now() - (ctx.ofFoco.t || 0) < 10 * 60000 && pedeAlgo && L.verbo && /\b(ela|essa|esta|dessa|desta|nela|a of|essa of)\b/.test(nn)) nums = [String(ctx.ofFoco.of).replace(/\D/g, '')];
   if (!nums.length) return null;
@@ -37086,6 +37093,7 @@ async function _jvRotaPcp(perg, nn, ctx, c, fim) {
     if (pergunta) return null;
   }
   const quer = { maq: L.passou ? null : L.destino, dia: L.ehEntrega || L.ehPapelPrev ? null : L.data, ent: L.ehEntrega && !L.ehPapelPrev ? L.data : null, papel: L.ehPapelPrev ? L.data : null, urg: L.urg, semPapel: L.semPapel, passou: L.passou, maqPassou: L.passou ? L.destino : null, seq: L.passou ? null : L.seq };
+  if (!quer.seq && !quer.passou && nums.length >= 2 && (quer.maq || quer.dia)) quer.seq = { modo: 'bloco', escopo: 'dia' }; // programação: na ordem em que foram ditas
   if (pend && !L.nums.length) { // completa o que faltava
     if (!quer.maq && pend.parcial && pend.parcial.maq) quer.maq = pend.parcial.maq;
     if (!quer.dia && pend.parcial && pend.parcial.dia) quer.dia = pend.parcial.dia;
@@ -37166,6 +37174,78 @@ async function _jvRotaPcp(perg, nn, ctx, c, fim) {
   if (!passos.length && !seq) return fim(`Nada a mudar:\n${linhas.join('\n')}${avisos.length ? '\n⚠️ ' + avisos.join('\n⚠️ ') : ''}`);
   const acao = { tipo: 'pcp_of', passos, seq, feito, resumo: ofs.map((o) => o.of).join(', ') };
   return fim(`🛠️ PCP — confere antes de eu gravar:\n${linhas.join('\n')}${avisos.length ? '\n⚠️ ' + avisos.join('\n⚠️ ') : ''}\nConfirma? (sim / não)`, { acao });
+}
+
+// ================= 07/12: Estoque de chapas pelo Jarvis — criar chapa/retalho, dar entrada e saída =================
+// Sempre PROPÕE (saldo atual × novo) e só grava no "sim", pelos mesmos endpoints da tela.
+async function _jvChapasCatalogo() {
+  return _jvCache('jv_chapas_cat', 300000, async () => {
+    const { data } = await supabase.from('chapas_estoque_v2').select('nomenclatura,fornecedor,gramatura,categoria').limit(5000);
+    const noms = new Map(), forns = new Set(), cats = new Set();
+    (data || []).forEach((r) => { const n = String(r.nomenclatura || '').trim().toUpperCase(); if (n && !noms.has(n)) noms.set(n, { gram: r.gramatura || null, forn: String(r.fornecedor || '').trim().toUpperCase() }); if (r.fornecedor) forns.add(String(r.fornecedor).trim().toUpperCase()); if (r.categoria) cats.add(String(r.categoria).trim()); });
+    return { noms: [...noms.entries()], forns: [...forns], cats: [...cats] };
+  });
+}
+function _jvChLer(perg, nn) {
+  if (!/\b(chapas?|retalh\w*)\b/.test(nn)) return null;
+  if (/\?\s*$/.test(String(perg).trim()) || /^(quantas|quantos|quanto|qual|quais|quando|onde|tem|temos|existe)\b/.test(nn)) return null;
+  let op = null;
+  if (/\b(lanc\w*|cri\w*|cadastr\w*|nov[oa]s?)\b/.test(nn)) op = 'criar';
+  if (/\b(da|dar|de|faz|fazer|registr\w*|lanc\w*)?\s*entrada\b|\b(adicion\w*|acrescent\w*|soma\w*|recebi\w*|receb\w*|chegou|chegaram|entrou|entraram|coloc\w* mais|mais \d+)\b/.test(nn)) op = 'entrada';
+  if (/\b(da|dar|de|faz|fazer|registr\w*|lanc\w*)?\s*saida\b|\b(baix\w*|retir\w*|tira\w*|us(ei|ou|amos|aram)|consum\w*|gast\w*|saiu|sairam)\b/.test(nn)) op = 'saida';
+  if (!op) return null;
+  const ret = /\bretalh\w*\b/.test(nn);
+  const mm = nn.match(/\b(\d{3,4})\s*(?:x|por|\*)\s*(\d{3,4})\b/); const tam = mm ? (mm[1] + 'X' + mm[2]) : null;
+  const q = nn.match(/\b(\d{1,6})\s*(?:chapas?|retalh\w*|pecas?|unidades?|un|folhas?)\b/) || nn.match(/\b(?:quantidade|qtd|saldo de)\s*(?:de\s*)?(\d{1,6})\b/) || nn.match(/\b(?:entrada|saida|baixa)\s+(?:de\s+)?(\d{1,6})\b(?!\s*(?:x|por))/);
+  const qtd = q ? Number(q[1]) : null;
+  const nf = (nn.match(/\b(?:nf|nota(?: fiscal)?)\s*(?:n\w*\s*)?(\d{2,9})\b/) || [])[1] || null;
+  const emp = /\bcartoeste\b/.test(nn) ? 'Cartoeste' : /\boestepack|oeste pack\b/.test(nn) ? 'Oestepack' : /\bitaly\b/.test(nn) ? 'Italy Embalagens' : null;
+  const cat = ret ? 'Retalhos' : (/\bduplo|dupla\b/.test(nn) ? 'Estoque Duplo' : /\bsimples\b/.test(nn) ? 'Estoque Simples' : null);
+  return { op, ret, tam, qtd, nf, emp, cat, novoSeparado: /\b(separad\w*|outro novo|outra nova|cria separado|mesmo assim)\b/.test(nn) };
+}
+async function _jvRotaChapas(perg, nn, ctx, c, fim) {
+  const L = _jvChLer(perg, nn); if (!L) return null;
+  const cat = await _jvChapasCatalogo(); c.usadas.push('chapas_acao');
+  const s1 = ' ' + _jvNorm(perg).toUpperCase().replace(/[^A-Z0-9]+/g, ' ') + ' ';
+  // nomenclatura (só as que existem no estoque) e fornecedor
+  let nom = null;
+  for (const [n] of cat.noms) {
+    const k = n.replace(/[^A-Z0-9]/g, ''), m = k.match(/^([A-Z]+)0*(\d+)([A-Z]*)$/);
+    const vars = [n, k]; if (m) vars.push(m[1] + ' ' + m[2] + m[3], m[1] + ' ' + k.slice(m[1].length), m[1] + m[2] + m[3]);
+    if (k.length >= 3 && vars.some((v) => s1.includes(' ' + v + ' '))) { if (!nom || n.length > nom.length) nom = n; }
+  }
+  let forn = null; for (const f of cat.forns) if (s1.includes(' ' + f + ' ')) forn = f;
+  const nomInfo = nom ? (cat.noms.find((x) => x[0] === nom) || [])[1] : null;
+  if (!forn && nomInfo && nomInfo.forn) forn = nomInfo.forn;
+  const tipoTxt = L.ret ? 'retalho' : 'chapa';
+  if (!L.tam) return fim(`Qual a medida do ${tipoTxt}? Ex.: "${L.op === 'criar' ? 'lança um ' + tipoTxt + ' FCM07 1020x1450 Fapolpa 156 peças' : (L.op === 'entrada' ? 'dá entrada de 200 ' : 'dá saída de 30 ') + tipoTxt + 's 1020x1450 FCM07'}".`);
+  // o que existe com essa medida
+  let { data: rows } = await supabase.from('chapas_estoque_v2').select('*').eq('tamanho', L.tam).limit(50);
+  rows = (rows || []).filter((r) => !r.deleted_at && /^retalho/i.test(String(r.categoria || '')) === L.ret);
+  if (nom) rows = rows.filter((r) => String(r.nomenclatura || '').toUpperCase() === nom);
+  if (forn) rows = rows.filter((r) => String(r.fornecedor || '').toUpperCase() === forn);
+  if (L.emp) rows = rows.filter((r) => _jvNorm(r.empresa_vinculada || '').includes(_jvNorm(L.emp).split(' ')[0]));
+  if (!L.ret && L.cat) rows = rows.filter((r) => String(r.categoria || '') === L.cat);
+  const saldo = (r) => Math.trunc(Number(r.quantidade_atual ?? r.quantidade ?? 0));
+  const nomeR = (r) => `${r.nomenclatura || ''} ${r.tamanho || ''} · ${r.fornecedor || ''}${r.empresa_vinculada ? ' · ' + r.empresa_vinculada : ''}${!L.ret ? ' · ' + (r.categoria || '') : ''}`.trim();
+  if (!L.qtd) return fim(`Quantas ${L.ret ? 'peças de retalho' : 'chapas'}? Ex.: "... 150 peças".`);
+  // movimento (entrada/saída) — ou "criar" que já existe = somar
+  if (L.op !== 'criar' || (rows.length && !L.novoSeparado)) {
+    if (!rows.length) return fim(L.op === 'saida' ? `Não achei ${tipoTxt} ${nom || ''} ${L.tam}${forn ? ' da ' + forn : ''} no estoque para dar saída.` : `Não existe ${tipoTxt} ${nom || ''} ${L.tam}${forn ? ' da ' + forn : ''} cadastrado. Quer que eu cadastre? Diga: "lança ${L.ret ? 'um retalho' : 'uma chapa'} ${nom || 'FCM07'} ${L.tam} ${forn || 'Fapolpa'} ${L.qtd} peças".`);
+    if (rows.length > 1) return fim(`Achei ${rows.length} ${tipoTxt}s ${L.tam} — diga qual (papel ou fornecedor):\n` + rows.slice(0, 10).map((r) => `• ${nomeR(r)} · saldo ${_jlN(saldo(r))}`).join('\n'));
+    const r = rows[0], atual = saldo(r), mov = L.op === 'saida' ? 'saida' : 'entrada';
+    if (mov === 'saida' && L.qtd > atual) return fim(`⚠️ O ${tipoTxt} ${nomeR(r)} tem só ${_jlN(atual)} — não dá para tirar ${_jlN(L.qtd)}.`);
+    const novo = mov === 'saida' ? atual - L.qtd : atual + L.qtd;
+    const acao = { tipo: 'chapa_estoque_of', passos: [{ metodo: 'POST', url: '/api/chapas_estoque/' + encodeURIComponent(r.id) + '/movimento', patch: { tipo: mov, delta: L.qtd, nf: L.nf || '', obs: (mov === 'saida' ? 'Saída' : 'Entrada') + ' pelo Jarvis' }, rotulo: `${mov === 'saida' ? 'Saída' : 'Entrada'} de ${_jlN(L.qtd)} no ${tipoTxt} ${nomeR(r)}: saldo ${_jlN(atual)} → ${_jlN(novo)}` }] };
+    return fim(`📦 Confere antes de eu gravar:\n• ${L.op === 'criar' ? 'Esse ' + tipoTxt + ' já existe — vou SOMAR nele (se for outro, separado, diga "cria separado")\n• ' : ''}${mov === 'saida' ? '➖ Saída' : '➕ Entrada'} de ${_jlN(L.qtd)} ${L.ret ? 'peças' : 'chapas'} no ${tipoTxt} ${nomeR(r)}\n• Saldo: ${_jlN(atual)} → ${_jlN(novo)}${L.nf ? '\n• NF ' + L.nf : ''}\nConfirma? (sim / não)`, { acao });
+  }
+  // criar novo
+  const falta = []; if (!nom) falta.push('a nomenclatura (papel), ex.: FCM07'); if (!forn) falta.push('o fornecedor'); if (!L.ret && !L.cat) falta.push('se é Estoque Simples ou Duplo');
+  if (falta.length) return fim(`Para cadastrar ${L.ret ? 'o retalho' : 'a chapa'} ${L.tam} falta ${falta.join(', ')}. Ex.: "lança ${L.ret ? 'um retalho' : 'uma chapa simples'} FCM07 ${L.tam} Fapolpa ${L.qtd} peças".`);
+  const empresa = L.emp || 'Italy Embalagens', categoria = L.cat || 'Retalhos';
+  const payload = { categoria, nome_uso: L.ret ? nom : categoria.toUpperCase(), nome: L.ret ? nom : categoria.toUpperCase(), nomenclatura: nom, fornecedor: forn, empresa_vinculada: empresa, tamanho: L.tam, quantidade: L.qtd, valor_unitario: 0, estoque_minimo: 200, nf: L.nf || null, gramatura: nomInfo && nomInfo.gram || undefined, forcar_novo: L.novoSeparado || undefined, req_id: 'JV|' + Date.now().toString(36) + '|' + nom + '|' + L.tam + '|' + L.qtd };
+  const acao = { tipo: 'chapa_estoque_of', passos: [{ metodo: 'POST', url: '/api/chapas_estoque', patch: payload, comEmpresa: true, rotulo: `${L.ret ? 'Retalho' : 'Chapa'} ${nom} ${L.tam} · ${forn} · ${empresa} criado com ${_jlN(L.qtd)} ${L.ret ? 'peças' : 'chapas'}` }] };
+  return fim(`📦 Confere o cadastro antes de eu gravar:\n• Tipo · ${L.ret ? 'Retalho' : 'Chapa inteira'} (${categoria})\n• Papel · ${nom}${nomInfo && nomInfo.gram ? ' · ' + nomInfo.gram + ' g' : ''}\n• Tamanho · ${L.tam}\n• Fornecedor · ${forn}\n• Empresa · ${empresa}${L.emp ? '' : ' (padrão — diga outra se for)'}\n• Quantidade · ${_jlN(L.qtd)}${L.nf ? '\n• NF · ' + L.nf : ''}\nConfirma? (sim / não)`, { acao });
 }
 
 // rotas por regra (sem IA) — chamadas no começo do rotear()
@@ -37268,6 +37348,7 @@ async function _jarvisCerebro({ pergunta, historico, user, fin, contexto, semIA 
   };
   const complexo = !(ctx.vendas && Date.now() - (ctx.vendas.t || 0) < 15 * 60000 && /^(e |agora |so |somente |compara|separa|agrupa|divide|mostra|faz|tira|coloca)/.test(n)) && !/\b(cliche\w*|faca\w*|comiss\w*)\b/.test(n) && (/\b(por que|porque|pq|sugere|sugest\w*|recomend\w*|aconselh\w*|o que (eu )?(devo|posso|deveria|faco|fazer|voce acha)|como (melhorar|resolver|reduzir|aumentar|evitar|organizar|priorizar|posso|devo)|explic\w*|analis\w*|avali\w*|diferenca|vale a pena|estrategi\w*|opiniao|planej\w*|plano de|tendencia|causa|motivo|ideia|ideias|melhor forma|melhor jeito|prioriz\w*|perfil|curva abc|abc|caiu|cairam|cresceu|subiu|aumentou|diminuiu|sumid\w*|queda|amostras?|inconformidad\w*|laudos?|perdas?|perdid\w*|aparas|facas?|cliches?|cotac\w*|visitas?|apontament\w*|gargalo|capacidade|meta|metas|vao atrasar|vai atrasar|em risco|simul\w*|melhor ordem|sumid\w*|compras atrasad\w*|ritmo)\b/.test(n) || (/\bcompar\w*\b/.test(n) && /\b(com|e|x|versus)\b/.test(n) && !/\bmes passado\b|\bmes anterior\b/.test(n)) || n.split(' ').length > 18);
   // 07/12: PCP (máquina / dia / entrega / urgência / sequência das OFs) — regra antes de qualquer IA
+  try { const rch = await _jvRotaChapas(perg, _jlNorm(perg), ctx, c, fim); if (rch) return rch; } catch (e) { console.warn('[JARVIS-CHAPAS]', e && e.message); }
   try { const rp = await _jvRotaPcp(perg, _jlNorm(perg), ctx, c, fim); if (rp) return rp; } catch (e) { console.warn('[JARVIS-PCP]', e && e.message); }
   if (complexo) { const ia = await tentarIA(); if (ia) return ia; }
   const rotear = async () => {
