@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261207110318';
-const SW_RUNTIME_VERSION = '20261207110318';
+const PATCH_RUNTIME_VERSION = '20261207112021';
+const SW_RUNTIME_VERSION = '20261207112021';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36226,6 +36226,45 @@ async function _jvLLMSimples(sys, user, maxTok) {
   }
   return null;
 }
+// 07/12: ler FOTO de anotação do PCP (ex.: "OF 5738 - 01 / OF 5739 - 01 / OF 5740 - 02 dia 10").
+// Modelo de visão grátis do Groq (provedor já autorizado para dados da empresa, não guarda por padrão);
+// a imagem só passa pela memória do servidor e é descartada — nunca é salva no banco nem em disco.
+const _JV_VISAO_PCP = { prov: 'groq', modelo: 'qwen/qwen3.8-27b' }; // reserva, se o Cloudflare falhar
+function _jvMaqDoCodigo(v) {
+  const s = _jvNorm(String(v || '')).replace(/[^a-z0-9 ]/g, ' ').trim(); if (!s) return null;
+  if (/ris/.test(s)) return 'Riscador'; if (/rot|cv|corte|vinco/.test(s)) return 'CORTE VINCO ROTATIVA';
+  const m = s.match(/(?:imp\w*|maq\w*|m)?\s*0?([1-5])\b/); return m ? 'IMP 0' + m[1] : null;
+}
+app.post('/api/jarvis/ler-imagem', authMiddleware, async (req, res) => {
+  let img = String((req.body || {}).imagem || '');
+  try {
+    if (!/^data:image\/(jpeg|jpg|png|webp);base64,/.test(img) || img.length > 7000000) return res.status(400).json({ ok: false, error: 'Mande uma foto (JPG/PNG) de até ~5 MB.' });
+    const hoje = _assistTodayIso();
+    const instr = 'Você lê fotos de anotações à mão do PCP de uma fábrica de caixas de papelão. Cada linha costuma ter o número de uma OF (ordem de fabricação, 3 a 6 dígitos, às vezes escrito "OF 5738") e, ao lado, a máquina (01 a 05 = impressoras IMP 01 a IMP 05; "R"/"RIS" = Riscador; "ROT"/"CV" = Rotativa) e às vezes uma data (dd/mm). '
+      + 'Responda SOMENTE um JSON, sem texto fora dele: {"linhas":[{"of":"5738","maquina":"01","data":"10/12"}],"data_geral":null,"duvidas":["…"]}. '
+      + 'Mantenha a ordem de cima para baixo. Se a máquina ou a data não estiver escrita na linha, use null. Se não tiver certeza de um dígito, escreva o número mais provável e explique em "duvidas". Nunca invente linhas que não estão na foto.';
+    let txt = '';
+    try { const r1 = await _jvLerImagem(img, instr); txt = r1.texto; } // Cloudflare (já usado na leitura de OF)
+    catch (e1) {
+      const provs = await _jvProvedoresAtivos(true), seg = await _jvSegredos();
+      if (!provs.includes(_JV_VISAO_PCP.prov) || !_jvPodeUsar(_JV_VISAO_PCP.prov)) { img = null; return res.json({ ok: false, error: String(e1 && e1.message || e1) }); }
+      const P = _JV_PROV[_JV_VISAO_PCP.prov], u = _jvUso(_JV_VISAO_PCP.prov), chave = seg[_JV_VISAO_PCP.prov];
+      const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 25000), t0 = Date.now(); u.req++; u.min.req++;
+      const r = await fetch(P.base + '/chat/completions', { method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + chave },
+        body: JSON.stringify({ model: _JV_VISAO_PCP.modelo, temperature: 0, max_tokens: 900, messages: [{ role: 'user', content: [{ type: 'text', text: instr }, { type: 'image_url', image_url: { url: img } }] }] }) });
+      clearTimeout(to);
+      if (!r.ok) { const e = new Error('IA de imagem ' + r.status); e.status = r.status; _jvRegErro(_JV_VISAO_PCP.prov, e); img = null; return res.json({ ok: false, error: 'Não consegui ler a foto agora (' + r.status + '). Tente de novo ou digite as OFs.' }); }
+      const j = await r.json(), tk = Number((j.usage || {}).total_tokens) || 0; u.tok += tk; u.min.tok += tk; u.latSoma += Date.now() - t0; u.latN++; _jvSalvarUso();
+      txt = String((((j.choices || [])[0] || {}).message || {}).content || '');
+    }
+    img = null; if (req.body) req.body.imagem = null; // descarta a foto
+    const out = _jvJsonDe(String(txt).replace(/<think>[\s\S]*?<\/think>/g, ''));
+    if (!out || !Array.isArray(out.linhas)) return res.json({ ok: false, error: 'Não consegui ler a anotação com segurança. Tente uma foto mais de perto e com luz, ou digite as OFs.' });
+    const dg = out.data_geral ? _jvDataFalada(_jvNorm(String(out.data_geral)), hoje) : null;
+    const linhas = out.linhas.map((l) => ({ of: String(l && l.of || '').replace(/\D/g, ''), maquina: _jvMaqDoCodigo(l && l.maquina), dia: l && l.data ? _jvDataFalada(_jvNorm(String(l.data)), hoje) : null })).filter((l) => l.of.length >= 3 && l.of.length <= 6).slice(0, 80);
+    return res.json({ ok: true, linhas, data_geral: dg, duvidas: (Array.isArray(out.duvidas) ? out.duvidas : []).map((x) => String(x).slice(0, 160)).slice(0, 10) });
+  } catch (e) { img = null; return res.json({ ok: false, error: 'Não consegui ler a foto (' + (e && e.message || e) + ').' }); }
+});
 app.post('/api/jarvis/entender', authMiddleware, async (req, res) => {
   try {
     const b = req.body || {}, resp = String(b.resposta || '').slice(0, 200), perg = String(b.pergunta || '').slice(0, 300);
@@ -37068,6 +37107,11 @@ function _jvPcpOfTxt(o) { return `OF ${o.of || o.numero} · ${o.cliNome || o.cli
 async function _jvRotaPcp(perg, nn, ctx, c, fim) {
   const hoje = c.hoje; const L = _jvPcpLer(perg, nn, hoje);
   const pend = ctx.pcpPend && Date.now() - ctx.pcpPend.t < 10 * 60000 ? ctx.pcpPend : null;
+  // 07/12: máquina só pelo número ("para a 5", "a 05", "na 1") quando a conversa é de máquina
+  if (!L.destino && ((pend && pend.querMaq) || /\b(maquina|maq|impressora)\b/.test(nn))) {
+    const mq = nn.match(/\b(?:para|pra|pro|na|no|a|p)\s+(?:a\s+|o\s+)?0?([1-5])\b(?!\s*(?:de\s+[a-z]|\d|x|o\b|lugar|posic))/) || (pend && pend.querMaq ? nn.match(/^\s*(?:a\s+|na\s+|para\s+a?\s*)?0?([1-5])\s*$/) : null);
+    if (mq) { L.destino = 'IMP 0' + mq[1]; L.querMaq = false; }
+  }
   // ver a fila de uma máquina (a tela calcula a ordem exata)
   if (L.verFila && !L.verbo) {
     c.usadas.push('pcp_fila'); const dia = L.data || null;
@@ -37323,6 +37367,15 @@ async function _jvRotasConhecimento(nn, perg, ctx, c, fim, fin) {
   return null;
 }
 
+// 07/12: a IA só CONVERSA — quem grava é o motor com confirmação. Se o texto da IA disser que fez/salvou/alterou algo, é mentira: troca.
+function _jvSemFingir(t, perg) {
+  const s = _jvNorm(t);
+  if (/\b(pronto,? (troquei|alterei|mudei|salvei|coloquei|movi|passei|marquei|lancei|cadastrei|gravei|fiz)|(troquei|alterei|mudei|salvei|gravei|atualizei|cadastrei|lancei|marquei|movi|cancelei|exclui|conclui|transferi|reagendei|programei)\b[^.?!]{0,80}\b(of|ofs|ordem|maquina|chapa|retalho|pedido|orcamento|compra|cliente|sequencia|data|entrega|estoque)|(foi|foram) (alterad|salv|atualizad|movid|cadastrad|lancad|gravad|transferid|reagendad)\w*|ja aparece para todos)/.test(s)) {
+    console.warn('[JARVIS-IA] resposta fingindo ação bloqueada:', String(t).slice(0, 120));
+    return '⚠️ Não fiz nada ainda — não entendi o pedido com segurança. Fala de novo com o número da OF e o que mudar, por exemplo: "OF 5346 para a IMP 05", "OF 5346 dia 10", "OF 5346 em 2º na sequência", "OF 5346 passou pela máquina".';
+  }
+  return t;
+}
 async function _jarvisCerebro({ pergunta, historico, user, fin, contexto, semIA }) {
   const hoje = _assistTodayIso(); let n = _jlNorm(pergunta);
   const chave = (semIA ? 'auto:' : '') + String(user.uid || user.email || user.nome || 'anon');
@@ -37350,9 +37403,9 @@ async function _jarvisCerebro({ pergunta, historico, user, fin, contexto, semIA 
   // 04/12: roteamento por complexidade (CLAUDE.md): regra/consulta primeiro; IA só quando precisa — economiza o limite grátis
   const tentarIA = async () => {
     if (semIA) return null;
-    try { const nv = await _jvLLMNuvem(perg, historico, c); if (nv && nv.texto) return fim(nv.texto, { origem: 'nuvem:' + nv.origem }); } catch (e) { console.warn('[JARVIS-NUVEM] falhou:', e && e.message); }
+    try { const nv = await _jvLLMNuvem(perg, historico, c); if (nv && nv.texto) return fim(_jvSemFingir(nv.texto, perg), { origem: 'nuvem:' + nv.origem }); } catch (e) { console.warn('[JARVIS-NUVEM] falhou:', e && e.message); }
     if (cfg.url && cfg.ligado) {
-      try { const t = await _jvLLM(perg, historico, c, cfg); if (t) return fim(t, { origem: 'ia_local:' + cfg.modelo }); }
+      try { const t = await _jvLLM(perg, historico, c, cfg); if (t) return fim(_jvSemFingir(t, perg), { origem: 'ia_local:' + cfg.modelo }); }
       catch (e) { console.warn('[JARVIS-IA] indisponível, usando o motor local:', e && e.message); }
     }
     return null;

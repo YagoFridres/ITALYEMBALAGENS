@@ -88216,7 +88216,7 @@ window.__perTxt = function (p) {
       + '<div class="djv-minibar"><b data-minitit>Jarvis</b><button type="button" class="djv-ic djv-mic" data-mic title="Falar / interromper"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg></button><button type="button" class="djv-ic" data-x="maxi" title="Abrir"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button><button type="button" class="djv-ic fechar" data-x="fechar" title="Fechar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>'
       + '<div class="djv-corpo"><aside class="djv-areas"><h4>Atalhos</h4>' + AREAS.map(function (a) { return '<section><h5>' + esc(a[1]) + '</h5>' + a[2].map(function (q) { return '<button type="button" class="djv-ex" data-q="' + esc(q) + '">' + esc(q) + '</button>'; }).join('') + '</section>'; }).join('')
       + '<button type="button" class="djv-ex djv-ia-bt" data-x="avisos">Avisos para usuários</button><button type="button" class="djv-ex djv-ia-bt" data-x="mem">Memória e automações</button><button type="button" class="djv-ex djv-ia-bt" data-x="lab">Laboratório de inteligência</button><button type="button" class="djv-ex djv-ia-bt" data-x="ia">Configurar inteligência</button></aside>'
-      + '<main class="djv-chat"><div class="djv-msgs" data-msgs></div><form class="djv-input" data-form><textarea rows="1" placeholder="Pergunte ou peça qualquer coisa…" data-txt></textarea><button type="button" class="djv-mic" data-mic title="Falar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg></button><button type="submit" class="djv-enviar" title="Enviar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></form></main>'
+      + '<main class="djv-chat"><div class="djv-msgs" data-msgs></div><form class="djv-input" data-form><textarea rows="1" placeholder="Pergunte ou peça qualquer coisa…" data-txt></textarea><button type="button" class="djv-mic djv-foto" data-foto title="Mandar foto da programação (OFs e máquinas)">📷</button><input type="file" accept="image/*" data-foto-in hidden><button type="button" class="djv-mic" data-mic title="Falar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg></button><button type="submit" class="djv-enviar" title="Enviar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></form></main>'
       + '<aside class="djv-painel" data-painel><div class="djv-ph"><b>Resultados</b></div><div class="djv-pc" data-pc></div></aside>'
       + '<aside class="djv-ativ" data-ativ><div class="djv-ph"><b>Atividade</b><small>o que o Jarvis fez de verdade</small></div><ol class="djv-al" data-al></ol></aside></div>'
       + '<nav class="djv-tabs"><button type="button" data-x="tab-chat" class="on"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z"/></svg><span>Chat</span></button><button type="button" data-x="tab-voz"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg><span>Voz</span></button><button type="button" data-x="ativ"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span>Atividade</span></button></nav>';
@@ -88229,6 +88229,7 @@ window.__perTxt = function (p) {
 
     d.addEventListener('click', function (e) {
       if (d.classList.contains('mini') && e.target.closest('.djv-msgs') && !e.target.closest('button')) { d.classList.remove('mini'); document.documentElement.classList.add('djv-on'); render(); return; }
+      if (e.target.closest('[data-foto]')) { var fi = d.querySelector('[data-foto-in]'); if (fi) { fi.value = ''; fi.click(); } return; }
       var b = e.target.closest('[data-q],[data-x],[data-acao],[data-copiar],[data-imprimir],[data-ver],[data-mic],[data-exec],[data-senha],[data-fim],[data-fb]'); if (!b) return;
       if (b.hasAttribute('data-fb')) { var fb = b.getAttribute('data-fb').split('|'); return enviarFeedback(+fb[0], +fb[1]); }
       if (b.hasAttribute('data-xls')) return baixarExcel(S.hist[+b.getAttribute('data-xls')]);
@@ -88678,23 +88679,12 @@ window.__perTxt = function (p) {
         }); });
       }); }, Promise.resolve());
     }
-    var ids = []; passos.concat(a.seq ? a.seq.ofs : []).forEach(function (x) { if (!ids.some(function (y) { return y.id === x.id; })) ids.push({ id: x.id, of: x.of }); });
+    var seqs = (a.seqs || []).concat(a.seq ? [a.seq] : []);
+    var ids = []; passos.concat.apply(passos, seqs.map(function (q) { return q.ofs; })).forEach(function (x) { if (!ids.some(function (y) { return y.id === x.id; })) ids.push({ id: x.id, of: x.of }); });
     return Promise.all(Object.keys(grupos).map(function (k) { return rodarGrupo(grupos[k]); })).then(function () {
-      if (!a.seq) return;
+      if (!seqs.length) return;
       if (!api) throw new Error('a tela OFs por Máquina ainda não carregou — abra ela uma vez e peça de novo a sequência');
-      return Promise.resolve(api.pronto()).then(function () {
-        var fila = api.fila(a.seq.maquina), r = pcpNovaOrdem(api, fila, a.seq);
-        if (r.faltam.length === a.seq.ofs.length) throw new Error('não achei essas OFs na fila da ' + a.seq.maquina);
-        if (r.foraDoDia.length) avisoSeq = '\n⚠️ A OF ' + a.seq.ofs.filter(function (x) { return r.foraDoDia.indexOf(x.id) >= 0; }).map(function (x) { return x.of; }).join(', ') + ' está em outro dia, por isso não entrou na sequência do dia ' + pcpFmt(r.dia) + ' (diga o dia junto para eu mudar).';
-        return Promise.resolve(api.salvarSeq(a.seq.maquina, r.lista)).then(function () {
-          // confere a posição pedida × a que ficou
-          if (a.seq.modo === 'pos' && a.seq.ofs.length === 1) {
-            var f2 = api.fila(a.seq.maquina), o = f2.find(function (z) { return z.id === a.seq.ofs[0].id; });
-            if (o) { var d = api.diaDe(o), dd = f2.filter(function (z) { return a.seq.escopo === 'fila' || api.diaDe(z) === d; }), pos = dd.indexOf(o) + 1;
-              if (pos !== Number(a.seq.pos)) { var fixas = dd.filter(function (z) { return api.fixa(z); }).length; avisoSeq += '\n⚠️ Ficou em ' + pos + 'º e não em ' + a.seq.pos + 'º' + (api.fixa(o) ? ' porque ela é urgente/em produção (fica no topo)' : (fixas && a.seq.pos <= fixas ? ' porque as ' + fixas + ' primeiras são urgentes/em produção' : (a.seq.pos > dd.length ? ' porque o dia só tem ' + dd.length + ' OFs' : ''))) + '.'; } }
-          }
-        });
-      });
+      return Promise.resolve(api.pronto()).then(function () { return seqs.reduce(function (pr, sq) { return pr.then(function () { return pcpUmaSeq(api, sq).then(function (av) { avisoSeq += av; }); }); }, Promise.resolve()); });
     }).then(function () {
       try { if (api) api.render(); } catch (_) {}
       ativ('PCP alterado e salvo', 'ok');
@@ -88707,6 +88697,67 @@ window.__perTxt = function (p) {
       try { if (api) api.recarregarDepois(); } catch (_) {}
     });
   }
+  function pcpUmaSeq(api, sq) {
+    var avisoSeq = '';
+    return Promise.resolve().then(function () {
+        var a = { seq: sq };
+        var fila = api.fila(a.seq.maquina), r = pcpNovaOrdem(api, fila, a.seq);
+        if (r.faltam.length === a.seq.ofs.length) throw new Error('não achei a OF ' + a.seq.ofs.map(function (x) { return x.of; }).join(', ') + ' na fila da ' + a.seq.maquina);
+        if (r.foraDoDia.length) avisoSeq = '\n⚠️ A OF ' + a.seq.ofs.filter(function (x) { return r.foraDoDia.indexOf(x.id) >= 0; }).map(function (x) { return x.of; }).join(', ') + ' está em outro dia, por isso não entrou na sequência do dia ' + pcpFmt(r.dia) + ' (diga o dia junto para eu mudar).';
+        return Promise.resolve(api.salvarSeq(a.seq.maquina, r.lista)).then(function () {
+          if (a.seq.modo === 'pos' && a.seq.ofs.length === 1) {
+            var f2 = api.fila(a.seq.maquina), o = f2.find(function (z) { return z.id === a.seq.ofs[0].id; });
+            if (o) { var d = api.diaDe(o), dd = f2.filter(function (z) { return a.seq.escopo === 'fila' || api.diaDe(z) === d; }), pos = dd.indexOf(o) + 1;
+              if (pos !== Number(a.seq.pos)) { var fixas = dd.filter(function (z) { return api.fixa(z); }).length; avisoSeq += '\n⚠️ Ficou em ' + pos + 'º e não em ' + a.seq.pos + 'º' + (api.fixa(o) ? ' porque ela é urgente/em produção (fica no topo)' : (fixas && a.seq.pos <= fixas ? ' porque as ' + fixas + ' primeiras são urgentes/em produção' : (a.seq.pos > dd.length ? ' porque o dia só tem ' + dd.length + ' OFs' : ''))) + '.'; } }
+          }
+          return avisoSeq;
+        });
+    });
+  }
+  // 07/12: FOTO da programação — o Jarvis lê as OFs/máquinas/datas, mostra por escrito, junta tudo numa confirmação só.
+  // A foto vai só para a leitura (não fica salva em lugar nenhum) e é descartada aqui também.
+  function fotoReduzir(file) {
+    return new Promise(function (ok, erro) {
+      var url = URL.createObjectURL(file), im = new Image();
+      im.onload = function () { try { var M = 1600, k = Math.min(1, M / Math.max(im.width, im.height)), cv = document.createElement('canvas'); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k); cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); var d = cv.toDataURL('image/jpeg', 0.85); cv.width = cv.height = 0; URL.revokeObjectURL(url); ok(d); } catch (e) { URL.revokeObjectURL(url); erro(e); } };
+      im.onerror = function () { URL.revokeObjectURL(url); erro(new Error('não consegui abrir a imagem')); };
+      im.src = url;
+    });
+  }
+  function fotoLer(file) {
+    if (!file) return;
+    abrir(); S.hist.push({ de: 'eu', t: '📷 Foto da programação' }); narrar('📷 Lendo a foto…', { mudo: true });
+    var dataUrl = null;
+    fotoReduzir(file).then(function (d) { dataUrl = d; return window.apiFetch('/api/jarvis/ler-imagem', { method: 'POST', body: { imagem: d } }); })
+      .then(function (r) { dataUrl = null; return r.json(); })
+      .then(function (j) {
+        if (!j || !j.ok) return narrar('⚠️ ' + ((j && j.error) || 'Não consegui ler a foto.'));
+        var L = j.linhas || []; if (!L.length) return narrar('Não achei números de OF na foto. Tente mais de perto, com luz, ou digite as OFs.');
+        var mAnt = null, dAnt = j.data_geral || null;
+        L.forEach(function (l) { if (l.maquina) mAnt = l.maquina; else l.maquina = mAnt; if (l.dia) dAnt = l.dia; else l.dia = dAnt; });
+        var lido = '📷 Li na foto (' + L.length + ' OF' + (L.length > 1 ? 's' : '') + '):\n' + L.map(function (l, i) { return (i + 1) + '. OF ' + l.of + ' → ' + (l.maquina || '❓ máquina') + (l.dia ? ' · dia ' + pcpFmt(l.dia) : ''); }).join('\n') + ((j.duvidas || []).length ? '\n🤔 Dúvidas: ' + j.duvidas.join(' · ') : '');
+        var grupos = []; L.forEach(function (l) { var g = grupos[grupos.length - 1]; if (g && g.maquina === l.maquina && g.dia === l.dia) g.ofs.push(l.of); else grupos.push({ maquina: l.maquina, dia: l.dia, ofs: [l.of] }); });
+        var semMaq = grupos.filter(function (g) { return !g.maquina && !g.dia; });
+        var cmds = grupos.filter(function (g) { return g.maquina || g.dia; }).map(function (g) { return 'OF ' + g.ofs.join(', ') + (g.maquina ? ' na ' + g.maquina : '') + (g.dia ? ' dia ' + pcpFmt(g.dia) : ''); });
+        if (!cmds.length) return narrar(lido + '\nNão vi máquina nem data ao lado. Diga, ex.: "todas essas OFs para a máquina 01 dia 10".');
+        narrar(lido + '\n⏳ Montando a programação…', { mudo: true });
+        var acao = { tipo: 'pcp_of', passos: [], seqs: [], feito: [], resumo: L.map(function (l) { return l.of; }).join(', ') }, textos = [];
+        return cmds.reduce(function (pr, cmd) { return pr.then(function () {
+          return window.apiFetch('/api/assistente', { method: 'POST', body: { pergunta: cmd, historico: [], modo: 'normal', origem: 'jarvis2', fin: !!S.fin, contexto: contextoTela() } }).then(function (r) { return r.json(); }).then(function (k) {
+            var t = String((k && (k.resposta || k.texto)) || '').replace(/^🛠️ PCP — confere antes de eu gravar:\n?/, '').replace(/\nConfirma\? \(sim \/ não\)\s*$/, '');
+            textos.push('▶ ' + cmd + '\n' + t);
+            if (k && k.acao && k.acao.tipo === 'pcp_of') { acao.passos = acao.passos.concat(k.acao.passos || []); if (k.acao.seq) acao.seqs.push(k.acao.seq); acao.feito = acao.feito.concat(k.acao.feito || []); }
+          });
+        }); }, Promise.resolve()).then(function () {
+          if (!acao.passos.length && !acao.seqs.length) return narrar('Nada para mudar:\n' + textos.join('\n\n'));
+          S.acoes.push(acao);
+          S.hist.push({ de: 'ia', t: '🛠️ Programação da foto — confere tudo antes de eu gravar:\n' + textos.join('\n\n') + (semMaq.length ? '\n⚠️ Sem máquina/data (ficaram de fora): OF ' + semMaq.map(function (g) { return g.ofs.join(', '); }).join(', ') : '') + '\nConfirma tudo? (sim / não) — a foto não fica salva.', acaoIdx: S.acoes.length - 1 });
+          salvarHist(); render();
+        });
+      })
+      .catch(function (e) { dataUrl = null; narrar('⚠️ Não consegui ler a foto: ' + (e && e.message || e)); });
+  }
+  document.addEventListener('change', function (e) { var t = e.target; if (t && t.matches && t.matches('[data-foto-in]')) { var f = t.files && t.files[0]; t.value = ''; fotoLer(f); } });
   // 07/12: estoque de chapas pelo Jarvis (criar chapa/retalho, entrada, saída) — mesmos endpoints da tela
   function chapaExecutar(a) {
     var feitos = [], i = 0, ids = [];
@@ -89925,7 +89976,7 @@ window.__perTxt = function (p) {
     + '#djv-ia{position:fixed;inset:0;z-index:30;background:rgba(2,6,23,.6);display:flex;align-items:center;justify-content:center;padding:16px}.djv-ia-box{width:min(480px,100%);max-height:92vh;overflow:auto;background:var(--s1,#111827);color:inherit;border:1px solid var(--border,#334155);border-radius:16px;padding:18px;display:grid;gap:10px}.djv-ia-box h3{margin:0}.djv-ia-box p{margin:0;color:var(--text2,#94a3b8);font-size:13.5px}.djv-ia-box label{display:grid;gap:4px;font-size:13px;font-weight:700}.djv-ia-box small{font-weight:400;color:var(--text3,#94a3b8)}.djv-ia-box input:not([type=checkbox]){min-height:44px;border-radius:10px;border:1px solid var(--border,#334155);background:var(--bg,#0b0f17);color:inherit;padding:0 12px;font:inherit;font-size:16px}.djv-ia-ck{display:flex!important;align-items:center;gap:8px}.djv-ia-st{font-size:13px;padding:10px;border-radius:10px;background:color-mix(in srgb,#7c3aed 12%,transparent)}.djv-ia-bt{margin-top:8px;border:1px dashed #7c3aed!important}'
     + '.djv-conf{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.djv-ok{min-height:40px;padding:0 14px;border-radius:11px;border:0;background:linear-gradient(135deg,#16a34a,#15803d);color:#fff;font:inherit;font-weight:800;cursor:pointer;width:auto}.djv-ok:hover{filter:brightness(1.08)}.djv-conf .djv-mini{min-height:40px}'
     + '.djv-m.narr .djv-b{border-color:color-mix(in srgb,#7c3aed 45%,var(--border,#253045))}'
-    + '.djv-mic{width:50px;height:50px;border-radius:50%;border:1px solid var(--border,#334155);background:var(--s1,#111827);color:inherit;font-size:20px;cursor:pointer;flex:0 0 auto}.djv-mic.on{background:#dc2626;border-color:#dc2626;color:#fff;animation:djvPulse 1.1s infinite}@keyframes djvPulse{0%{box-shadow:0 0 0 0 rgba(220,38,38,.55)}70%{box-shadow:0 0 0 14px rgba(220,38,38,0)}100%{box-shadow:0 0 0 0 rgba(220,38,38,0)}}'
+    + '.djv-foto{font-size:19px;margin-right:4px}.djv-mic{width:50px;height:50px;border-radius:50%;border:1px solid var(--border,#334155);background:var(--s1,#111827);color:inherit;font-size:20px;cursor:pointer;flex:0 0 auto}.djv-mic.on{background:#dc2626;border-color:#dc2626;color:#fff;animation:djvPulse 1.1s infinite}@keyframes djvPulse{0%{box-shadow:0 0 0 0 rgba(220,38,38,.55)}70%{box-shadow:0 0 0 14px rgba(220,38,38,0)}100%{box-shadow:0 0 0 0 rgba(220,38,38,0)}}'
     + '.djv-tb.on{background:#7c3aed;border-color:#7c3aed;color:#fff}.djv-preench{outline:3px solid #7c3aed!important;outline-offset:2px;transition:outline .2s}'
     + '@media (max-width:760px){.djv-tbts{flex-wrap:wrap;justify-content:flex-end;gap:6px}.djv-top{flex-wrap:wrap}.djv-tb[data-x="conversa"],.djv-tb[data-x="voz"],.djv-tb[data-x="painel"]{font-size:0;padding:0 11px}.djv-tb[data-x="conversa"]::before{content:"🗣";font-size:16px}.djv-tb[data-x="voz"]::before{content:"🔈";font-size:16px}.djv-tb[data-x="voz"].on::before{content:"🔊"}.djv-tb[data-x="painel"]::before{content:"🗂";font-size:16px}.djv-input{padding:10px 10px 12px;gap:8px}.djv-mic,.djv-enviar{width:46px;height:46px}.djv-input textarea{font-size:16px}.djv-conf>button{flex:1 1 140px}}'
     + '#djv.mini .djv-voz{display:none!important}#djv.mini{height:auto!important;max-height:170px;width:min(420px,calc(100vw - 28px));inset:auto auto 16px 16px;display:flex}#djv.mini .djv-corpo{flex:0 1 auto;min-height:0}#djv.mini .djv-chat{min-height:0}#djv.mini .djv-msgs{max-height:118px;padding:8px 12px;overflow:hidden}'
