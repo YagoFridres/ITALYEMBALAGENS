@@ -88304,7 +88304,7 @@ window.__perTxt = function (p) {
   function digitar(el, v) { if (!el) return; try { var lb = (el.closest('label') || (el.closest('.mf,.fg,div') || {}).querySelector && el.closest('.mf,.fg,div').querySelector('label')); var nmc = lb ? String(lb.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40) : (el.getAttribute('data-k') || el.getAttribute('data-f') || el.getAttribute('data-field') || el.id || 'campo'); var vt0 = el.tagName === 'SELECT' && el.options ? ((Array.prototype.find.call(el.options, function (o) { return o.value === String(v); }) || {}).text || v) : v; ativ('Preenchi ' + nmc + ': ' + String(vt0).slice(0, 60), 'campo'); } catch (_) {} try { el.focus({ preventScroll: false }); } catch (_) {} var set = Object.getOwnPropertyDescriptor(el.tagName === 'SELECT' ? HTMLSelectElement.prototype : (el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype), 'value').set; set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (_) {} el.classList.add('djv-preench'); setTimeout(function () { el.classList.remove('djv-preench'); }, 1200); }
   function botaoTexto(re, raiz) { return Array.prototype.find.call((raiz || document).querySelectorAll('button,a'), function (b) { return re.test(String(b.textContent || '').trim()) && b.offsetParent !== null; }); }
   // mensagem do Jarvis contando o que está fazendo (aparece no chat e na janelinha)
-  function narrar(t, extra) { S.hist.push(Object.assign({ de: 'ia', t: t, narr: true }, extra || {})); salvarHist(); render(); if (S.voz && !(extra && extra.mudo)) falar(t); }
+  function narrar(t, extra) { if (S.teste && /^\s*✅/.test(String(t))) t = '🧪 TESTE — nada foi salvo. ' + String(t).replace(/^\s*✅\s*/, '').replace(/fiz e salvei/gi, 'fiz só no teste').replace(/\(já aparece para todos\)/gi, '(não gravei; ninguém mais vê)').replace(/salvei/gi, 'simulei'); S.hist.push(Object.assign({ de: 'ia', t: t, narr: true }, extra || {})); salvarHist(); render(); if (S.voz && !(extra && extra.mudo)) falar(t); }
   try { S.hist = JSON.parse(localStorage.getItem(HK) || '[]').slice(-40); S.hist.forEach(function (m) { if (m.acaoIdx != null || m.senha || m.fim) m.feito = true; }); } catch (_) { S.hist = []; }
   var _histT = null;
   function salvarHist() { try { localStorage.setItem(HK, JSON.stringify(S.hist.filter(function (m) { return !m.efemero; }).slice(-40))); localStorage.setItem(HK + '_em', new Date().toISOString()); } catch (_) {}
@@ -88350,7 +88350,7 @@ window.__perTxt = function (p) {
   function montar() {
     if (document.getElementById('djv')) return;
     var d = document.createElement('div'); d.id = 'djv'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Jarvis');
-    try { if (localStorage.getItem('djv_sem_areas') === '1') d.classList.add('sem-areas'); } catch (_) {}
+    d.classList.add('sem-areas'); // 07/12: a lateral só abre quando a pessoa clicar
     d.innerHTML = '<div class="djv-top"><div class="djv-marca"><button type="button" class="djv-ic" data-x="hist" title="Atalhos"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg></button><b>Jarvis<i>.</i></b><small></small></div>'
       + '<div class="djv-tbts"><button type="button" class="djv-ic djv-cfg" data-x="cfg" title="Configurações do Jarvis (com senha)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button><button type="button" class="djv-ic djv-sino" data-x="notif" title="Avisos do Jarvis"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><i data-nb hidden></i></button><button type="button" class="djv-ic" data-x="conversa" title="Conversa por voz"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg></button><button type="button" class="djv-ic" data-x="ativ" title="Atividade — o que o Jarvis está fazendo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></button><button type="button" class="djv-ic" data-x="painel" title="Painel de resultados"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg></button><button type="button" class="djv-ic" data-x="limpar" title="Limpar conversa"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button><button type="button" class="djv-ic fechar" data-x="fechar" title="Fechar (Esc)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div></div>'
       + '<div class="djv-voz" data-estado="aguardando"><div class="djv-vz-top"><b>Jarvis<i>.</i></b><small data-vz-est aria-live="polite">Pode falar…</small></div>'
@@ -88402,10 +88402,10 @@ window.__perTxt = function (p) {
       if (x === 'vz-texto') { d.classList.remove('voz-on'); d.querySelectorAll('.djv-tabs button').forEach(function (t) { t.classList.toggle('on', t.getAttribute('data-x') === 'tab-chat'); }); setTimeout(function () { var t3 = d.querySelector('[data-txt]'); if (t3) t3.focus(); }, 60); return; }
       if (x === 'vz-parar') return interromper();
       // 04/12: limpar conversa apaga SÓ a conversa (nada mais do sistema)
-      if (x === 'limpar') { if (S.hist.length && !confirm('Apagar a conversa com o Jarvis? (só a conversa — nada do sistema é apagado)')) return; S.hist = []; S.res = []; try { localStorage.removeItem(HK); } catch (_) {} render(); return; }
+      if (x === 'limpar') { if (S.hist.length && !confirm('Apagar a conversa com o Jarvis para sempre? (some deste aparelho e do servidor — nada do sistema é apagado)')) return; clearTimeout(_histT); S.hist = []; S.res = []; S.acoes = []; try { localStorage.removeItem(HK); localStorage.removeItem(HK + '_em'); } catch (_) {} render(); try { window.apiFetch('/api/jarvis/historico', { method: 'DELETE' }).then(function (r) { ativ(r.ok ? 'Conversa apagada de vez (aparelho e servidor)' : 'Conversa apagada aqui; o servidor não respondeu', r.ok ? 'ok' : 'aviso'); }).catch(function () {}); } catch (_) {} return; }
       if (x === 'painel') { d.classList.remove('ver-ativ'); d.classList.toggle('sem-painel'); d.classList.toggle('ver-painel'); return; }
       if (x === 'ativ') { d.classList.remove('ver-painel'); d.classList.add('sem-painel'); d.classList.toggle('ver-ativ'); pintarAtiv(); d.querySelectorAll('.djv-tabs button').forEach(function (t) { t.classList.toggle('on', t.getAttribute('data-x') === (d.classList.contains('ver-ativ') ? 'ativ' : 'tab-chat')); }); return; }
-      if (x === 'hist') { if (window.innerWidth >= 1100) { var semA = !d.classList.contains('sem-areas'); d.classList.toggle('sem-areas', semA); try { localStorage.setItem('djv_sem_areas', semA ? '1' : '0'); } catch (_) {} return; } d.classList.toggle('ver-areas'); return; }
+      if (x === 'hist') { if (window.innerWidth >= 1100) { d.classList.toggle('sem-areas'); return; } d.classList.toggle('ver-areas'); return; }
       if (x === 'tab-chat') { d.classList.remove('ver-ativ', 'ver-painel', 'voz-on'); d.querySelectorAll('.djv-tabs button').forEach(function (t) { t.classList.toggle('on', t.getAttribute('data-x') === 'tab-chat'); }); return; }
       if (x === 'tab-voz') { d.classList.remove('ver-ativ', 'ver-painel'); if (!S.conversa) return modoVoz(true, { fala: '' }); d.classList.add('voz-on'); return; }
       if (x === 'vz-transc') { d.classList.toggle('transc'); return; }
@@ -88503,6 +88503,12 @@ window.__perTxt = function (p) {
     if (!op.daFila && !op.reenvio) { S.ultPorVoz = !!op.porVoz; if (S.wiz) miniModo(S.ultPorVoz, S.wiz.def.titulo); }
     if (S.enviando) { S.fila = { q: q, op: op }; return; }
     var qDito = q; if (!op.reenvio) q = aplicarMem(q);
+    if (!op.reenvio && !op.daFila) { // 07/12: modo teste por frase
+      var mSai = /^(?:jarvis[,\s]+)?(?:(?:sai|sair|desliga|desligar|para|parar|encerra|encerrar|termina|terminar|fecha|fechar|acaba|acabar)\s+(?:d[oa]\s+|o\s+|com\s+o\s+)?(?:modo\s+(?:de\s+)?)?teste|modo\s+normal|fim\s+do\s+teste|volta(?:r)?\s+ao\s+normal)\b/i.test(q);
+      var mEnt = !mSai && q.match(/^(?:jarvis[,\s]+)?(?:(?:entra|entrar|liga|ligar|ativa|ativar|abre|abrir|usa|usar)\s+(?:o\s+|no\s+)?modo\s+(?:de\s+)?(?:teste|simula[çc][aã]o)|modo\s+(?:de\s+)?(?:teste|simula[çc][aã]o)|(?:eu\s+)?(?:quero|queria|vamos|vou|deixa\s+eu)\s+(?:fazer\s+um\s+)?(?:testar|teste|simular)|testar|simular|s[oó]\s+(?:para|pra)\s+testar)\b[\s,:.-]*(.*)$/i);
+      if (mSai && S.teste) { S.hist.push({ de: 'eu', t: qDito }); testeLigar(false); return; }
+      if (mEnt) { S.hist.push({ de: 'eu', t: qDito }); var resto = String(mEnt[1] || '').replace(/^(?:a|o|de|em|com|e|que)\s+/i, '').trim(); if (!S.teste) testeLigar(true, !!resto); if (resto.length > 2) return enviar(resto, { daFila: true, porVoz: op.porVoz }); if (S.teste && !resto) { render(); } return; }
+    }
     if (/^(limpar|limpa|apagar|apaga) (os |meus )?avisos$/i.test(q)) { S.hist.push({ de: 'eu', t: qDito }); window.apiFetch('/api/jarvis/notificacoes/lidas', { method: 'POST', body: { limpar: true } }).then(function () { S.notif = null; marcarBadge(0); narrar('🗑️ Apaguei seus avisos.'); }).catch(function () { narrar('Não consegui apagar agora.'); }); return; }
     if (!op.reenvio && !op.daFila && !S.wiz) { var pp = separarPedidos(q); if (pp.length > 1) { S.hist.push({ de: 'eu', t: q }); S.filaCmd = pp.slice(1); narrar('Certo, são ' + pp.length + ' pedidos. Vou fazer um de cada vez.', { mudo: true }); return enviar(pp[0], { daFila: true, porVoz: op.porVoz }); } }
     var txt = document.querySelector('#djv [data-txt]'); if (txt) { txt.value = ''; txt.style.height = 'auto'; }
@@ -88637,7 +88643,7 @@ window.__perTxt = function (p) {
     function lin(ok, tit, det) { return '<div class="djv-lab-it"><div><b>' + (ok === true ? '✅ ' : ok === false ? '⚠️ ' : '• ') + esc(tit) + '</b></div>' + (det ? '<small>' + det + '</small>' : '') + '</div>'; }
     Promise.all([window.apiFetch('/api/jarvis/ia-painel').then(function (r) { return r.json(); }).catch(function () { return null; }), window.apiFetch('/api/jarvis/config-status').then(function (r) { return r.json(); }).catch(function () { return null; })]).then(function (rs) {
       var j = rs[0] || {}, s = rs[1] || {}, pv = j.provedores || [], erp = pv.filter(function (p) { return p.recebe_dados_erp; }), lig = erp.filter(function (p) { return p.configurado; });
-      var semAreas = false; try { semAreas = localStorage.getItem('djv_sem_areas') === '1'; } catch (_) {}
+      var dj = document.getElementById('djv'), semAreas = !dj || dj.classList.contains('sem-areas');
       c.innerHTML = '<h4>Para todos os usuários</h4>'
         + lin(!!s.senha_definida, s.senha_definida ? 'Senha das configurações definida' : 'Senha das configurações ainda não definida', s.senha_definida ? 'Só quem tem a senha muda o que está aqui.' : 'Toque em 🔑 Senha (acima) para criar.')
         + lin(j.ok ? !!j.nuvem_ligada : null, 'IA na nuvem grátis ' + (j.nuvem_ligada ? 'ligada' : 'desligada'), 'Usa ' + (lig.length ? lig.map(function (p) { return esc(p.nome); }).join(', ') : 'nenhum provedor com chave') + '. Para em 90% do limite grátis e troca de provedor — nunca gera cobrança.')
@@ -88648,12 +88654,14 @@ window.__perTxt = function (p) {
         + lin(true, 'Foto da programação', 'Lida e descartada na hora — a imagem não fica salva.')
         + '<h4>Só neste aparelho</h4>'
         + '<label class="djv-ia-ck"><input type="checkbox" data-pv="voz"' + (S.voz ? ' checked' : '') + '> Jarvis responde falando</label>'
-        + '<label class="djv-ia-ck"><input type="checkbox" data-pv="areas"' + (semAreas ? '' : ' checked') + '> Mostrar a lateral de conversas (no computador)</label>';
+        + '<label class="djv-ia-ck"><input type="checkbox" data-pv="areas"' + (semAreas ? '' : ' checked') + '> Lateral aberta agora (sempre começa fechada)</label>'
+        + '<label class="djv-ia-ck"><input type="checkbox" data-pv="teste"' + (S.teste ? ' checked' : '') + '> 🧪 Modo teste (faz tudo, mas não salva nada)</label>';
     });
     c.addEventListener('change', function (e) {
       var i = e.target.closest('[data-pv]'); if (!i) return;
       if (i.getAttribute('data-pv') === 'voz') { S.voz = i.checked; try { localStorage.setItem(VK, S.voz ? '1' : '0'); } catch (_) {} try { if (!S.voz) speechSynthesis.cancel(); } catch (_) {} try { atualizarVoz(); } catch (_) {} }
-      else { var dd = document.getElementById('djv'); if (dd) dd.classList.toggle('sem-areas', !i.checked); try { localStorage.setItem('djv_sem_areas', i.checked ? '0' : '1'); } catch (_) {} }
+      else if (i.getAttribute('data-pv') === 'teste') testeLigar(i.checked);
+      else { var dd = document.getElementById('djv'); if (dd) dd.classList.toggle('sem-areas', !i.checked); }
     });
   }
   function telaMemoria() {
@@ -88880,7 +88888,7 @@ window.__perTxt = function (p) {
       ativ('PCP alterado e salvo', 'ok');
       var est = api ? pcpEstado(api, ids) : [];
       narrar('✅ Pronto, fiz e salvei (já aparece para todos):\n' + (a.feito || []).map(function (t) { return '• ' + t; }).join('\n') + (est.length ? '\n📋 Como ficou no OFs por Máquina:\n' + est.join('\n') : '') + avisoSeq);
-      try { if (api) api.recarregarDepois(); else if (window.carregarOFs) window.carregarOFs({ forcar: true }); } catch (_) {}
+      try { if (S.teste) {} else if (api) api.recarregarDepois(); else if (window.carregarOFs) window.carregarOFs({ forcar: true }); } catch (_) {}
     }).catch(function (e) {
       a.__rodando = false;
       narrar('⚠️ Travei: ' + (e && e.message || e) + '.' + (feitos.length ? ' Já tinha gravado: OF ' + feitos.join(', ') + '.' : ' Nada foi mudado.'));
@@ -89014,6 +89022,48 @@ window.__perTxt = function (p) {
       cfgPedirSenha(ir);
     }).catch(function () { cfgPedirSenha(ir); });
   }
+  // 07/12: MODO TESTE — o Jarvis (e a tela) fazem tudo normalmente, mas NADA é gravado: toda escrita para /api vira um "ok" de mentira aqui mesmo
+  var _fetchReal = window.fetch;
+  var TESTE_LIVRE = /\/api\/(assistente|pcp\/versao|jarvis\/(ler-imagem|historico|voz|tts|stt|ouvir|falar|fala|transcrev|config-status|config-entrar|ia-painel|notificacoes\/lidas))|\/(buscar|busca|consulta|calcular|preview|simular|pdf|relatorio)(\b|\/|\?)/i;
+  function testeFetch(url, init) {
+    var u = typeof url === 'string' ? url : String((url && url.url) || ''), m = String((init && init.method) || (url && url.method) || 'GET').toUpperCase();
+    if (!S.teste || m === 'GET' || m === 'HEAD' || !/\/api\//.test(u) || TESTE_LIVRE.test(u)) {
+      if (S.teste && /\/api\/assistente/.test(u) && init && typeof init.body === 'string') { try { var b0 = JSON.parse(init.body); b0.teste = true; init = Object.assign({}, init, { body: JSON.stringify(b0) }); } catch (_) {} }
+      return _fetchReal.call(window, url, init);
+    }
+    var corpo = {}; try { corpo = typeof init.body === 'string' ? JSON.parse(init.body) : {}; } catch (_) {}
+    S.testeN = (S.testeN || 0) + 1; var id = 'teste-' + Date.now().toString(36) + S.testeN;
+    S.testeLog = (S.testeLog || []).concat([m + ' ' + u.replace(/^.*?\/api\//, '/api/').split('?')[0]]).slice(-50);
+    ativ('🧪 Teste: não gravei ' + m + ' ' + u.replace(/^.*?\/api\//, '/api/').split('?')[0].slice(0, 70), 'aviso');
+    var fake = { ok: true, teste: true, simulado: true, id: id, data: Object.assign({ id: id }, corpo) };
+    return Promise.resolve(new Response(JSON.stringify(fake), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+  }
+  try { window.fetch = testeFetch; } catch (_) {}
+  function testeBarra() {
+    var b = document.getElementById('djv-teste-bar');
+    if (!S.teste) { if (b) b.remove(); document.documentElement.classList.remove('djv-teste'); return; }
+    document.documentElement.classList.add('djv-teste');
+    if (b) return;
+    b = document.createElement('div'); b.id = 'djv-teste-bar';
+    b.innerHTML = '<span>🧪 <b>MODO TESTE</b> — o Jarvis faz tudo, mas <b>nada é salvo</b> (nem o que você fizer na tela).</span><button type="button">Sair do teste</button>';
+    b.querySelector('button').onclick = function () { testeLigar(false); };
+    document.body.appendChild(b);
+    if (!document.getElementById('djv-teste-css')) { var st = document.createElement('style'); st.id = 'djv-teste-css'; st.textContent = '#djv-teste-bar{position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:2147483500;background:#7c3aed;color:#fff;font:600 13px/1.3 Inter,system-ui,sans-serif;padding:7px 8px 7px 14px;border-radius:0 0 14px 14px;display:flex;gap:12px;align-items:center;box-shadow:0 6px 24px rgba(0,0,0,.35);max-width:calc(100vw - 16px)}#djv-teste-bar button{border:0;background:#fff;color:#5b21b6;font:inherit;font-weight:700;border-radius:999px;padding:5px 12px;cursor:pointer;white-space:nowrap}html.djv-teste #djv{box-shadow:inset 0 0 0 3px #7c3aed}@media(max-width:640px){#djv-teste-bar{font-size:12px;width:calc(100vw - 16px)}}@media print{#djv-teste-bar{display:none!important}}'; document.head.appendChild(st); }
+  }
+  function testeLigar(on, calado) {
+    on = !!on; if (on === !!S.teste) { testeBarra(); return; }
+    S.teste = on; try { if (on) sessionStorage.setItem('djv_teste', '1'); else sessionStorage.removeItem('djv_teste'); } catch (_) {}
+    testeBarra();
+    if (on) { S.testeLog = []; ativ('Modo teste ligado', 'aviso'); if (!calado) narrar('🧪 Modo teste ligado. Pode pedir qualquer coisa — lançar OF, mudar máquina/sequência, criar retalho, orçamento… Eu faço tudo e mostro como ficaria, mas não gravo nada. Para sair: "sair do modo teste".'); else narrar('🧪 Modo teste ligado — vou fazer, mas sem salvar nada.', { mudo: true }); return; }
+    var n = (S.testeLog || []).length; S.testeLog = [];
+    ativ('Modo teste desligado', 'ok');
+    narrar('✔️ Saí do modo teste. ' + (n ? 'Deixei de gravar ' + n + ' alteração(ões) — nada foi salvo. ' : '') + 'Recarreguei as telas com os dados reais. Agora o que você pedir volta a ser salvo de verdade.');
+    try { var api = pcpApi(); if (api) api.carregar().then(function () { try { api.render(); } catch (_) {} }); } catch (_) {}
+    try { if (window.carregarOFs) window.carregarOFs({ forcar: true }); } catch (_) {}
+    try { if (typeof window.chapasForcarReload === 'function') window.chapasForcarReload(); } catch (_) {}
+  }
+  try { if (sessionStorage.getItem('djv_teste') === '1') { S.teste = true; setTimeout(testeBarra, 500); } } catch (_) {}
+  window.dsJarvisTeste = function (on) { if (on === undefined) return !!S.teste; testeLigar(on); };
   function executar(k, ok) {
     var a = S.acoes[k]; S.hist.forEach(function (m) { if (m.acaoIdx === k) m.feito = true; });
     if (!a) return;

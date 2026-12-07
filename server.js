@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261207152051';
-const SW_RUNTIME_VERSION = '20261207152051';
+const PATCH_RUNTIME_VERSION = '20261207153129';
+const SW_RUNTIME_VERSION = '20261207153129';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -35898,6 +35898,7 @@ function _jvMesAnt(ym, k) { const [a, m] = ym.split('-').map(Number); const d = 
 function _jvPct(a, b) { if (!b) return a ? '+100%' : '0%'; const p = (a - b) / Math.abs(b) * 100; return (p >= 0 ? '+' : '') + p.toFixed(1).replace('.', ',') + '%'; }
 async function _jvCache(k, ms, fn) { const c = _JV_CACHE.get(k); if (c && Date.now() - c.t < ms) return c.v; const v = await fn(); _JV_CACHE.set(k, { t: Date.now(), v }); return v; }
 async function _jvAuditar(user, tipo, detalhe) {
+  if (_jvEmTeste()) return;
   try {
     console.log('[JARVIS-AUDIT]', tipo, user && user.uid, JSON.stringify(detalhe).slice(0, 300));
     const { data } = await supabase.from('configuracoes').select('valor').eq('chave', 'jarvis_auditoria').maybeSingle();
@@ -36283,6 +36284,15 @@ app.post('/api/jarvis/entender', authMiddleware, async (req, res) => {
 // histórico da conversa por usuário (para continuar em outro aparelho) — só texto, últimas 40 mensagens
 app.get('/api/jarvis/historico', authMiddleware, async (req, res) => {
   try { const v = await _jvCfgLer('jarvis_hist_' + String(req.usuario?.id || '').replace(/[^a-z0-9-]/gi, ''), {}); res.json({ ok: true, em: v.em || null, itens: Array.isArray(v.itens) ? v.itens : [] }); } catch (e) { res.status(500).json({ ok: false }); }
+});
+// 07/12: apagar a conversa = apaga de vez (aparelho + servidor + memória curta da conversa)
+app.delete('/api/jarvis/historico', authMiddleware, async (req, res) => {
+  try {
+    const u = req.usuario || {};
+    await supabase.from('configuracoes').delete().eq('chave', 'jarvis_hist_' + String(u.id || '').replace(/[^a-z0-9-]/gi, ''));
+    for (const k of Array.from(_JV_CTX.keys())) { const kk = k.replace(/^auto:/, ''); if ([u.id, u.uid, u.nome].concat(Object.values(u)).some((v) => v != null && String(v) === kk)) _JV_CTX.delete(k); }
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ ok: false, error: String(e && e.message || e) }); }
 });
 app.post('/api/jarvis/historico', authMiddleware, async (req, res) => {
   try { const it = (Array.isArray(req.body?.itens) ? req.body.itens : []).slice(-40).map((m) => ({ de: m.de === 'eu' ? 'eu' : 'ia', t: String(m.t || '').slice(0, 1500) })).filter((m) => m.t);
@@ -37738,7 +37748,7 @@ app.post('/api/jarvis/ia-testar', authMiddleware, async (req, res) => {
 // Tudo fica no banco (configuracoes); nada de IA paga; o agendador é leve (1 checagem/minuto, só leitura).
 // ======================================================================================================
 async function _jvCfgLer(chave, padrao) { try { const { data } = await supabase.from('configuracoes').select('valor').eq('chave', chave).maybeSingle(); return (data && data.valor != null) ? data.valor : padrao; } catch (_) { return padrao; } }
-async function _jvCfgGravar(chave, valor) { await supabase.from('configuracoes').upsert({ chave, valor, atualizado_por: 'jarvis', updated_at: new Date().toISOString() }, { onConflict: 'chave' }); }
+async function _jvCfgGravar(chave, valor) { if (_jvEmTeste()) return; await supabase.from('configuracoes').upsert({ chave, valor, atualizado_por: 'jarvis', updated_at: new Date().toISOString() }, { onConflict: 'chave' }); }
 function _jvId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 function _jvSemAcento(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
 function _jvEsc(t) { return String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
@@ -38261,6 +38271,10 @@ app.post('/api/jarvis/auditoria', authMiddleware, async (req, res) => {
   try { const u = await _assistUser(req); await _jvAuditar({ uid: req.usuario && req.usuario.id, nome: u.nome }, String(req.body?.tipo || 'acao').slice(0, 40), req.body?.detalhe || {}); res.json({ ok: true }); } catch (e) { res.json({ ok: false }); }
 });
 
+// 07/12: MODO TESTE do Jarvis — pergunta marcada com teste:true roda inteira sem gravar nada (memória, automações, avisos, auditoria)
+const _JV_ALS = new (require('async_hooks').AsyncLocalStorage)();
+function _jvEmTeste() { const st = _JV_ALS.getStore(); return !!(st && st.teste); }
+app.use('/api/assistente', (req, res, next) => { if (req.method === 'POST' && req.body && req.body.teste === true) return _JV_ALS.run({ teste: true }, next); next(); });
 app.post('/api/assistente', authMiddleware, async (req, res) => {
   try {
     const { nome: nomeFull, email, perfil } = await _assistUser(req);
