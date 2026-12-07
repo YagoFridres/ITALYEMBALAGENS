@@ -1332,8 +1332,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261207082739';
-const SW_RUNTIME_VERSION = '20261207082739';
+const PATCH_RUNTIME_VERSION = '20261207083610';
+const SW_RUNTIME_VERSION = '20261207083610';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -1509,6 +1509,20 @@ app.get('/api/_cliente/versao', (req, res) => {
   } catch (e) { return res.json({ ok: false, error: String(e.message || e) }); }
 });
 
+// 07/12: conserto para quem fica preso em "Carregando o sistema…": apaga o que o navegador guardou deste site
+// (cache, service worker, dados locais) e abre de novo. A pessoa só precisa entrar de novo com e-mail e senha.
+app.get(['/limpar', '/reset'], (req, res) => {
+  res.set('Clear-Site-Data', '"cache", "storage"');
+  res.set('Cache-Control', 'no-store');
+  res.type('html').send(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Limpando…</title>
+<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:Arial,sans-serif;background:#0E0F11;color:#ECEDEE;text-align:center}</style></head>
+<body><div><h2>Limpando o sistema neste aparelho…</h2><p>Em instantes ele abre de novo. Depois é só entrar com seu e-mail e senha.</p></div>
+<script>(async function(){try{if(navigator.serviceWorker){var r=await navigator.serviceWorker.getRegistrations();for(var i=0;i<r.length;i++){try{await r[i].unregister();}catch(_){}}}}catch(_){}
+try{if(window.caches){var k=await caches.keys();for(var j=0;j<k.length;j++){try{await caches.delete(k[j]);}catch(_){}}}}catch(_){}
+try{localStorage.clear();sessionStorage.clear();}catch(_){}
+try{if(window.indexedDB&&indexedDB.databases){var d=await indexedDB.databases();d.forEach(function(x){try{indexedDB.deleteDatabase(x.name);}catch(_){}});}}catch(_){}
+setTimeout(function(){location.replace('/?limpo='+Date.now());},1200);})();</script></body></html>`);
+});
 app.get('/api/version', (req, res) => {
   setNoCache(res);
   return res.json({
