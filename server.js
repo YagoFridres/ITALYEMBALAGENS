@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261207110223';
-const SW_RUNTIME_VERSION = '20261207110223';
+const PATCH_RUNTIME_VERSION = '20261207110318';
+const SW_RUNTIME_VERSION = '20261207110318';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -37445,6 +37445,7 @@ async function _jarvisCerebro({ pergunta, historico, user, fin, contexto, semIA 
   const f0 = _jvLerFiltros(nn, hoje);
   if (falaOf && !f0.cliente) { const cl = await _jvClienteNaFrase(nn); if (cl) f0.cliente = cl; }
   // 07/12: o nome cortado da frase ("brq foods e") vira o nome do cadastro
+  if (falaOf && f0.cliente) f0.cliente = String(f0.cliente).replace(/\s+(e|em|que|de|da|do|das|dos|na|no|nas|nos|com|para|pra|qual|quais|onde|estao|esta)(\s.*)?$/i, '').trim() || f0.cliente;
   if (falaOf && f0.cliente) { try { const rv = await _jvResolverCliente(f0.cliente, { min: 0.5 }); if (rv && rv.nome) f0.cliente = rv.nome; else { const rv2 = await _jvResolverCliente(perg, { min: 0.6 }); if (rv2 && rv2.nome) f0.cliente = rv2.nome; } } catch (_) {} }
   // 05/12: "quantas OFs tem a Ripke?" sem dizer a situação → separa em aberto / atrasadas / concluídas / canceladas
   if (falaOf && f0.cliente && !f0.situacao && !f0.de && !(segue && ctx.tema === 'ofs')) {
