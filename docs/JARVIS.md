@@ -171,3 +171,15 @@ Adicione um item em `JARVIS_FERRAMENTAS` (server.js): `nome`, `modulo`, `descric
 | Qualidade dos dados | — | ✅ inconsistências | — | |
 | Contas a pagar / receber | ❌ | ❌ | ❌ | o ERP não tem esse módulo |
 | Exportar para Excel / gráficos pelo Jarvis | ❌ | | | próxima etapa (hoje: imprimir/copiar o resultado) |
+
+## PCP pelo Jarvis — OFs por Máquina (07/12)
+- Entende, de uma ou várias OFs, junto ou separado: máquina ("máquina 01" = "IMP 01", Riscador, Rotativa), dia na máquina
+  (`dia_programacao`, o "dia agendado" da tela), entrega (`data_entrega`, só quando a frase diz "entrega"), urgência
+  ("é urgente" / "não é urgente") e sequência ("em sequência 5740 5741", "primeiro", "em 3º lugar", "depois da 5740",
+  "no fim", "troca a 5740 com a 5741"). Funciona também sem verbo: "OF 5738 IMP 01 dia 10 urgente".
+- Se faltar algo ("muda a 5738 de máquina e dia") pergunta e completa com a resposta seguinte ("IMP 01 dia 10").
+- Sempre mostra atual × novo e avisos (dia depois da entrega, papel previsto depois, fim de semana, OF urgente fica no topo)
+  e só grava no "sim". Grava pelos mesmos endpoints da tela (PATCH /api/ofs/:id, /urgente) e a sequência com a
+  mesma fila da tela (`window.dsOfmaqApi` → POST /api/ofmaq/sequencia).
+- "Qual a fila da IMP 05 amanhã" mostra a fila exatamente como a tela calcula.
+- Servidor: `_jvRotaPcp` (antes da IA). Cliente: `pcpExecutar`, `pcpMostrarFila`.
