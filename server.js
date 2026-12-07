@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261207104124';
-const SW_RUNTIME_VERSION = '20261207104124';
+const PATCH_RUNTIME_VERSION = '20261207104233';
+const SW_RUNTIME_VERSION = '20261207104233';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -37134,7 +37134,7 @@ async function _jvRotaPcp(perg, nn, ctx, c, fim) {
     if (quer.dia) {
       const d = _jvPcpUtil(quer.dia); if (d !== quer.dia) avisos.push(`${_jlData(quer.dia)} cai no fim de semana — usei ${_jvPcpDataTxt(d)}.`);
       if (d < hoje) return avisos.push(`OF ${o.of}: ${_jlData(d)} já passou — não mudei o dia.`);
-      if (d !== dd.d || dd.fonte !== 'marcado') { patch.dia_programacao = d; patch.data_agendamento = d; ls.push(d === dd.d ? `Dia na máquina: ${_jvPcpDataTxt(d)} pela entrega → ${_jvPcpDataTxt(d)} fixo` : `Dia na máquina: ${_jvPcpDataTxt(dd.d)}${dd.fonte === 'pela entrega' ? ' (calculado pela entrega)' : ''} → ${_jvPcpDataTxt(d)}`); }
+      if (d !== dd.d || dd.fonte !== 'marcado') { patch.dia_programacao = d; patch.data_agendamento = d; ls.push(d === dd.d ? `Dia na máquina: ${_jvPcpDataTxt(d)} pela entrega → ${_jvPcpDataTxt(d)} fixo` : (dd.fonte === 'pela entrega' ? `Dia na máquina: (o que a tela calcula hoje) → ${_jvPcpDataTxt(d)}` : `Dia na máquina: ${_jvPcpDataTxt(dd.d)} → ${_jvPcpDataTxt(d)}`)); }
       else ls.push(`Dia na máquina: já está em ${_jvPcpDataTxt(d)}`);
       if (ent && d > ent) avisos.push(`OF ${o.of}: o dia ${_jvPcpDataTxt(d)} fica DEPOIS da entrega (${_jlData(ent)}).`);
       const pp = String(o.previsao_entrega_papel || '').slice(0, 10); if (pp && d < pp) avisos.push(`OF ${o.of}: o papel está previsto para ${_jlData(pp)} (depois desse dia).`);
@@ -37236,8 +37236,8 @@ async function _jvRotaChapas(perg, nn, ctx, c, fim) {
     const r = rows[0], atual = saldo(r), mov = L.op === 'saida' ? 'saida' : 'entrada';
     if (mov === 'saida' && L.qtd > atual) return fim(`⚠️ O ${tipoTxt} ${nomeR(r)} tem só ${_jlN(atual)} — não dá para tirar ${_jlN(L.qtd)}.`);
     const novo = mov === 'saida' ? atual - L.qtd : atual + L.qtd;
-    const acao = { tipo: 'chapa_estoque_of', passos: [{ metodo: 'POST', url: '/api/chapas_estoque/' + encodeURIComponent(r.id) + '/movimento', patch: { tipo: mov, delta: L.qtd, nf: L.nf || '', obs: (mov === 'saida' ? 'Saída' : 'Entrada') + ' pelo Jarvis' }, rotulo: `${mov === 'saida' ? 'Saída' : 'Entrada'} de ${_jlN(L.qtd)} no ${tipoTxt} ${nomeR(r)}: saldo ${_jlN(atual)} → ${_jlN(novo)}` }] };
-    return fim(`📦 Confere antes de eu gravar:\n• ${L.op === 'criar' ? 'Esse ' + tipoTxt + ' já existe — vou SOMAR nele (se for outro, separado, diga "cria separado")\n• ' : ''}${mov === 'saida' ? '➖ Saída' : '➕ Entrada'} de ${_jlN(L.qtd)} ${L.ret ? 'peças' : 'chapas'} no ${tipoTxt} ${nomeR(r)}\n• Saldo: ${_jlN(atual)} → ${_jlN(novo)}${L.nf ? '\n• NF ' + L.nf : ''}\nConfirma? (sim / não)`, { acao });
+    const acao = { tipo: 'chapa_estoque_of', passos: [{ metodo: 'POST', url: '/api/chapas_estoque/' + encodeURIComponent(r.id) + '/movimento', patch: { tipo: mov, delta: L.qtd, nf: L.nf || '', obs: (mov === 'saida' ? 'Saída' : 'Entrada') + ' pelo Jarvis' }, rotulo: `${mov === 'saida' ? 'Saída' : 'Entrada'} de ${_jlN(L.qtd)} ${L.ret ? 'no retalho' : 'na chapa'} ${nomeR(r)}: saldo ${_jlN(atual)} → ${_jlN(novo)}` }] };
+    return fim(`📦 Confere antes de eu gravar:\n• ${L.op === 'criar' ? 'Esse ' + tipoTxt + ' já existe — vou SOMAR nele (se for outro, separado, diga "cria separado")\n• ' : ''}${mov === 'saida' ? '➖ Saída' : '➕ Entrada'} de ${_jlN(L.qtd)} ${L.ret ? 'peças' : 'chapas'} ${L.ret ? 'no retalho' : 'na chapa'} ${nomeR(r)}\n• Saldo: ${_jlN(atual)} → ${_jlN(novo)}${L.nf ? '\n• NF ' + L.nf : ''}\nConfirma? (sim / não)`, { acao });
   }
   // criar novo
   const falta = []; if (!nom) falta.push('a nomenclatura (papel), ex.: FCM07'); if (!forn) falta.push('o fornecedor'); if (!L.ret && !L.cat) falta.push('se é Estoque Simples ou Duplo');
