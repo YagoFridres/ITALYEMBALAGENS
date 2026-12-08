@@ -89286,7 +89286,7 @@ window.__perTxt = function (p) {
     if (!a) return;
     if (a.__decidida) return; a.__decidida = true; try { render(); } catch (_) {} // 07/12: clique duplo ou "sim" + botão não executam duas vezes
     if (!ok) return narrar('Certo, cancelei. Não fiz nada. 👍');
-    if (/_of$/.test(a.tipo || '')) return acaoOf(a);
+    if (/_of$/.test(a.tipo || '') || a.tipo === 'api_passos') return acaoOf(a);
     if (a.tipo === 'orcamento_novo') return wizIniciar(WIZ_ORC, { onda: (a.dados || {}).onda });
     if (a.tipo === 'compra_nova') { var it0 = ((a.dados || {}).itens || [])[0] || {}; return wizIniciar(WIZ_CMP, it0.largura && it0.comprimento ? { __medPre: [Number(it0.largura), Number(it0.comprimento)] } : {}); }
     narrar('Ainda não sei fazer essa ação sozinho.');
