@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261208150122';
-const SW_RUNTIME_VERSION = '20261208150122';
+const PATCH_RUNTIME_VERSION = '20261208150247';
+const SW_RUNTIME_VERSION = '20261208150247';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -37179,7 +37179,7 @@ async function _jvRotaFechamento(perg, nn, c, fim) {
   }
   const porId = new Map(ofs.map((o) => [String(o.id), o]));
   const [rPas, rSes, rPer] = await Promise.all([
-    supabase.from('of_passagens').select('of_id,maquina,saiu_em').gte('saiu_em', _jlSomaDias(hoje, -2)).limit(5000),
+    supabase.from('passagens_maquina').select('of_id,maquina,data_passagem,quantidade').eq('data_passagem', hoje).limit(5000).then((r) => ({ data: (r.data || []).map((p) => ({ of_id: p.of_id, maquina: p.maquina, saiu_em: p.data_passagem, qtd: p.quantidade })), error: r.error })), // 08/12: tabela física das passagens
     supabase.from('producao_sessoes').select('*').gte('inicio', new Date(Date.now() - 7 * 86400e3).toISOString()).limit(3000),
     supabase.from('caixas_perdidas').select('*').gte('created_at', ini).limit(3000),
   ]);
