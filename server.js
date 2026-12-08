@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261208161220';
-const SW_RUNTIME_VERSION = '20261208161220';
+const PATCH_RUNTIME_VERSION = '20261208165800';
+const SW_RUNTIME_VERSION = '20261208165800';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -37128,6 +37128,8 @@ function _jvPcpMaquinas(nn) {
   while ((m = re.exec(s))) { const k = /^\d$/.test(m[1]) ? Number(m[1]) : _JV_NUM_PAL[m[1]]; out.push({ i: m.index, maq: 'IMP 0' + k }); }
   const re2 = /\b(riscador|rotativa|corte\s*(?:e\s*)?vinco)\b/g;
   while ((m = re2.exec(s))) out.push({ i: m.index, maq: /riscador/.test(m[1]) ? 'Riscador' : 'CORTE VINCO ROTATIVA' });
+  // 08/12: "da máquina 01 PARA A 02" — o número solto depois de "para" também é máquina (quando a frase já fala de máquina)
+  if (out.length) { const re3 = /\b(?:para|pra|pro)\s+(?:a\s+|o\s+)?0?([1-5])\b(?!\s*(?:de\s+[a-z]|\d|x\b|lugar|posic\w*|o\b|cx|caixas?|dias?|horas?))/g; while ((m = re3.exec(s))) { if (!out.some((x) => Math.abs(x.i - m.index) < 8)) out.push({ i: m.index + m[0].length - 1, maq: 'IMP 0' + m[1], solto: true }); } }
   return out.sort((a, b) => a.i - b.i).map((x) => Object.assign(x, { antes: s.slice(Math.max(0, x.i - 7), x.i) }));
 }
 function _jvPcpDestino(maqs) { if (!maqs.length) return null; const p = maqs.filter((x) => /\b(para|pra|pro|na|no|em|p)\s*$/.test(x.antes)); return (p.length ? p[p.length - 1] : maqs[maqs.length - 1]).maq; }
@@ -37296,7 +37298,8 @@ async function _jvRotaPcp(perg, nn, ctx, c, fim) {
   const hoje = c.hoje; const L = _jvPcpLer(perg, nn, hoje);
   const pend = ctx.pcpPend && Date.now() - ctx.pcpPend.t < 10 * 60000 ? ctx.pcpPend : null;
   // 07/12: máquina só pelo número ("para a 5", "a 05", "na 1") quando a conversa é de máquina
-  if (!L.destino && ((pend && pend.querMaq) || /\b(maquina|maq|impressora)\b/.test(nn))) {
+  const focoRec = ctx.ofFoco && Date.now() - (ctx.ofFoco.t || 0) < 15 * 60000 ? ctx.ofFoco : null;
+  if (!L.destino && ((pend && pend.querMaq) || /\b(maquina|maq|impressora)\b/.test(nn) || (focoRec && !L.nums.length && /\b(mud\w*|pass\w*|troc\w*|coloc\w*|jog\w*|bota\w*|manda|leva|mov\w*)\b/.test(nn) && nn.split(' ').length <= 7))) {
     const mq = nn.match(/\b(?:para|pra|pro|na|no|a|p)\s+(?:a\s+|o\s+)?0?([1-5])\b(?!\s*(?:de\s+[a-z]|\d|x|o\b|lugar|posic))/) || (pend && pend.querMaq ? nn.match(/^\s*(?:a\s+|na\s+|para\s+a?\s*)?0?([1-5])\s*$/) : null);
     if (mq) { L.destino = 'IMP 0' + mq[1]; L.querMaq = false; }
   }
@@ -37348,6 +37351,8 @@ async function _jvRotaPcp(perg, nn, ctx, c, fim) {
   if (L.nums.length) ctx.ultOfs = { t: Date.now(), l: L.nums.slice() };
   // "ela"/"essa OF" = a OF que está em foco
   if (!nums.length && ctx.ofFoco && Date.now() - (ctx.ofFoco.t || 0) < 10 * 60000 && pedeAlgo && L.verbo && /\b(ela|essa|esta|dessa|desta|nela|a of|essa of)\b/.test(nn)) nums = [String(ctx.ofFoco.of).replace(/\D/g, '')];
+  // 08/12: continuação curta logo depois de falar de uma OF ("muda para a 02", "coloca dia 10", "agora urgente") = a mesma OF
+  if (!nums.length && focoRec && pedeAlgo && (L.verbo || /^(e |agora |entao )/.test(nn)) && nn.split(' ').length <= 8 && !/\b(todas|todos|essas|esses|elas|eles)\b/.test(nn)) nums = [String(focoRec.of).replace(/\D/g, '')];
   if (!nums.length) return null;
   if (!pedeAlgo) return null;
   // sem verbo vale o jeito curto ("OF 5738 IMP 01 dia 10 urgente"), mas não pergunta nem frase sobre situação
