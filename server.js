@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261208151035';
-const SW_RUNTIME_VERSION = '20261208151035';
+const PATCH_RUNTIME_VERSION = '20261208151215';
+const SW_RUNTIME_VERSION = '20261208151215';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -37590,7 +37590,7 @@ async function _jvRotaDireta(perg, nn, c, fim) {
     return fim('📄 ' + l.length + ' OF' + (l.length > 1 ? 's' : '') + ' sem papel' + (mq ? ' na ' + mq : '') + ':\n' + l.slice(0, 60).map((o) => '• OF ' + (o.of || o.numero) + ' · ' + String(o.cliNome || o.cliente_nome || '—').slice(0, 30) + ' · ' + N(o.qtd || o.quantidade) + ' cx · na ' + (_jvPcpMaqDaOf(o) || '—') + ' · entrega ' + dt(o.data_entrega || o.ent)).join('\n'), { origem: 'direto:sem_papel' });
   }
   // em produção / pausadas agora (Modo Operador)
-  if (/\b(em producao|produzindo|pausad\w*|rodando|fazendo agora|na maquina agora|esta na (imp|maquina|riscador)|agora na)\b/.test(nn) || (/\bagora\b/.test(nn) && maqDe(nn) && /\b(qual|quais|que)\b/.test(nn))) {
+  if ((/\b(em producao|produzindo|pausad\w*|rodando|fazendo agora|na maquina agora|esta na (imp|maquina|riscador)|agora na)\b/.test(nn) || (/\bagora\b/.test(nn) && maqDe(nn) && /\b(qual|quais|que)\b/.test(nn))) && !/\b(?:da|do|dos|das|cliente)\s+(?!imp\b|maquina\b|riscador\b|rotativa\b)[a-z0-9]{3,}/.test(nn)) {
     const { data: ses } = await supabase.from('producao_sessoes').select('*').eq('status', 'aberta').limit(200);
     const ps = await _opPausasDe((ses || []).map((x) => x.id)), mq = maqDe(nn), soPausa = /\bpausad/.test(nn);
     let l = (ses || []).filter((s) => !mq || s.maquina === mq).map((s) => Object.assign({}, s, { pausa: ps[s.id] }));
@@ -37857,11 +37857,19 @@ async function _jarvisCerebro({ pergunta, historico, user, fin, contexto, semIA 
   const falaOf = /\b(ofs?|ordens?|ordem de fabricacao|pedidos)\b/.test(nn) && !/\bof\s*\d/.test(nn);
   const f0 = _jvLerFiltros(nn, hoje);
   if (falaOf && !f0.cliente) { const cl = await _jvClienteNaFrase(nn); if (cl) f0.cliente = cl; }
+  // 08/12: nome curto no fim da frase ("OFs concluídas da OXN") — só aceita se existir esse cliente no sistema
+  if (falaOf && !f0.cliente) {
+    const mt = nn.match(/\b(?:da|do|de|dos|das|cliente)\s+(?:cliente\s+)?([a-z0-9][a-z0-9 &.-]{1,40}?)\s*\??$/);
+    if (mt && !/^(imp|maquina|riscador|rotativa|hoje|ontem|amanha|semana|mes|ano|cartoeste|italy|oestepack|vendedor)\b/.test(mt[1])) {
+      const cand = mt[1].trim(), S = await _jvNomesClientes();
+      if (S.has(cand) || [...S].some((x) => x.startsWith(cand + ' '))) f0.cliente = cand;
+    }
+  }
   // 07/12: o nome cortado da frase ("brq foods e") vira o nome do cadastro
   if (falaOf && f0.cliente) f0.cliente = String(f0.cliente).replace(/\s+(e|em|que|de|da|do|das|dos|na|no|nas|nos|com|para|pra|qual|quais|onde|estao|esta)(\s.*)?$/i, '').trim() || f0.cliente;
   if (falaOf && f0.cliente) { try { const rv = await _jvResolverCliente(f0.cliente, { min: 0.5 }); if (rv && rv.nome) f0.cliente = rv.nome; else { const rv2 = await _jvResolverCliente(perg, { min: 0.6 }); if (rv2 && rv2.nome) f0.cliente = rv2.nome; } } catch (_) {} }
   // 05/12: "quantas OFs tem a Ripke?" sem dizer a situação → separa em aberto / atrasadas / concluídas / canceladas
-  if (falaOf && f0.cliente && !f0.de && !(segue && ctx.tema === 'ofs')) {
+  if (falaOf && f0.cliente && !f0.de) { // 08/12: cliente dito na frase manda (mesmo com "só as…")
     const r = await _jvOfsCliente(f0.cliente, c); c.usadas.push('ofs_do_cliente'); ctx.cliente = f0.cliente; ctx.tema = 'ofs'; ctx.f = { situacao: 'aberta', cliente: f0.cliente };
     // 08/12: mostra TODAS as OFs do cliente, cada uma no seu balão (em aberto → concluídas → canceladas)
     {
