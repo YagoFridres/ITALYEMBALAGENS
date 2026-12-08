@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261208145504';
-const SW_RUNTIME_VERSION = '20261208145504';
+const PATCH_RUNTIME_VERSION = '20261208145947';
+const SW_RUNTIME_VERSION = '20261208145947';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -37167,7 +37167,7 @@ function _jvPcpOfTxt(o) { return `OF ${o.of || o.numero} · ${o.cliNome || o.cli
 // Só dados do banco, sem IA (custo zero).
 async function _jvRotaFechamento(perg, nn, c, fim) {
   if (!/\b(como (foi|ta|esta|anda) (o dia|hoje|o dia de hoje|a producao de hoje)|como foi hoje|fechamento (do dia|de hoje)|fecha(r)? o dia|resumo (do dia|de hoje|da producao de hoje)|balanco (do dia|de hoje)|o que (foi feito|fizemos|produzimos) hoje|producao de hoje)\b/.test(nn)) return null;
-  const hoje = c.hoje, loc = (iso) => { try { return new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }); } catch (_) { return String(iso || '').slice(0, 10); } };
+  const hoje = c.hoje, loc = (iso) => { const s = String(iso || ''); if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s; /* só data: já é o dia local */ try { return new Date(s).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }); } catch (_) { return s.slice(0, 10); } };
   const ini = new Date(Date.now() - 40 * 3600e3).toISOString(), N = (v) => (Number(v) || 0).toLocaleString('pt-BR');
   const fechado = (o) => /conclu|cancel|entreg|fatur|exclu/i.test(String(o.status || '')) || !!o.deleted_at;
   const cols = 'id,of,numero,status,cliNome,cliente_nome,qtd,quantidade,data_entrega,ent,dia_programacao,data_programada,fluxo_maquinas,maquina_atual_index,maquina_atual,maquina,maquina_agendada,maq,urg,urgente,data_conclusao,deleted_at';
@@ -37179,7 +37179,7 @@ async function _jvRotaFechamento(perg, nn, c, fim) {
   }
   const porId = new Map(ofs.map((o) => [String(o.id), o]));
   const [rPas, rSes, rPer] = await Promise.all([
-    supabase.from('of_passagens').select('of_id,maquina,saiu_em').gte('saiu_em', ini).limit(5000),
+    supabase.from('of_passagens').select('of_id,maquina,saiu_em').gte('saiu_em', _jlSomaDias(hoje, -2)).limit(5000),
     supabase.from('producao_sessoes').select('*').gte('inicio', new Date(Date.now() - 7 * 86400e3).toISOString()).limit(3000),
     supabase.from('caixas_perdidas').select('*').gte('created_at', ini).limit(3000),
   ]);
@@ -37522,8 +37522,10 @@ async function _jvRotaDireta(perg, nn, c, fim) {
   if (m && /\b(estoque|saldo|chapa|chapas|temos|tem)\b/.test(nn) && !/\b(of|ofs|ordem)\b/.test(nn)) { const r = await _jvRodar('estoque_chapas', { medida: m[1].replace(/\s+/g, '') }, c); if (r && r.texto) return fim(r.texto, { origem: 'direto:estoque_chapas' }); }
   // retalhos (total)
   if (/\bretalh/.test(nn) && /\b(quanto|quantos|quantas|total|valor|resumo|tem)\b/.test(nn) && !m) {
-    const l = (await _jvTodas('chapas_estoque_v2', 'fornecedor,nomenclatura,tamanho,quantidade_atual,quantidade,valor_unitario,categoria,deleted_at')).filter((x) => !x.deleted_at && /^retalho/i.test(String(x.categoria || '')));
-    const q = (x) => Number(x.quantidade_atual != null ? x.quantidade_atual : x.quantidade) || 0, com = l.filter((x) => q(x) > 0), pc = com.reduce((a, x) => a + q(x), 0), val = com.reduce((a, x) => a + q(x) * (Number(x.valor_unitario) || 0), 0);
+    const l = (await _jvTodas('chapas_estoque_v2', '*')).filter((x) => !x.deleted_at && /^retalho/i.test(String(x.categoria || '')));
+    const q = (x) => Number(x.quantidade_atual != null ? x.quantidade_atual : x.quantidade) || 0, com = l.filter((x) => q(x) > 0);
+    for (const x of com) { if (!(Number(x.valor_unitario) > 0)) { const vg = await _retalhoValorDaGramatura(x.fornecedor, x.nomenclatura, x.tamanho); x.valor_unitario = vg ? vg.vu : 0; } }
+    const pc = com.reduce((a, x) => a + q(x), 0), val = com.reduce((a, x) => a + q(x) * (Number(x.valor_unitario) || 0), 0);
     const pf = {}; com.forEach((x) => { const k = x.fornecedor || '—'; pf[k] = pf[k] || { p: 0, v: 0 }; pf[k].p += q(x); pf[k].v += q(x) * (Number(x.valor_unitario) || 0); });
     return fim('✂️ Retalhos no estoque: ' + com.length + ' tamanhos com saldo · ' + N(pc) + ' peças' + (c.fin ? ' · ' + R(val) : '') + '\n' + Object.keys(pf).sort((a, b) => pf[b].p - pf[a].p).map((k) => '• ' + k + ' · ' + N(pf[k].p) + ' peças' + (c.fin ? ' · ' + R(pf[k].v) : '')).join('\n') + (c.fin ? '' : '\n(Valores: digite a senha do Financeiro.)'), { origem: 'direto:retalhos' });
   }
@@ -37576,6 +37578,72 @@ async function _jvRotaDireta(perg, nn, c, fim) {
     if (r && r.erro === 'precisa_senha') return fim('🔒 A meta do mês é do Financeiro. Digite a senha do Financeiro e me pergunte de novo.', { origem: 'direto:meta' });
     if (r && r.texto) return fim(r.texto, { origem: 'direto:meta' });
     return null; // sem texto pronto: deixa a IA explicar com os dados (conferidos)
+  }
+  const maqDe = (s) => { let x = s.match(/\b(?:imp|maquina|impressora)\s*0?([1-5])\b/); if (x) return 'IMP 0' + x[1]; if (/\briscador\b/.test(s)) return 'Riscador'; if (/\b(rotativa|corte vinco)\b/.test(s)) return 'CORTE VINCO ROTATIVA'; return null; };
+  const fechadoOf = (o) => /conclu|cancel|entreg|fatur|exclu|passou/i.test(String(o.status || '')) || !!o.deleted_at;
+  // OFs sem papel
+  if (/\bsem papel(ao)?\b/.test(nn) && /\b(ofs?|ordens?|quais|quantas|lista\w*|tem)\b/.test(nn)) {
+    let r = await supabase.from('ofs').select('*').eq('sem_papel', true).limit(2000);
+    if (r.error) return null;
+    const mq = maqDe(nn), l = (r.data || []).filter((o) => !fechadoOf(o) && (!mq || _jvPcpMaqDaOf(o) === mq)).sort((a, b) => String(a.data_entrega || a.ent || '9').localeCompare(String(b.data_entrega || b.ent || '9')));
+    if (!l.length) return fim('Nenhuma OF em aberto marcada como sem papel' + (mq ? ' na ' + mq : '') + '.', { origem: 'direto:sem_papel' });
+    return fim('📄 ' + l.length + ' OF' + (l.length > 1 ? 's' : '') + ' sem papel' + (mq ? ' na ' + mq : '') + ':\n' + l.slice(0, 60).map((o) => '• OF ' + (o.of || o.numero) + ' · ' + String(o.cliNome || o.cliente_nome || '—').slice(0, 30) + ' · ' + N(o.qtd || o.quantidade) + ' cx · na ' + (_jvPcpMaqDaOf(o) || '—') + ' · entrega ' + dt(o.data_entrega || o.ent)).join('\n'), { origem: 'direto:sem_papel' });
+  }
+  // em produção / pausadas agora (Modo Operador)
+  if (/\b(em producao|produzindo|pausad\w*|rodando|fazendo agora|na maquina agora|esta na (imp|maquina|riscador)|agora na)\b/.test(nn) || (/\bagora\b/.test(nn) && maqDe(nn) && /\b(qual|quais|que)\b/.test(nn))) {
+    const { data: ses } = await supabase.from('producao_sessoes').select('*').eq('status', 'aberta').limit(200);
+    const ps = await _opPausasDe((ses || []).map((x) => x.id)), mq = maqDe(nn), soPausa = /\bpausad/.test(nn);
+    let l = (ses || []).filter((s) => !mq || s.maquina === mq).map((s) => Object.assign({}, s, { pausa: ps[s.id] }));
+    if (soPausa) l = l.filter((s) => s.pausa && s.pausa.pausada_desde);
+    if (!l.length) return fim(soPausa ? 'Nenhuma OF pausada agora.' : 'Nenhuma OF em produção agora' + (mq ? ' na ' + mq : '') + ' (ninguém tocou em Iniciar no Modo Operador).', { origem: 'direto:em_producao' });
+    const hm = (iso) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
+    return fim('🏭 ' + (soPausa ? 'Pausadas agora' : 'Em produção agora') + ' (' + l.length + '):\n' + l.map((s) => '• ' + (String(s.of_id).startsWith('amostra:') ? '' : 'OF ') + s.of_numero + ' · ' + s.maquina + ' · ' + (s.operador || '—') + ' · desde ' + hm(s.inicio) + (s.pausa && s.pausa.pausada_desde ? ' · ⏸ pausada (' + (s.pausa.motivo || 'pausa') + ') desde ' + hm(s.pausa.pausada_desde) : '')).join('\n'), { origem: 'direto:em_producao' });
+  }
+  // laudos de um período
+  if (/\blaudos?\b/.test(nn) && !/\bof\s*\d/.test(nn) && /\b(quais|quantos|feitos|lista\w*|mes|hoje|semana|ano|ultimos?)\b/.test(nn) && !/\b(como|onde|fazer|faco|lancar|criar)\b/.test(nn)) {
+    const [de, txt] = periodo();
+    const l = (await _jvTodas('laudos_qualidade', 'numero,of_numero,cliente,referencia,aprovado,excluido,created_at')).filter((x) => !x.excluido && String(x.created_at || '').slice(0, 10) >= de).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    if (!l.length) return fim('Nenhum laudo ' + txt + '.', { origem: 'direto:laudos' });
+    return fim('✅ ' + l.length + ' laudo' + (l.length > 1 ? 's' : '') + ' ' + txt + ':\n' + l.slice(0, 40).map((x) => '• Laudo ' + (x.numero || '—') + (x.of_numero ? ' · OF ' + x.of_numero : '') + ' · ' + String(x.cliente || '—').slice(0, 30) + (x.referencia ? ' · ' + String(x.referencia).slice(0, 30) : '') + ' · ' + dt(x.created_at) + (x.aprovado === false ? ' · ❌ reprovado' : '')).join('\n') + (l.length > 40 ? '\n… e mais ' + (l.length - 40) : ''), { origem: 'direto:laudos' });
+  }
+  // tempo real / ritmo de uma máquina (Modo Operador, últimos 30 dias, pausas descontadas)
+  if (/\b(tempos? reais?|tempo real|ritmo|velocidade|caixas por hora|cx\/h)\b/.test(nn) && maqDe(nn)) {
+    const mq = maqDe(nn), de = new Date(Date.now() - 30 * 86400e3).toISOString();
+    const { data } = await supabase.from('producao_sessoes').select('*').eq('status', 'finalizada').eq('maquina', mq).gte('inicio', de).limit(1000);
+    const l = (data || []).filter((s) => Number(s.minutos) > 0);
+    if (!l.length) return fim('Ainda não há OF finalizada no Modo Operador na ' + mq + ' nos últimos 30 dias — o tempo real aparece quando os operadores usarem Iniciar/Finalizar.', { origem: 'direto:tempo_real' });
+    const min = l.reduce((a, s) => a + Number(s.minutos), 0), cx = l.reduce((a, s) => a + (Number(s.quantidade) || 0), 0);
+    return fim('⏱️ ' + mq + ' — últimos 30 dias (Modo Operador, pausas descontadas):\n• OFs finalizadas · ' + l.length + '\n• Tempo de máquina · ' + Math.floor(min / 60) + 'h' + String(min % 60).padStart(2, '0') + '\n• Caixas · ' + N(cx) + '\n• Média · ' + N(min / l.length) + ' min por OF' + (cx ? '\n• Ritmo real · ' + N(cx / (min / 60)) + ' caixas por hora' : ''), { origem: 'direto:tempo_real' });
+  }
+  // vendedor de um cliente
+  m = nn.match(/\bvendedor(?:a)?\s+(?:do|da|de|dos|das)\s+(?:cliente\s+)?(.+?)\s*\??$/) || nn.match(/\bquem (?:e|eh) (?:o|a) vendedor\w* (?:do|da|de)\s+(?:cliente\s+)?(.+?)\s*\??$/);
+  if (m && !/\bofs?\b/.test(nn)) {
+    const rv = await _jvResolverCliente(m[1], { min: 0.5 }).catch(() => null);
+    if (!rv || !rv.nome) return fim('Não achei o cliente "' + m[1] + '" no cadastro.', { origem: 'direto:vendedor_cliente' });
+    const cl = (await supabase.from('clientes').select('*').ilike('nome', rv.nome).limit(1)).data;
+    const x = (cl && cl[0]) || null; let vend = '';
+    if (x && x.vendedor_id) { const v = (await supabase.from('vendedores').select('nome').eq('id', x.vendedor_id).maybeSingle()).data; vend = v && v.nome; }
+    if (!vend && x && x.rep) vend = x.rep;
+    return fim(vend ? '👤 O vendedor do cliente ' + rv.nome + ' é ' + vend + '.' : 'O cliente ' + rv.nome + ' não tem vendedor informado no cadastro.', { origem: 'direto:vendedor_cliente' });
+  }
+  // vendedores (lista)
+  if (/\bvendedores\b/.test(nn) && /\b(quais|quem|lista\w*|quantos|temos|cadastrad\w*)\b/.test(nn) && !/\bofs?\b/.test(nn)) {
+    const l = (await _jvTodas('vendedores', 'nome,regiao,ativo,codigo')).filter((x) => x.ativo !== false).sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
+    return fim('🧑‍💼 ' + l.length + ' vendedor' + (l.length === 1 ? '' : 'es') + ':\n' + l.map((x) => '• ' + x.nome + (x.regiao ? ' · ' + x.regiao : '')).join('\n'), { origem: 'direto:vendedores' });
+  }
+  // clientes de uma cidade
+  m = nn.match(/\bclientes?\s+(?:de|em|da|do|na|no)\s+([a-z][a-z ]{2,40}?)\s*\??$/);
+  if (m && !/\b(ofs?|vendedor|cadastrad|ativos?|sumid|frequent)\b/.test(nn)) {
+    const cid = m[1].trim(), l = (await _jvTodas('clientes', 'nome,fantasia,cidade,uf,ativo')).filter((x) => x.ativo !== false && _jlNorm(x.cidade || '') === cid);
+    if (l.length) return fim('🏙️ ' + l.length + ' cliente' + (l.length > 1 ? 's' : '') + ' em ' + (l[0].cidade || cid) + (l[0].uf ? '/' + l[0].uf : '') + ':\n' + l.sort((a, b) => String(a.nome).localeCompare(String(b.nome))).slice(0, 80).map((x) => '• ' + (x.fantasia || x.nome)).join('\n') + (l.length > 80 ? '\n… e mais ' + (l.length - 80) : ''), { origem: 'direto:clientes_cidade' });
+  }
+  // cadastros simples
+  const cad = [[/\btipos? de caixa\b/, 'tipos_caixa', 'nome', '📦 Tipos de caixa'], [/\bcores?( de impressao)?\b/, 'cores_impressao', 'nome', '🎨 Cores de impressão'], [/\bgramaturas?\b/, 'gramaturas', 'nome', '📄 Gramaturas']];
+  for (const [re, tab, col, tit] of cad) {
+    if (re.test(nn) && /\b(quais|quantas|quantos|lista\w*|cadastrad\w*|temos|todas|todos)\b/.test(nn) && !/\b(of|ofs)\b/.test(nn)) {
+      const l = (await _jvTodas(tab, '*')).filter((x) => x.ativo !== false).sort((a, b) => String(a[col]).localeCompare(String(b[col])));
+      return fim(tit + ' cadastrad' + (tab === 'tipos_caixa' ? 'os' : 'as') + ': ' + l.length + '\n' + l.slice(0, 80).map((x) => '• ' + x[col]).join('\n') + (l.length > 80 ? '\n… e mais ' + (l.length - 80) : ''), { origem: 'direto:' + tab });
+    }
   }
   return null;
 }
@@ -37812,7 +37880,7 @@ async function _jarvisCerebro({ pergunta, historico, user, fin, contexto, semIA 
   }
   if ((falaOf || (segue && ctx.tema === 'ofs') || (ehComp && ctx.tema === 'ofs')) && !/\b(como|onde|lanco|lancar|imprimir|ficha)\b/.test(nn)) {
     const temFiltroNovo = Object.keys(f0).length > 0;
-    const usaCtx = (segue || ehComp || !f0.situacao) && ctx.tema === 'ofs' && ctx.f;
+    const usaCtx = (segue || ehComp || !temFiltroNovo) && ctx.tema === 'ofs' && ctx.f; // 08/12: pergunta nova com filtro novo NÃO herda o cliente da anterior
     if (!falaOf && !usaCtx) return null;
     if (falaOf && !usaCtx && !(f0.empresa || f0.cliente || f0.situacao || /\b(quant\w*|quais|lista\w*|mostr\w*|tem|temos|ha|existem)\b/.test(nn))) { ctx.tema = 'ofs'; ctx.f = Object.assign({ situacao: 'aberta' }, f0); return null; }
     const f = Object.assign({ situacao: 'aberta' }, usaCtx ? ctx.f : {}, f0);
