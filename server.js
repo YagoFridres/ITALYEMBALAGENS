@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261208143251';
-const SW_RUNTIME_VERSION = '20261208143251';
+const PATCH_RUNTIME_VERSION = '20261208143729';
+const SW_RUNTIME_VERSION = '20261208143729';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36427,7 +36427,11 @@ async function _jvRodar(nome, args, c) {
   const f = _jvFerramenta(nome); if (!f) return { erro: 'ferramenta desconhecida' };
   if (f.financeiro && !c.fin) { c.precisa_senha = true; return { erro: 'precisa_senha', aviso: 'Peça para o usuário digitar a senha do Financeiro.' }; }
   c.usadas.push(nome);
-  try { const r = await f.executar(args || {}, c); return c.fin ? r : _jvSemValores(r); } catch (e) { return { erro: String(e && e.message || e) }; }
+  try {
+    const r0 = await f.executar(args || {}, c), r = c.fin ? r0 : _jvSemValores(r0);
+    try { const j = JSON.stringify(r); c.dadosTxt = String(c.dadosTxt || '') + ' ' + (j.length > 400000 ? j.slice(0, 400000) : j); } catch (_) {} // 08/12: o que os dados devolveram (para conferir a resposta da IA)
+    return r;
+  } catch (e) { return { erro: String(e && e.message || e) }; }
 }
 
 // ---------- MODELO DE IA LOCAL (gratuito) com function calling ----------
@@ -37536,10 +37540,44 @@ async function _jvSemInventarClientes(t, perg) {
 // 08/12: o Jarvis só responde com DADOS DO SISTEMA. Se a IA respondeu sem consultar nenhuma ferramenta e trouxe número
 // que não estava na conversa/tela, ou um texto longo (conhecimento de fora), a resposta é trocada.
 const _JV_SO_SISTEMA = 'Eu só respondo com base nos dados do sistema — e para isso não encontrei dados. Pergunte, por exemplo: "OFs atrasadas da IMP 02", "estoque de CHADC21", "OFs do cliente X", "como foi hoje?", "clientes sumidos".';
+// 08/12: confere a resposta da IA contra o que as ferramentas devolveram nesta pergunta (+ conversa e tela).
+// OF citada que não veio dos dados → bloqueia. Datas que não vieram dos dados → bloqueia. Muitos números sem origem → bloqueia.
+function _jvNumTokens(txt) {
+  const S = new Set();
+  String(txt || '').replace(/-?\d+(?:[.,]\d+)*/g, (m) => {
+    const raw = m.replace(/^-/, ''); S.add(raw); S.add(raw.replace(/[.,]/g, ''));
+    const br = Number(raw.replace(/\./g, '').replace(',', '.')), us = Number(raw.replace(/,/g, ''));
+    [br, us].forEach((v) => { if (isFinite(v)) { S.add(String(v)); S.add(String(Math.round(v))); S.add(v.toFixed(2).replace(/[.,]/g, '')); S.add(String(Math.round(v * 10) / 10)); } });
+    return m;
+  });
+  return S;
+}
+function _jvConfereComDados(t, perg, historico, c) {
+  try {
+    const fonte = String(c.dadosTxt || '') + ' ' + String(perg || '') + ' ' + JSON.stringify(historico || []) + ' ' + JSON.stringify(c.contexto || {}) + ' ' + String(c.hoje || '');
+    const fonteN = _jlNorm(fonte), tok = _jvNumTokens(fonte), txt = String(t);
+    // 1) OFs citadas
+    const ofsCit = [...new Set((txt.match(/\bOFs?\s*(?:n[ºo°.]*\s*)?(\d{3,6})\b/gi) || []).map((m) => m.match(/(\d{3,6})/)[1]))];
+    const ofsFalsas = ofsCit.filter((n) => !new RegExp('(^|[^\\d])' + n + '([^\\d]|$)').test(fonte));
+    // 2) datas citadas (dd/mm/aaaa)
+    const datas = [...new Set(txt.match(/\b\d{2}\/\d{2}\/\d{4}\b/g) || [])];
+    const datasFalsas = datas.filter((d) => { const [dd, mm, aa] = d.split('/'); return fonte.indexOf(aa + '-' + mm + '-' + dd) < 0 && fonte.indexOf(d) < 0; });
+    // 3) outros números (sem datas, sem números de OF)
+    const semDatas = txt.replace(/\b\d{2}\/\d{2}\/\d{4}\b/g, ' ').replace(/\bOFs?\s*(?:n[ºo°.]*\s*)?\d{3,6}\b/gi, ' ');
+    const nums = (semDatas.match(/\d+(?:[.,]\d+)*/g) || []).filter((x) => x.replace(/\D/g, '').length >= 2);
+    const semOrigem = nums.filter((x) => { const k = _jvNumTokens(x); for (const v of k) if (tok.has(v)) return false; return true; });
+    if (ofsFalsas.length || datasFalsas.length || (nums.length >= 2 && semOrigem.length / nums.length > 0.5)) {
+      console.warn('[JARVIS-IA] resposta com dado sem origem bloqueada:', { ofs: ofsFalsas, datas: datasFalsas, nums: semOrigem.slice(0, 8) });
+      return 'Não consegui confirmar essa resposta nos dados do sistema, então não vou passar informação que pode estar errada. Pergunte de forma mais direta (ex.: "OF 5455", "OFs atrasadas da IMP 02", "estoque de CHADC21") que eu busco nos dados.';
+    }
+    void fonteN;
+    return t;
+  } catch (_) { return t; }
+}
 function _jvSoDadosDoSistema(t, perg, historico, c) {
   try {
     if (/s[oó] respondo com base nos dados do sistema/i.test(String(t))) return _JV_SO_SISTEMA; // recusa padrão (sem sugerir coisas que não existem)
-    if (c && Array.isArray(c.usadas) && c.usadas.length) return t; // consultou dados de verdade
+    if (c && Array.isArray(c.usadas) && c.usadas.length) return _jvConfereComDados(t, perg, historico, c); // consultou dados: confere se tudo que citou veio deles
     if (c && Array.isArray(c.acoes) && c.acoes.length) return t;   // ação/tela do próprio sistema
     const ctxTxt = String(perg || '') + ' ' + JSON.stringify(historico || []) + ' ' + JSON.stringify((c && c.contexto) || {}) + ' ' + String((c && c.hoje) || '');
     const nums = (String(t).match(/\d[\d.,]*\d/g) || []).map((x) => x.replace(/[.,]$/, ''));
