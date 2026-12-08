@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261208104754';
-const SW_RUNTIME_VERSION = '20261208104754';
+const PATCH_RUNTIME_VERSION = '20261208104847';
+const SW_RUNTIME_VERSION = '20261208104847';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -37182,7 +37182,7 @@ async function _jvRotaFechamento(perg, nn, c, fim) {
   const ses = rSes.data || [], sesF = ses.filter((s) => s.status === 'finalizada' && s.fim && loc(s.fim) === hoje), sesA = ses.filter((s) => s.status === 'aberta');
   const perH = (rPer.data || []).filter((x) => String(x.data || '').slice(0, 10) === hoje || loc(x.created_at) === hoje);
   const feitoEm = new Set(pasH.map((p) => String(p.of_id) + '|' + _jlNorm(p.maquina || '')).concat(sesF.map((s) => String(s.of_id) + '|' + _jlNorm(s.maquina || ''))));
-  const feitoOf = new Set(pasH.map((p) => String(p.of_id)).concat(sesF.map((s) => String(s.of_id))));
+  const feitoOf = new Set(pasH.map((p) => String(p.of_id)).concat(sesF.map((s) => String(s.of_id))).concat(ofs.filter((o) => /conclu/i.test(String(o.status || '')) && o.data_conclusao && loc(o.data_conclusao) === hoje).map((o) => String(o.id))));
   // programado para hoje (como a tela OFs por Máquina calcula o dia) — inclui as que já passaram hoje
   const prog = ofs.filter((o) => (!fechado(o) || feitoOf.has(String(o.id))) && _jvPcpDiaDaOf(o, hoje).d === hoje);
   const maqs = {};
@@ -37191,7 +37191,7 @@ async function _jvRotaFechamento(perg, nn, c, fim) {
   const totP = prog.length, totF = prog.filter((o) => feitoOf.has(String(o.id))).length;
   const conclH = ofs.filter((o) => /conclu/i.test(String(o.status || '')) && o.data_conclusao && loc(o.data_conclusao) === hoje);
   const perQ = perH.reduce((a, x) => a + (Number(x.qtd_perdida != null ? x.qtd_perdida : x.quantidade) || 0), 0);
-  const perMot = {}; perH.forEach((x) => { const k = (x.motivo || 'sem motivo') + (x.maquina ? ' (' + x.maquina + ')' : ''); perMot[k] = (perMot[k] || 0) + (Number(x.qtd_perdida != null ? x.qtd_perdida : x.quantidade) || 0); });
+  const perMot = {}; perH.forEach((x) => { const k = 'na ' + (x.maquina || x.maquina_perda || 'máquina não informada') + (x.motivo ? ' (' + x.motivo + ')' : ''); perMot[k] = (perMot[k] || 0) + (Number(x.qtd_perdida != null ? x.qtd_perdida : x.quantidade) || 0); });
   const ficou = prog.filter((o) => !feitoOf.has(String(o.id)) && !fechado(o));
   const opMin = sesF.reduce((a, s) => a + (Number(s.minutos) || 0), 0), opCx = sesF.reduce((a, s) => a + (Number(s.quantidade) || 0), 0);
   const fmtH = (m) => (m >= 60 ? Math.floor(m / 60) + 'h' + String(m % 60).padStart(2, '0') : m + 'min');
@@ -37205,11 +37205,12 @@ async function _jvRotaFechamento(perg, nn, c, fim) {
   L.push('• Perdas hoje: ' + (perQ ? N(perQ) + ' caixa' + (perQ === 1 ? '' : 's') + ' em ' + perH.length + ' lançamento' + (perH.length > 1 ? 's' : '') + ' — ' + Object.keys(perMot).sort((a, b) => perMot[b] - perMot[a]).slice(0, 3).map((k) => perMot[k] + ' ' + k).join('; ') : 'nenhuma lançada'));
   if (ficou.length) {
     const fl = ficou.slice().sort((a, b) => (_jvPcpUrg(b) ? 1 : 0) - (_jvPcpUrg(a) ? 1 : 0));
-    L.push('• Ficou para amanhã: ' + ficou.length + ' OF' + (ficou.length === 1 ? '' : 's') + ':');
+    const horaSP = Number(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo', hour: '2-digit', hour12: false })) || 0;
+    L.push('• ' + (horaSP < 17 ? 'Ainda falta fazer hoje' : 'Ficou para amanhã') + ': ' + ficou.length + ' OF' + (ficou.length === 1 ? '' : 's') + ':');
     fl.slice(0, 12).forEach((o) => L.push('   OF ' + (o.of || o.numero) + ' · ' + (_jvPcpMaqDaOf(o) || '—') + ' · ' + String(o.cliNome || o.cliente_nome || '').slice(0, 28) + (_jvPcpUrg(o) ? ' · URGENTE' : '')));
     if (ficou.length > 12) L.push('   … e mais ' + (ficou.length - 12));
   } else if (totP) L.push('• Nada ficou para amanhã 👏');
-  L.push('(Feito = passou pela máquina ou foi finalizada no Modo Operador hoje.)');
+  L.push('(Feito = passou pela máquina, foi finalizada no Modo Operador ou concluída hoje.)');
   return fim(L.join('\n'), { origem: 'fechamento_dia' });
 }
 async function _jvRotaPcp(perg, nn, ctx, c, fim) {
