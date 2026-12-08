@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261208171106';
-const SW_RUNTIME_VERSION = '20261208171106';
+const PATCH_RUNTIME_VERSION = '20261208180216';
+const SW_RUNTIME_VERSION = '20261208180216';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -37205,14 +37205,15 @@ function _jvPcpLer(perg, nn, hoje) {
   const maqs = _jvPcpMaquinas(nn), destino = _jvPcpDestino(maqs);
   const nums = _jvPcpNumeros(perg);
   const ehEntrega = /\b(entrega|prazo de entrega|data de entrega|entregar)\b/.test(nn);
-  const ehPapelPrev = /\b(previsao|chega\w*|chegada|vem|vai chegar)\b.*\bpapel\w*\b|\bpapel\w*\b.*\b(previsao|chega\w*|chegada|vem|vai chegar)\b/.test(nn);
+  const papelChegou = /\bpapel\w*\b.{0,30}\b(chegou|chegaram|ja chegou|ja tem|entrou)\b|\b(chegou|chegaram|ja chegou)\b.{0,20}\bpapel\w*\b/.test(nn);
+  const ehPapelPrev = !papelChegou && (/\b(previsao|chega\w*|chegada|vem|vai chegar)\b.*\bpapel\w*\b|\bpapel\w*\b.*\b(previsao|chega\w*|chegada|vem|vai chegar)\b/.test(nn));
   const temDataTxt = /\b(hoje|amanha|depois de amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo)\b/.test(nn) || /\bdia\s+\d{1,2}\b/.test(nn) || /\b\d{1,2}\s*[\/.-]\s*\d{1,2}\b/.test(s0) || /\b\d{1,2}\s+de\s+[a-z]{3,}/.test(nn);
   const data = temDataTxt ? _jvDataFalada(s0, hoje) : null;
   let urg = null;
   if (/\b(nao (e |eh |esta |fica )?(mais )?urgente|tira\w* (a |o )?urgen\w*|desmarc\w* (a |o |como )?urgen\w*|sem urgencia|remove\w* (a )?urgen\w*)\b/.test(nn)) urg = false;
   else if (/\burgent\w*\b/.test(nn) && !/\burgente ou nao\b/.test(nn)) urg = true;
   let semPapel = null;
-  if (/\b(tira\w* (o |do )?sem papel\w*|com papel\w*|papel\w* (ja )?cheg\w*|desmarc\w* (o )?sem papel\w*|ja tem papel\w*)\b/.test(nn)) semPapel = false;
+  if (papelChegou || /\b(tira\w* (o |do )?sem papel\w*|com papel\w*|papel\w* (ja )?cheg\w*|desmarc\w* (o )?sem papel\w*|ja tem papel\w*)\b/.test(nn)) semPapel = false;
   else if (/\bsem (o )?papel\w*\b|\bfalta (de |o )?papel\w*\b|\bfaltando papel\w*\b/.test(nn)) semPapel = true;
   const passou = !/\?\s*$/.test(String(perg).trim()) && /\b(passou|passaram|ja passou|ja passaram|terminou|terminaram|finalizou|finalizaram|acabou|acabaram|rodou|rodaram)\b/.test(nn) && !/\bpassa (para|pra)\b/.test(nn) && !/\b(quando|quantas|quais|quanto|se)\b/.test(nn);
   const querMaq = /\b(maquina|maq)\b/.test(nn) && !destino && !passou, querDia = /\b(dia|data)\b/.test(nn) && !data && !/\bdia agendado\b/.test(nn);
@@ -37367,7 +37368,9 @@ async function _jvRotaPcp(perg, nn, ctx, c, fim) {
     if (!quer.dia && pend.parcial && pend.parcial.dia) quer.dia = pend.parcial.dia;
     if (quer.urg == null && pend.parcial && pend.parcial.urg != null) quer.urg = pend.parcial.urg;
   }
-  const faltaMaq = !quer.passou && (L.querMaq || (pend && pend.querMaq)) && !quer.maq, faltaDia = !quer.passou && (L.querDia || (pend && pend.querDia)) && !quer.dia && !quer.ent && !quer.papel;
+  const pendVale = pend && !L.nums.length; // 08/12: pergunta pendente só vale para a resposta curta — um pedido novo com número de OF começa do zero
+  if (L.nums.length && pend) ctx.pcpPend = null;
+  const faltaMaq = !quer.passou && (L.querMaq || (pendVale && pend.querMaq)) && !quer.maq, faltaDia = !quer.passou && (L.querDia || (pendVale && pend.querDia)) && !quer.dia && !quer.ent && !quer.papel;
   const { achadas, faltam, ambiguas } = await _jvPcpBuscarOfs(nums); c.usadas.push('pcp');
   if (ambiguas && ambiguas.length) return fim(`⚠️ O número ${ambiguas.map((a) => a.n).join(', ')} está aberto em mais de uma empresa (${ambiguas[0].l.map((o) => o.empNome || '—').join(' / ')}). Abra pela tela ou me diga o cliente.`);
   if (!achadas.length) return fim(`Não achei ${faltam.length > 1 ? 'as OFs ' : 'a OF '}${faltam.join(', ')}. Confere o número?`);

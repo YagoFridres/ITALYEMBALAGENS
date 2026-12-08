@@ -88632,7 +88632,96 @@ window.__perTxt = function (p) {
     if (abrirMobile) { var dd = document.getElementById('djv'); if (dd && window.innerWidth < 1100) dd.classList.add('ver-painel'); }
   }
   S.acoes = [];
+  // 08/12: PERGUNTAS DO PCP respondidas com a MESMA conta da tela OFs por Máquina (instantâneo, sem servidor, sem IA)
+  function pcpPerguntaLocal(q) {
+    var api = window.dsOfmaqApi; if (!api || typeof api.fila !== 'function') return null;
+    var n = nrm(q);
+    if (/\b(passa|passe|muda|mude|mudar|troca|troque|coloca|coloque|poe|bota|joga|move|mova|transfere|programa|agenda|marca|desmarca|tira|inverte|sobe|desce|adianta|adia|antecipa|lanca|conclui|cancela|exclui|registra|leva|manda|deixa|prioriza|fura|cria|faz|faca)\b/.test(n)) return null;
+    if (/\b(em producao|produzindo|rodando agora|pausad\w*|modo operador|parad\w*)\b/.test(n)) return null;
+    var maqs = (api.maquinas() || []).map(function (m) { return typeof m === 'object' ? (m.nome || m.col || '') : String(m); }).filter(Boolean);
+    var acha = function (re) { return maqs.filter(function (m) { return re.test(m); })[0] || null; };
+    var maq = null, mm = n.match(/\b(?:imp(?:ressora)?|maquina|maq)\s*0?([1-5])\b/);
+    if (mm) maq = acha(new RegExp('^imp\\s*0?' + mm[1] + '$', 'i')); else if (/\briscador\b/.test(n)) maq = acha(/riscador/i); else if (/\b(rotativa|corte vinco)\b/.test(n)) maq = acha(/rotativa/i);
+    var hojeD = new Date(), hoje = hojeD.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+    var soma = function (iso, d) { var x = new Date(iso + 'T12:00:00'); x.setDate(x.getDate() + d); return x.toISOString().slice(0, 10); };
+    var dia = null;
+    if (/\bdepois de amanha\b/.test(n)) dia = soma(hoje, 2); else if (/\bamanha\b/.test(n)) dia = soma(hoje, 1); else if (/\bhoje\b/.test(n)) dia = hoje;
+    else { var md = n.match(/\b(?:dia\s+)?(\d{1,2})\s*[\/.]\s*(\d{1,2})\b/) || n.match(/\bdia\s+(\d{1,2})\b/); if (md) { var mes = md[2] ? Number(md[2]) : (Number(md[1]) >= hojeD.getDate() ? hojeD.getMonth() + 1 : hojeD.getMonth() + 2); var ano = hojeD.getFullYear(); if (mes > 12) { mes = 1; ano++; } var dd = new Date(ano, mes - 1, Number(md[1]), 12); if (!md[2] || dd >= new Date(hojeD.getTime() - 60 * 864e5)) {} else dd.setFullYear(ano + 1); dia = dd.toISOString().slice(0, 10); }
+      else { var sem = ['domingo', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado'], ws = n.match(/\b(segunda|terca|quarta|quinta|sexta|sabado|domingo)\b/); if (ws) { var alvo = sem.indexOf(ws[1]), x = new Date(hoje + 'T12:00:00'), k = 0; while (x.getDay() !== alvo && k < 8) { x.setDate(x.getDate() + 1); k++; } dia = x.toISOString().slice(0, 10); } } }
+    var limpo = n.replace(/\b\d{1,2}\s*[\/.]\s*\d{1,2}(?:\s*[\/.]\s*\d{2,4})?\b/g, ' ').replace(/\b(?:imp(?:ressora)?|maquina|maq)\s*0?\d\b/g, ' ').replace(/\bdia\s+\d{1,2}\b/g, ' ');
+    var nums = (limpo.match(/\b\d{3,6}\b/g) || []).filter(function (x, i, a) { return a.indexOf(x) === i && !/^20\d\d$/.test(x); });
+    var tudo = function () { var out = []; maqs.forEach(function (m) { var f = api.fila(m) || [], cont = {}, totDia = {}; f.forEach(function (o) { var d = String(api.diaDe(o) || '').slice(0, 10); totDia[d] = (totDia[d] || 0) + 1; }); f.forEach(function (o, i) { var d = String(api.diaDe(o) || '').slice(0, 10); cont[d] = (cont[d] || 0) + 1; out.push({ o: o, maq: m, dia: d, posDia: cont[d], totDia: totDia[d], posFila: i + 1, totFila: f.length }); }); }); return out; };
+    var nf = function (v) { return (Number(v) || 0).toLocaleString('pt-BR'); };
+    var dsem = function (iso) { return ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][new Date(iso + 'T12:00:00').getDay()]; };
+    var dtx = function (iso) { return iso ? pcpFmt(iso) + ' (' + dsem(iso) + ')' : '—'; };
+    var ent = function (o) { return String(o.data_entrega || o.ent || '').slice(0, 10); };
+    var flags = function (o) { return ((o.urgente === true || o.urg === true || o.urg === 'true') ? ' · 🔥 urgente' : '') + (ent(o) && ent(o) < hoje ? ' · ⚠️ atrasada' : '') + (o.sem_papel ? ' · 🟨 sem papel' : ''); };
+    var linha = function (x, comMaq) { return '• ' + x.posDia + 'º OF ' + pcpNum(x.o) + ' · ' + String(x.o.cliNome || x.o.cliente || '—').slice(0, 30) + ' · ' + nf(x.o.qtd) + ' cx' + (comMaq ? ' · ' + x.maq + ' ' + dtx(x.dia) : '') + ' · entrega ' + (ent(x.o) ? pcpFmt(ent(x.o)) : '—') + flags(x.o); };
+    var pronto = Promise.resolve(typeof api.pronto === 'function' ? api.pronto() : null);
+    // 1) onde está / quando vai ser feita / posição de uma OF
+    if (nums.length && /\b(onde|qual maquina|que maquina|em que|posicao|lugar|quando|que dia|qual dia|vai ser feita|vai rodar|vai ser produzida|previsao|fila|esta na|ta na|ordem|sequencia|programad\w*|agendad\w*)\b/.test(n)) return pronto.then(function () {
+      var T = tudo(); return nums.map(function (num) {
+        var x = T.filter(function (y) { return pcpNum(y.o) === num; })[0];
+        if (x) return '📍 OF ' + num + ' · ' + (x.o.cliNome || '—') + ' · ' + nf(x.o.qtd) + ' cx\n• Máquina: ' + x.maq + '\n• Dia: ' + dtx(x.dia) + ' — ' + x.posDia + 'º de ' + x.totDia + ' no dia\n• Na fila toda da máquina: ' + x.posFila + 'º de ' + x.totFila + '\n• Entrega: ' + (ent(x.o) ? pcpFmt(ent(x.o)) : '—') + flags(x.o);
+        var o = (window.OFs || []).filter(function (z) { return String(z.of) === num && !z.deleted_at; })[0];
+        if (!o) return '❓ Não achei a OF ' + num + ' no sistema.';
+        if (/conclu|cancel/i.test(String(o.status || ''))) return '📍 OF ' + num + ' · ' + (o.cliNome || '—') + ' está ' + String(o.status).toLowerCase() + ' — não está mais na fila das máquinas.';
+        return '📍 OF ' + num + ' · ' + (o.cliNome || '—') + ' está em aberto (' + (o.status || '—') + '), mas não aparece em nenhuma fila do OFs por Máquina (sem máquina ou já passou pela máquina).';
+      }).join('\n\n');
+    });
+    // 2) resumo de todas as máquinas / qual está mais carregada
+    if (!maq && /\b(mais carregad\w*|carga|como estao as maquinas|resumo das maquinas|todas as maquinas|qual maquina tem mais|maquinas? (com|tem) mais|ocupacao|cada maquina|por maquina|menos carregad\w*|mais livre)\b/.test(n)) return pronto.then(function () {
+      var T = tudo(), por = {}; maqs.forEach(function (m) { por[m] = { n: 0, cx: 0, hoje: 0, atr: 0, urg: 0, dia: 0 }; });
+      T.forEach(function (x) { var p = por[x.maq]; p.n++; p.cx += Number(x.o.qtd) || 0; if (x.dia === hoje) p.hoje++; if (dia && x.dia === dia) p.dia++; if (ent(x.o) && ent(x.o) < hoje) p.atr++; if (x.o.urgente === true || x.o.urg === true) p.urg++; });
+      var ord = maqs.slice().sort(function (a, b) { return /menos|livre/.test(n) ? por[a].cx - por[b].cx : por[b].cx - por[a].cx; });
+      return '🏭 Carga das máquinas (igual à tela OFs por Máquina):\n' + ord.map(function (m, i) { var p = por[m]; return (i + 1) + '. ' + m + ' · ' + p.n + ' OFs · ' + nf(p.cx) + ' cx · hoje ' + p.hoje + (dia && dia !== hoje ? ' · ' + pcpFmt(dia) + ': ' + p.dia : '') + (p.atr ? ' · ⚠️ ' + p.atr + ' atrasadas' : '') + (p.urg ? ' · 🔥 ' + p.urg + ' urgentes' : ''); }).join('\n') + '\n' + (/menos|livre/.test(n) ? '👉 Mais livre: ' : '👉 Mais carregada: ') + ord[0] + '.';
+    });
+    // 3) clientes na fila: "onde estão as OFs da OXN", "OFs da OXN nas máquinas"
+    var mc = n.match(/\b(?:da|do|de|dos|das|cliente)\s+(?:cliente\s+)?([a-z0-9][a-z0-9 &.-]{2,40}?)(?:\s+(?:na|nas|no|nos|em)\s+(?:fila|maquina\w*|programac\w*|pcp).*)?$/);
+    if (!maq && !nums.length && mc && /\b(onde|fila|maquinas?|programad\w*|agendad\w*|pcp)\b/.test(n) && /\bofs?\b|\bpedidos?\b/.test(n)) {
+      var alvo = mc[1].trim();
+      return pronto.then(function () { var T = tudo().filter(function (x) { var c = nrm(x.o.cliNome || x.o.cliente || ''); return c === alvo || c.indexOf(alvo + ' ') === 0 || (alvo.length >= 4 && c.indexOf(alvo) >= 0); });
+        if (!T.length) return null; // deixa o servidor responder (pode ser cliente sem OF na fila)
+        var nomes = {}; T.forEach(function (x) { nomes[x.o.cliNome] = 1; });
+        return '📋 OFs de ' + Object.keys(nomes).join(' / ') + ' nas filas das máquinas: ' + T.length + '\n' + T.map(function (x) { return linha(x, true); }).join('\n'); });
+    }
+    // 4) uma máquina: próxima, fila, quantas, caixas, atrasadas, urgentes, sem papel, o que falta hoje
+    if (maq && !nums.length) {
+      var proxima = /\b(proxim\w*|primeir\w*|vem agora|a seguir|seguinte|qual a vez|qual e a vez|que vem)\b/.test(n);
+      var quer = proxima || /\b(fila|o que tem|quais|quantas|quantos|caixas|carga|programad\w*|agendad\w*|falta\w*|atrasad\w*|urgent\w*|sem papel|pendent\w*|lista\w*|ofs)\b/.test(n);
+      if (!quer) return null;
+      if (/\bfalta\w*\b/.test(n) && !dia) dia = hoje;
+      return pronto.then(function () {
+        var f = (api.fila(maq) || []), cont = {}, L = [];
+        f.forEach(function (o, i) { var d = String(api.diaDe(o) || '').slice(0, 10); cont[d] = (cont[d] || 0) + 1; L.push({ o: o, maq: maq, dia: d, posDia: cont[d], posFila: i + 1 }); });
+        var sel = L.filter(function (x) { return !dia || x.dia === dia; });
+        var tipo = /atrasad/.test(n) ? 'atrasadas' : /urgent/.test(n) ? 'urgentes' : /sem papel/.test(n) ? 'sem papel' : '';
+        if (tipo) sel = sel.filter(function (x) { return tipo === 'atrasadas' ? (ent(x.o) && ent(x.o) < hoje) : tipo === 'urgentes' ? (x.o.urgente === true || x.o.urg === true) : !!x.o.sem_papel; });
+        var cx = sel.reduce(function (s, x) { return s + (Number(x.o.qtd) || 0); }, 0);
+        if (proxima) { if (!L.length) return '📋 A fila da ' + maq + ' está vazia.'; var p = sel.length ? sel : L; return '▶️ Próximas na ' + maq + ' (ordem da tela):\n' + p.slice(0, 3).map(function (x) { return linha(x, false) + ' · ' + dtx(x.dia); }).join('\n'); }
+        if (!sel.length) return '📋 ' + maq + (dia ? ' em ' + dtx(dia) : '') + ': nenhuma OF' + (tipo ? ' ' + tipo : '') + '.';
+        var grupos = [], porDia = {}; sel.forEach(function (x) { if (!porDia[x.dia]) { porDia[x.dia] = []; grupos.push(x.dia); } porDia[x.dia].push(x); });
+        var out = ['📋 ' + maq + (dia ? ' — ' + dtx(dia) : ' — fila toda') + ': ' + sel.length + ' OF' + (sel.length > 1 ? 's' : '') + (tipo ? ' ' + tipo : '') + ' · ' + nf(cx) + ' cx (igual à tela)'], k = 0;
+        if (/\b(quantas|quantos|caixas|carga)\b/.test(n) && !/\b(quais|lista\w*|mostra)\b/.test(n)) { grupos.slice(0, 12).forEach(function (d) { out.push('• ' + dtx(d) + ': ' + porDia[d].length + ' OFs · ' + nf(porDia[d].reduce(function (s, x) { return s + (Number(x.o.qtd) || 0); }, 0)) + ' cx'); }); return out.join('\n'); }
+        grupos.forEach(function (d) { if (k >= 80) return; out.push('📅 ' + dtx(d) + ' — ' + porDia[d].length + ' OFs'); porDia[d].forEach(function (x) { if (k++ < 80) out.push(linha(x, false)); }); });
+        if (sel.length > 80) out.push('… e mais ' + (sel.length - 80));
+        return out.join('\n');
+      });
+    }
+    // 5) OFs em aberto que não estão em nenhuma fila
+    if (/\bofs?\b.*\bsem maquina\b|\bfora da fila\b|\bnao (estao|esta) em nenhuma (fila|maquina)\b/.test(n)) return pronto.then(function () {
+      var ids = {}; tudo().forEach(function (x) { ids[x.o.id] = 1; });
+      var l = (window.OFs || []).filter(function (o) { return !o.deleted_at && !/conclu|cancel|passou/i.test(String(o.status || '')) && !ids[o.id]; });
+      if (!l.length) return '✅ Todas as OFs em aberto estão em alguma fila de máquina.';
+      return '📋 OFs em aberto fora das filas do OFs por Máquina: ' + l.length + '\n' + l.slice(0, 60).map(function (o) { return '• OF ' + pcpNum(o) + ' · ' + (o.cliNome || '—') + ' · ' + nf(o.qtd) + ' cx · ' + (o.status || '—') + ' · entrega ' + (ent(o) ? pcpFmt(ent(o)) : '—'); }).join('\n');
+    });
+    return null;
+  }
   function perguntaServidor(q) {
+    try { var pl = pcpPerguntaLocal(q); if (pl) return pl.then(function (t) { if (!t) return perguntaServidorRede(q); ativ('Respondi pela tela OFs por Máquina', 'ok'); return { resposta: t, origem_ia: 'pcp_tela', ferramentas: ['tela OFs por Máquina'] }; }, function () { return perguntaServidorRede(q); }); } catch (_) {}
+    return perguntaServidorRede(q);
+  }
+  function perguntaServidorRede(q) {
     var historico = S.hist.slice(-8).map(function (m) { return { role: m.de === 'eu' ? 'user' : 'assistant', content: m.t }; });
     var vt = null; if (S.conversa) { estadoVoz('processando'); vt = setTimeout(function () { if (S.enviando || S.conversa) estadoVoz('consultando'); }, 700); }
     ativ('Consultando o sistema: “' + q + '”', 'run');
@@ -88706,7 +88795,7 @@ window.__perTxt = function (p) {
       if (mEnt) { S.hist.push({ de: 'eu', t: qDito }); var resto = String(mEnt[1] || '').replace(/^(?:a|o|de|em|com|e|que)\s+/i, '').trim(); if (!S.teste) testeLigar(true, !!resto); if (resto.length > 2) return enviar(resto, { daFila: true, porVoz: op.porVoz }); if (S.teste && !resto) { render(); } return; }
     }
     if (/^(limpar|limpa|apagar|apaga) (os |meus )?avisos$/i.test(q)) { S.hist.push({ de: 'eu', t: qDito }); window.apiFetch('/api/jarvis/notificacoes/lidas', { method: 'POST', body: { limpar: true } }).then(function () { S.notif = null; marcarBadge(0); narrar('🗑️ Apaguei seus avisos.'); }).catch(function () { narrar('Não consegui apagar agora.'); }); return; }
-    if (!op.reenvio && !op.daFila && !S.wiz) { var pp = separarPedidos(q); if (pp.length > 1) { S.hist.push({ de: 'eu', t: q }); S.filaCmd = pp.slice(1); narrar('Certo, são ' + pp.length + ' pedidos. Vou fazer um de cada vez.', { mudo: true }); return enviar(pp[0], { daFila: true, porVoz: op.porVoz }); } }
+    if (!op.reenvio && !op.daFila && !S.wiz) { var pp = separarPedidos(q); if (pp.length > 1 && pp.every(pcpEhCmd)) { S.hist.push({ de: 'eu', t: qDito }); var txt0 = document.querySelector('#djv [data-txt]'); if (txt0) { txt0.value = ''; } narrar('Certo, são ' + pp.length + ' mudanças no PCP — vou montar tudo numa confirmação só.', { mudo: true }); pcpLote(pp); return; } if (pp.length > 1) { S.hist.push({ de: 'eu', t: q }); S.filaCmd = pp.slice(1); narrar('Certo, são ' + pp.length + ' pedidos. Vou fazer um de cada vez.', { mudo: true }); return enviar(pp[0], { daFila: true, porVoz: op.porVoz }); } }
     var txt = document.querySelector('#djv [data-txt]'); if (txt) { txt.value = ''; txt.style.height = 'auto'; }
     if (!op.reenvio && !op.daFila) S.hist.push({ de: 'eu', t: qDito }); else if (op.daFila && S.filaCmd) S.hist.push({ de: 'eu', t: '↳ ' + q, sub: true });
     // 1) no meio de uma conversa guiada (orçamento/compra/OF): a resposta vai para o campo
@@ -89150,6 +89239,26 @@ window.__perTxt = function (p) {
       return { ok: true, linhas: linhas, duvidas: duvidas.slice(0, 8), origem: 'leitor local' };
     });
   }
+  // 08/12: VÁRIOS pedidos de PCP numa frase só ("passa a 4319 para a 02 e a 5606 para a 03") → UMA confirmação com tudo
+  function pcpLote(cmds) {
+    S.enviando = true; render();
+    var acao = { tipo: 'pcp_of', passos: [], seqs: [], feito: [], resumo: '' }, textos = [], perguntas = [];
+    return cmds.reduce(function (pr, cmd) { return pr.then(function () {
+      return perguntaServidorRede(cmd).then(function (k) {
+        var t = String((k && (k.resposta || k.texto)) || '');
+        if (k && k.acao && k.acao.tipo === 'pcp_of') { acao.passos = acao.passos.concat(k.acao.passos || []); if (k.acao.seq) acao.seqs.push(k.acao.seq); (k.acao.seqs || []).forEach(function (q) { acao.seqs.push(q); }); acao.feito = acao.feito.concat(k.acao.feito || []); textos.push('▶ ' + cmd + '\n' + t.replace(/^🛠️ PCP — confere antes de eu gravar:\n?/, '').replace(/\nConfirma\? \(sim \/ não\)\s*$/, '')); }
+        else perguntas.push('▶ ' + cmd + '\n' + t);
+      });
+    }); }, Promise.resolve()).then(function () {
+      S.enviando = false;
+      if (!acao.passos.length && !acao.seqs.length) { narrar(perguntas.concat(textos).join('\n\n') || 'Não entendi o que mudar. Escreva cada OF com o que fazer, ex.: "passa a 4319 para a IMP 02 e a 5606 para a IMP 03".'); return; }
+      acao.resumo = cmds.length + ' pedidos';
+      S.acoes.push(acao);
+      S.hist.push({ de: 'ia', t: '🛠️ PCP — ' + cmds.length + ' pedidos juntos, confere tudo antes de eu gravar:\n' + textos.join('\n\n') + (perguntas.length ? '\n\n⚠️ Estes ficaram de fora (preciso de mais informação):\n' + perguntas.join('\n\n') : '') + '\nConfirma tudo? (sim / não)', acaoIdx: S.acoes.length - 1 });
+      salvarHist(); render();
+    }).catch(function (e) { S.enviando = false; narrar('⚠️ Não consegui montar os pedidos: ' + (e && e.message || e)); });
+  }
+  function pcpEhCmd(p) { var s = nrm(p); return /\b\d{3,6}\b/.test(s.replace(/\b\d{1,2}\s*[\/.]\s*\d{1,2}\b/g, '')) && /\b(imp|maquina|maq|riscador|rotativa|dia|hoje|amanha|urgent\w*|papel|passou|sequencia|posicao|primeir\w*|ultim\w*|fim da fila|depois d[ao]|antes d[ao]|entrega|para (a |o )?\d|na \d)\b/.test(s) && !/\b(lanc\w*|conclu\w*|cancel\w*|exclu\w*|orcament\w*|compra\w*)\b/.test(s); }
   function fotoLer(file) {
     if (!file) return;
     abrir(); S.hist.push({ de: 'eu', t: '📷 Foto da programação' }); narrar('📷 Lendo a foto…', { mudo: true });
@@ -90384,6 +90493,20 @@ window.__perTxt = function (p) {
     var partes = String(q).split(/\s*(?:;|\.\s+(?=[A-ZÀ-Úa-z])|\be depois\b|\bdepois disso\b|\be tambem\b|\be também\b|\balém disso\b|\balem disso\b|\be em seguida\b)\s*/i).filter(function (x) { return x && x.trim().length > 2; });
     var out = [];
     partes.forEach(function (p) { p.split(/\s+e\s+(?=(?:lanc|lanç|conclu|cancel|faz|faç|cri|mud|passa|coloc|troc|abr|ger|cadastr|marc|alter|me (?:fala|diz|mostra)|quanto|quantas|qual))/i).forEach(function (x) { if (x.trim()) out.push(x.trim()); }); });
+    // 08/12: "passa a OF 4319 para a 02 e a OF 5606 para a 03" / "a 4319 na IMP 01, a 5606 na IMP 02" → um pedido por OF
+    var out2 = [];
+    out.forEach(function (p) { p.split(/\s*(?:,\s*(?:e\s+)?|\s+e\s+)(?=(?:a\s+|o\s+)?(?:of|ordem)\s*(?:n[ºo°.]*\s*)?\d{3,6}\b|(?:a\s+|o\s+)?\d{3,6}\s+(?:para|pra|pro|na|no|em|dia|vai|fica|urgente|depois|antes)\b)/i).forEach(function (x) { if (x.trim()) out2.push(x.trim()); }); });
+    if (out2.length > 1) {
+      var verbo = (out2[0].match(/^\s*(?:jarvis[,\s]+)?(?:quero\s+|preciso\s+|pode\s+|por favor\s+)?((?:passa|passe|muda|mude|mudar|troca|troque|coloca|coloque|poe|bota|joga|move|mova|manda|leva|programa|agenda|marca|desmarca|tira)\w*)\b/i) || [])[1] || '';
+      var falaMaq = /\b(imp|maquina|maq|impressora)\b/i.test(nrm(q));
+      out2 = out2.map(function (p, i) {
+        var s = p;
+        if (i > 0 && verbo && !/^\s*(passa|passe|muda|mude|mudar|troca|troque|coloca|coloque|poe|bota|joga|move|mova|manda|leva|programa|agenda|marca|desmarca|tira|sobe|desce|inverte|adianta|adia)\w*\b/i.test(s)) s = verbo + ' ' + s.replace(/^\s*(?:e\s+)?/, '');
+        if (falaMaq && !/\b(imp|maquina|maq|riscador|rotativa)\b/i.test(nrm(s))) s = s.replace(/\b(para|pra|pro|na|no)\s+(a\s+|o\s+)?0?([1-5])\b(?!\s*(?:\/|\.\d|º|ª|o\b|lugar|posi))/i, function (m0, pr, art, d) { return pr + ' a IMP 0' + d; });
+        return s;
+      });
+      if (out2.every(pcpEhCmd)) return out2; // só separa quando CADA parte tem a OF e o que fazer com ela (lista "4319, 5606 e 5700 na IMP 01" continua junta)
+    }
     return out.length ? out : [q];
   }
   function proximoPedido() { if (S.wiz || S.enviando || !S.filaCmd.length) return; var n = S.filaCmd.shift(); setTimeout(function () { enviar(n, { daFila: true }); }, 600); }
