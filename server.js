@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261208160232';
-const SW_RUNTIME_VERSION = '20261208160232';
+const PATCH_RUNTIME_VERSION = '20261208161116';
+const SW_RUNTIME_VERSION = '20261208161116';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -20244,14 +20244,45 @@ app.post('/api/clientes/mesclar', authMiddleware, async (req, res) => {
   }
 });
 
+// 08/12: juntar clientes sem depender da função do banco — move TODAS as referências (descobre as tabelas pelo esquema da API)
+async function _juntarClientesJS(principal, outro, nome, req) {
+  const { data: P } = await supabase.from('clientes').select('*').eq('id', principal).maybeSingle();
+  const { data: O } = await supabase.from('clientes').select('*').eq('id', outro).maybeSingle();
+  if (!P || !O) throw new Error('Cadastro não encontrado');
+  const colsCli = ['cli_id', 'cliente_id', 'id_cliente', 'cliente_principal_id', 'cliid'];
+  const alvo = {};
+  try {
+    const r = await fetch(String(supabaseUrl).replace(/\/+$/, '') + '/rest/v1/', { headers: { apikey: supabaseKey, Authorization: 'Bearer ' + supabaseKey } });
+    const j = await r.json(); const defs = (j && j.definitions) || {};
+    Object.keys(defs).forEach((t) => { if (t === 'clientes') return; const props = Object.keys((defs[t] && defs[t].properties) || {}); const cs = props.filter((p) => colsCli.includes(p.toLowerCase())); if (cs.length) alvo[t] = cs; });
+  } catch (e) { console.warn('[JUNTAR] esquema:', e && e.message); }
+  ['ofs', 'amostras', 'orcamentos', 'visitas_vendedor', 'of_fichas', 'laudos_qualidade', 'inconformidades', 'caixas_perdidas', 'pedidos_recorrentes'].forEach((t) => { if (!alvo[t]) alvo[t] = ['cli_id', 'cliente_id']; });
+  // OFs que vão mudar (para trocar também o nome gravado nelas)
+  let ofsIds = []; try { const a = await supabase.from('ofs').select('id').eq('cli_id', outro).limit(20000); const b = await supabase.from('ofs').select('id').eq('cliente_id', outro).limit(20000); ofsIds = [...new Set([...(a.data || []), ...(b.data || [])].map((x) => x.id))]; } catch (_) {}
+  const movidos = {};
+  for (const t of Object.keys(alvo)) for (const col of alvo[t]) {
+    try { const { data, error } = await supabase.from(t).update({ [col]: principal }).eq(col, outro).select('id'); if (error) { if (/column|does not exist|not find|schema cache/i.test(String(error.message))) continue; throw new Error(t + '.' + col + ': ' + error.message); } if (data && data.length) movidos[t + '.' + col] = data.length; }
+    catch (e) { if (/column|does not exist|not find|schema cache|relation/i.test(String(e.message))) continue; throw e; }
+  }
+  const nomeFinal = String(nome || P.nome || '').trim();
+  if (ofsIds.length) for (const col of ['clinome', 'cliente_nome', 'cliNome', 'cliente']) { try { for (let i = 0; i < ofsIds.length; i += 200) { const { error } = await supabase.from('ofs').update({ [col]: nomeFinal }).in('id', ofsIds.slice(i, i + 200)); if (error) break; } } catch (_) {} }
+  // completa o cadastro que fica com o que só o outro tinha (nunca sobrescreve)
+  const comp = {}; Object.keys(O).forEach((k) => { if (['id', 'created_at', 'updated_at', 'nome', 'ativo'].includes(k)) return; const vp = P[k], vo = O[k]; const vazio = vp == null || vp === '' || (Array.isArray(vp) && !vp.length); if (vazio && vo != null && vo !== '' && !(Array.isArray(vo) && !vo.length)) comp[k] = vo; });
+  if (nome) comp.nome = nomeFinal;
+  if (Object.keys(comp).length) { const { error } = await supabase.from('clientes').update(comp).eq('id', principal); if (error) console.warn('[JUNTAR] completar cadastro:', error.message); }
+  let apagado = false; { const { error } = await supabase.from('clientes').delete().eq('id', outro); if (!error) apagado = true; else { const { error: e2 } = await supabase.from('clientes').update({ ativo: false }).eq('id', outro); if (e2) throw e2; } }
+  try { await logAuditoria('clientes', 'JUNTAR_JS', principal, { outro: O }, { movidos, completou: Object.keys(comp) }, req); } catch (_) {}
+  return { principal, outro_apagado: apagado, movidos, ofs: ofsIds.length, completou: Object.keys(comp) };
+}
 // 12/11: juntar dois cadastros do mesmo cliente (tela "Possíveis duplicados") — só administrador
 app.post('/api/clientes-juntar', requireAdmin, async (req, res) => {
   try {
     const principal = String(req.body?.principal_id || '').trim(), outro = String(req.body?.outro_id || '').trim();
     const nome = String(req.body?.nome || '').trim().replace(/\s+/g, ' ');
     if (!_isUuid(principal) || !_isUuid(outro) || principal === outro) return res.status(400).json({ ok: false, error: 'Escolha dois cadastros diferentes' });
-    const { data, error } = await supabase.rpc('juntar_clientes', { p_principal: principal, p_outro: outro, p_nome: nome || null });
-    if (error) throw error;
+    let { data, error } = await supabase.rpc('juntar_clientes', { p_principal: principal, p_outro: outro, p_nome: nome || null });
+    // 08/12: a função do banco quebrou depois da migração ("INSERT has more expressions…") → junta pelo servidor, tabela por tabela
+    if (error) { console.warn('[JUNTAR] rpc falhou, usando o servidor:', error.message); data = await _juntarClientesJS(principal, outro, nome, req); error = null; }
     try { cacheClearPrefix('clientes_'); cacheClearPrefix('cli_'); _clearOfsCaches && _clearOfsCaches(); } catch (_) {}
     try { await logAuditoria('clientes', 'JUNTAR', principal, { outro_id: outro }, data, req); } catch (_) {}
     return res.json({ ok: true, data });
