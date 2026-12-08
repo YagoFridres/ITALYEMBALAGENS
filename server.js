@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261208142900';
-const SW_RUNTIME_VERSION = '20261208142900';
+const PATCH_RUNTIME_VERSION = '20261208143115';
+const SW_RUNTIME_VERSION = '20261208143115';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -37222,6 +37222,21 @@ async function _jvRotaPcp(perg, nn, ctx, c, fim) {
     const mq = nn.match(/\b(?:para|pra|pro|na|no|a|p)\s+(?:a\s+|o\s+)?0?([1-5])\b(?!\s*(?:de\s+[a-z]|\d|x|o\b|lugar|posic))/) || (pend && pend.querMaq ? nn.match(/^\s*(?:a\s+|na\s+|para\s+a?\s*)?0?([1-5])\s*$/) : null);
     if (mq) { L.destino = 'IMP 0' + mq[1]; L.querMaq = false; }
   }
+  // 08/12: "quantas OFs atrasadas/urgentes/sem papel tem na IMP 02?" → responde a contagem com os dados (não só abre a fila)
+  if (L.destino && !L.nums.length && /\b(quant[ao]s?|quais|lista\w*|me (mostra|diz|passa))\b/.test(nn) && /\b(ofs?|ordens?|pedidos?|atrasad\w*|urgent\w*|sem papel|fila)\b/.test(nn) && !L.verbo) {
+    const tipo = /atrasad/.test(nn) ? 'atrasada' : /urgent/.test(nn) ? 'urgente' : /sem papel/.test(nn) ? 'sem papel' : 'todas';
+    let r = await supabase.from('ofs').select('id,of,numero,status,cliNome,cliente_nome,qtd,quantidade,data_entrega,ent,dia_programacao,fluxo_maquinas,maquina_atual_index,maquina_atual,maquina,maquina_agendada,maq,urg,urgente,sem_papel,deleted_at').is('deleted_at', null).limit(5000);
+    if (r.error) r = await supabase.from('ofs').select('*').limit(5000);
+    const abertas = (r.data || []).filter((o) => !o.deleted_at && !/conclu|cancel|entreg|fatur|exclu|passou/i.test(String(o.status || '')) && _jvPcpMaqDaOf(o) === L.destino);
+    const ent = (o) => String(o.data_entrega || o.ent || '').slice(0, 10);
+    const sel = abertas.filter((o) => tipo === 'todas' ? true : tipo === 'atrasada' ? (ent(o) && ent(o) < hoje) : tipo === 'urgente' ? _jvPcpUrg(o) : !!o.sem_papel);
+    c.usadas.push('pcp_contagem');
+    const dt = (d) => String(d || '').split('-').reverse().join('/');
+    const nomeT = tipo === 'todas' ? 'em aberto' : tipo === 'atrasada' ? 'atrasada' + (sel.length === 1 ? '' : 's') : tipo === 'urgente' ? 'urgente' + (sel.length === 1 ? '' : 's') : 'sem papel';
+    if (!sel.length) return fim(`A ${L.destino} não tem nenhuma OF ${nomeT === 'em aberto' ? 'em aberto' : nomeT}.`);
+    sel.sort((a, b) => (ent(a) || '9').localeCompare(ent(b) || '9'));
+    return fim(`📋 ${L.destino}: ${sel.length} OF${sel.length === 1 ? '' : 's'} ${nomeT}` + (tipo !== 'todas' ? ` (de ${abertas.length} na fila)` : '') + ':\n' + sel.slice(0, 25).map((o) => `• OF ${o.of || o.numero} · ${String(o.cliNome || o.cliente_nome || '').slice(0, 32)} · ${Number(o.qtd || o.quantidade || 0).toLocaleString('pt-BR')} cx · entrega ${dt(ent(o)) || '—'}`).join('\n') + (sel.length > 25 ? `\n… e mais ${sel.length - 25}` : '') + `\n(Para ver a fila completa: "fila da ${L.destino}")`);
+  }
   // ver a fila de uma máquina (a tela calcula a ordem exata)
   if (L.verFila && !L.verbo) {
     c.usadas.push('pcp_fila'); const dia = L.data || null;
@@ -37625,7 +37640,7 @@ async function _jarvisCerebro({ pergunta, historico, user, fin, contexto, semIA 
     return fim('ℹ️ O ERP ainda não tem o módulo de contas a receber/pagar (duplicatas e boletos) — por isso não tenho esses números. O que existe hoje: faturamento das OFs concluídas, comissões e os lançamentos da Central de Custos. Se quiser, esse módulo pode ser criado e eu passo a responder sobre ele também.');
   }
   // 3) financeiro: faturamento por empresa, melhor empresa, comparação de anos/meses
-  const ehFat = /\b(faturamento|faturou|faturamos|faturado|vendemos|vendas|vendeu|receita|desempenho|melhor empresa|qual empresa)\b/.test(nn) && !/\b(como|onde)\b/.test(nn);
+  const ehFat = (/\b(faturamento|faturou|faturamos|faturado|vendemos|vendas|vendeu|desempenho|melhor empresa|qual empresa)\b/.test(nn) || /\breceita(?=\s*$|\s*\?|\s+(total|bruta|liquida|do (mes|ano|dia|trimestre)|da (empresa|italy|cartoeste|oestepack)|de (vendas|hoje|ontem|janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|20\d\d)))/.test(nn)) && !/\b(como|onde)\b/.test(nn);
   const ehComp = /\b(compar\w*|versus|vs|contra o|em relacao)\b/.test(nn) || /\bano passado\b/.test(nn);
   if (ehFat || (ehComp && ctx.tema === 'fat')) {
     if (!fin) { c.precisa_senha = true; return fim('🔒 Faturamento e desempenho financeiro são do Financeiro. Digite a senha do Financeiro e eu te respondo na hora.'); }
