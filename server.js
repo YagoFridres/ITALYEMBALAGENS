@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261208150353';
-const SW_RUNTIME_VERSION = '20261208150353';
+const PATCH_RUNTIME_VERSION = '20261208151035';
+const SW_RUNTIME_VERSION = '20261208151035';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36398,7 +36398,7 @@ async function _jvClientesSumidos(hoje) {
   const out = [];
   Object.keys(g).forEach((n) => { const ds = [...g[n]].sort(); if (ds.length < 4) return; const it = []; for (let i = 1; i < ds.length; i++) it.push((new Date(ds[i]) - new Date(ds[i - 1])) / 864e5); const ult8 = it.slice(-8), med = ult8.reduce((s, x) => s + x, 0) / ult8.length; const dias = Math.round((new Date(hoje) - new Date(ds[ds.length - 1])) / 864e5);
     if (dias > Math.max(20, med * 2)) out.push({ cliente: n, pedidos_12m: ds.length, intervalo_medio_dias: Math.round(med), dias_sem_pedir: dias, ultimo_pedido: ds[ds.length - 1] }); });
-  return out.sort((a, b) => b.pedidos_12m - a.pedidos_12m).slice(0, 15);
+  return out.sort((a, b) => b.dias_sem_pedir - a.dias_sem_pedir || b.pedidos_12m - a.pedidos_12m); // 08/12: quem está há mais tempo sem pedir primeiro; todos (sem corte em 15)
 }
 async function _jvComprasAtrasadas(hoje) {
   const l = await _jlTabela('compras_chapas').catch(() => []);
@@ -37507,8 +37507,8 @@ async function _jvRotaSumidos(perg, nn, c, fim) {
   const l = await _jvClientesSumidos(c.hoje);
   if (!l.length) return fim('Nenhum cliente frequente sumido agora 👍 (regra: quem pediu 4 vezes ou mais no último ano e está há mais que o dobro do seu intervalo normal — e mais de 20 dias — sem pedir).', { origem: 'clientes_sumidos' });
   const dt = (d) => String(d || '').slice(0, 10).split('-').reverse().join('/');
-  return fim('🔔 Clientes frequentes sumidos (' + l.length + '):\n' + l.map((x, i) => (i + 1) + '. ' + x.cliente + ' — ' + x.dias_sem_pedir + ' dias sem pedir (costuma pedir a cada ~' + x.intervalo_medio_dias + ' dias · ' + x.pedidos_12m + ' pedidos no ano · último ' + dt(x.ultimo_pedido) + ')').join('\n')
-    + '\n\nRegra: pediu 4 vezes ou mais nos últimos 12 meses e está há mais que o dobro do intervalo normal (e mais de 20 dias) sem pedir. Ordenado por quem mais pedia.', { origem: 'clientes_sumidos' });
+  return fim('🔔 Clientes frequentes sumidos: ' + l.length + ' (do que está há mais tempo sem pedir para o mais recente)\n' + l.map((x) => '• ' + x.cliente + ' · ' + x.dias_sem_pedir + ' dias sem pedir · costuma pedir a cada ~' + x.intervalo_medio_dias + ' dias · ' + x.pedidos_12m + ' pedidos no ano · último ' + dt(x.ultimo_pedido)).join('\n')
+    + '\nRegra: pediu 4 vezes ou mais nos últimos 12 meses e está há mais que o dobro do seu intervalo normal (e mais de 20 dias) sem pedir. Dados das OFs do sistema.', { origem: 'clientes_sumidos' });
 }
 // 08/12: ROTEADOR DIRETO — perguntas comuns respondidas só com consultas ao banco (sem IA, custo zero, sem chance de inventar)
 async function _jvTodas(tab, sel) { const out = []; for (let p = 0; p < 20; p++) { const r = await supabase.from(tab).select(sel || '*').range(p * 1000, p * 1000 + 999); if (r.error) throw r.error; out.push(...(r.data || [])); if (!r.data || r.data.length < 1000) break; } return out; }
@@ -37861,11 +37861,25 @@ async function _jarvisCerebro({ pergunta, historico, user, fin, contexto, semIA 
   if (falaOf && f0.cliente) f0.cliente = String(f0.cliente).replace(/\s+(e|em|que|de|da|do|das|dos|na|no|nas|nos|com|para|pra|qual|quais|onde|estao|esta)(\s.*)?$/i, '').trim() || f0.cliente;
   if (falaOf && f0.cliente) { try { const rv = await _jvResolverCliente(f0.cliente, { min: 0.5 }); if (rv && rv.nome) f0.cliente = rv.nome; else { const rv2 = await _jvResolverCliente(perg, { min: 0.6 }); if (rv2 && rv2.nome) f0.cliente = rv2.nome; } } catch (_) {} }
   // 05/12: "quantas OFs tem a Ripke?" sem dizer a situação → separa em aberto / atrasadas / concluídas / canceladas
-  if (falaOf && f0.cliente && !f0.situacao && !f0.de && !(segue && ctx.tema === 'ofs')) {
+  if (falaOf && f0.cliente && !f0.de && !(segue && ctx.tema === 'ofs')) {
     const r = await _jvOfsCliente(f0.cliente, c); c.usadas.push('ofs_do_cliente'); ctx.cliente = f0.cliente; ctx.tema = 'ofs'; ctx.f = { situacao: 'aberta', cliente: f0.cliente };
     // 08/12: mostra TODAS as OFs do cliente, cada uma no seu balão (em aberto → concluídas → canceladas)
     {
-      const todas = (await _jlOfs()).filter((o) => _jvMatchTexto([o.cliNome, o.cliente_nome], f0.cliente)), sit = (o) => _jvSituacao(o, hoje);
+      let todas = (await _jlOfs()).filter((o) => _jvMatchTexto([o.cliNome, o.cliente_nome], f0.cliente)), sit = (o) => _jvSituacao(o, hoje);
+      // situação pedida ("só as concluídas", "em aberto", "atrasadas", "canceladas", "em produção", "urgentes")
+      const pedeSit = /\bem producao\b|\bproduzindo\b/.test(nn) ? 'producao' : /\batrasad/.test(nn) ? 'atrasada' : /\bconclu|\bfinalizad|\bfeitas\b|\bprontas\b/.test(nn) ? 'concluida' : /\bcancelad/.test(nn) ? 'cancelada' : /\burgent/.test(nn) ? 'urgente' : /\b(em aberto|abertas?|pendentes?|a fazer|faltam)\b/.test(nn) ? 'aberta' : (f0.situacao || null);
+      if (pedeSit) {
+        const total0 = todas.length;
+        let sesAb = []; if (pedeSit === 'producao') { try { sesAb = ((await supabase.from('producao_sessoes').select('of_id').eq('status', 'aberta')).data || []).map((s) => String(s.of_id)); } catch (_) {} }
+        todas = todas.filter((o) => pedeSit === 'producao' ? (/produ/i.test(String(o.status || '')) || sesAb.includes(String(o.id))) : pedeSit === 'urgente' ? (_jvPcpUrg(o) && ['aberta', 'atrasada'].includes(sit(o))) : pedeSit === 'aberta' ? ['aberta', 'atrasada'].includes(sit(o)) : sit(o) === pedeSit);
+        const nomeSit = { producao: 'em produção', atrasada: 'atrasada', concluida: 'concluída', cancelada: 'cancelada', urgente: 'urgente', aberta: 'em aberto' }[pedeSit];
+        const ent2 = (o) => String(o.data_entrega || o.ent || '').slice(0, 10), dt2 = (d) => String(d || '').slice(0, 10).split('-').reverse().join('/');
+        todas.sort((a, b) => pedeSit === 'concluida' ? String(b.data_conclusao || '').localeCompare(String(a.data_conclusao || '')) : ent2(a).localeCompare(ent2(b)));
+        ctx.f = { situacao: pedeSit === 'producao' ? 'aberta' : pedeSit, cliente: f0.cliente };
+        if (!todas.length) return fim(`📋 ${f0.cliente}: nenhuma OF ${nomeSit} (de ${_jlN(total0)} OFs no total).`);
+        const nomePl = { producao: 'em produção', atrasada: 'atrasadas', concluida: 'concluídas', cancelada: 'canceladas', urgente: 'urgentes', aberta: 'em aberto' }[pedeSit];
+        return fim(`📋 ${f0.cliente}: ${_jlN(todas.length)} OF${todas.length === 1 ? '' : 's'} ${todas.length === 1 ? nomeSit : nomePl} (de ${_jlN(total0)} no total)\n` + todas.slice(0, 300).map((o) => { const s = sit(o), mq = _jvPcpMaqDaOf(o); return '• OF ' + (o.of || o.numero) + ' · ' + String(o.descricao || o.produto || '—').slice(0, 40) + ' · ' + (Number(o.qtd || o.quantidade) || 0).toLocaleString('pt-BR') + ' cx · ' + (s === 'concluida' ? '✅ concluída' + (o.data_conclusao ? ' em ' + dt2(o.data_conclusao) : '') : s === 'cancelada' ? '✖ cancelada' : (s === 'atrasada' ? '⚠️ atrasada' : 'em aberto') + (mq ? ' · na ' + mq : '') + (ent2(o) ? ' · entrega ' + dt2(ent2(o)) : '') + (_jvPcpUrg(o) ? ' · 🔥 urgente' : '')); }).join('\n') + (todas.length > 300 ? `\n(Mostrando 300 de ${todas.length}.)` : ''));
+      }
       const ent = (o) => String(o.data_entrega || o.ent || '').slice(0, 10), dt = (d) => String(d || '').slice(0, 10).split('-').reverse().join('/');
       const ordem = { atrasada: 0, aberta: 1, concluida: 2, cancelada: 3 };
       todas.sort((a, b) => (ordem[sit(a)] - ordem[sit(b)]) || (sit(a) === 'concluida' ? String(b.data_conclusao || '').localeCompare(String(a.data_conclusao || '')) : ent(a).localeCompare(ent(b))) || (Number(b.of || b.numero) - Number(a.of || a.numero)));
