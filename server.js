@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261208155756';
-const SW_RUNTIME_VERSION = '20261208155756';
+const PATCH_RUNTIME_VERSION = '20261208155947';
+const SW_RUNTIME_VERSION = '20261208155947';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36675,10 +36675,10 @@ function _jvTxtFichaOf(r, fin) {
 function _jvAlteracaoOf(n, foco, hoje) {
   const s = _jvNorm(n), refOf = /\b(ela|essa|esta|dessa|desta|nela|of|ordem|ficha)\b/.test(s) || /^(abre|abrir|abra|imprime|imprimir|conclui|concluir|finaliza)$/.test(s.trim());
   if (!refOf && Date.now() - (foco.t || 0) > 10 * 60000) return null;
-  if (/\bofs\b|\bordens\b/.test(s) || (/\b(quant\w*|quais)\b/.test(s) && !/\b(ela|essa|nessa|dessa)\b/.test(s))) return null; // 08/12: pergunta geral não é ação na OF em foco
+  if (/\bofs\b|\bordens\b/.test(s) || (/\b(quantas|quantos|quanto|quais)\b/.test(s) && !/\b(ela|essa|nessa|dessa)\b/.test(s))) return null; // 08/12: pergunta geral não é ação na OF em foco
   if (refOf && /\b(abre|abrir|abra|mostra a tela|editar|edita)\b/.test(s) && !/\bmud|\balter|\btroc/.test(s)) return { texto: `📂 Abrindo a OF ${foco.of}…`, acao_direta: { direta: true, tipo: 'abrir_of', id: foco.id, of: foco.of } };
   if (refOf && /\b(imprim\w*|ficha|pdf)\b/.test(s)) return { texto: `🖨️ Abrindo a impressão da ficha da OF ${foco.of}…`, acao_direta: { direta: true, tipo: 'imprimir_of', id: foco.id, of: foco.of } };
-  if (refOf && /\b(conclu\w*|finaliz\w*|da baixa|dar baixa|baixar)\b/.test(s) && !/\b(quant\w*|quais|qual|quando|como|concluimos|concluidas|concluiram|finalizamos|finalizadas|ofs)\b/.test(s)) return { texto: `✅ Vou concluir a OF ${foco.of} com você — confirmo a quantidade antes de gravar.`, acao_direta: { direta: true, tipo: 'concluir_of', of: foco.of } };
+  if (refOf && /\b(conclu\w*|finaliz\w*|da baixa|dar baixa|baixar)\b/.test(s) && !/\b(quantas|quantos|quanto|quais|qual|quando|como|concluimos|concluidas|concluiram|finalizamos|finalizadas|ofs)\b/.test(s)) return { texto: `✅ Vou concluir a OF ${foco.of} com você — confirmo a quantidade antes de gravar.`, acao_direta: { direta: true, tipo: 'concluir_of', of: foco.of } };
   if (!/\b(mud\w*|alter\w*|troc\w*|passa|passe|coloc\w*|bota|botar|marc\w*|desmarc\w*|tira|tirar|adia\w*|antecip\w*|muda)\b/.test(s)) return null;
   const P = (rot, de, para, patch, rota) => ({ texto: `✏️ Mudar ${rot} da OF ${foco.of}:\n• Hoje · ${de || '—'}\n• Vai ficar · ${para}\nConfirma? (sim / não)`, acao: { tipo: 'alterar_of', id: foco.id, of: foco.of, rotulo: rot, de, para, patch, rota: rota || '' } });
   const mo = String(n).match(/\b(?:observa[çc][ãa]o|obs)\b\s*(?:para|pra|:|que|com)?\s*(.{2,200})$/i);
@@ -36694,8 +36694,8 @@ function _jvAlteracaoOf(n, foco, hoje) {
 // ---------- estoque de chapas: resumo, valor (senha), m² ----------
 async function _jvPrecosM2() {
   return _jvCache('jv_precos_m2', 600000, async () => {
-    const { data: its } = await supabase.from('compras_chapas_itens').select('compra_id,nomenclatura,largura,comprimento,valor_m2,quantidade').limit(5000);
-    const { data: cps } = await supabase.from('compras_chapas').select('id,fornecedor,data_compra,criado_em,status').limit(5000);
+    const its = await _jvTodas('compras_chapas_itens', 'compra_id,nomenclatura,largura,comprimento,valor_m2,quantidade'); // 08/12: paginado (o banco corta em 1000)
+    const cps = await _jvTodas('compras_chapas', 'id,fornecedor,data_compra,criado_em,status');
     const cm = new Map((cps || []).map((x) => [x.id, x])); const porCod = new Map(), porForn = new Map(); let soma = 0, nn = 0;
     (its || []).forEach((i) => { const v = Number(i.valor_m2); if (!(v > 0)) return; const cp = cm.get(i.compra_id) || {}; if (/cancel/i.test(cp.status || '')) return; const dt = String(cp.data_compra || cp.criado_em || ''); const cod = _jvNorm(String(i.nomenclatura || '').split(/[\s-]/)[0]).replace(/[^a-z0-9]/g, ''); const fo = _jvNorm(cp.fornecedor || '');
       const k = cod + '|' + fo; if (cod && (!porCod.has(k) || porCod.get(k).dt < dt)) porCod.set(k, { v, dt }); if (fo) { const a = porForn.get(fo) || { s: 0, n: 0 }; a.s += v; a.n++; porForn.set(fo, a); } soma += v; nn++; });
