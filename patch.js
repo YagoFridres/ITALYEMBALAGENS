@@ -73064,9 +73064,9 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
   function seqValida(maq, id, o) { if (o && (urg(o) || emProducao(o))) return false; var p = (E.seq[maq] || {})[id]; if (p == null) return false; var t = String(((E.seqT || {})[maq] || {})[id] || ''); return t >= SEQ_CORTE; }
   function ordenar(lista, maq, modo) {
     var base = lista.slice().sort(function (a, b) {
-      // 09/11: OF urgente fica sempre em 1º lugar na máquina
-      var u0a = urg(a) ? 0 : 1, u0b = urg(b) ? 0 : 1; if (u0a !== u0b) return u0a - u0b;
+      // 08/12: OF EM PRODUÇÃO (iniciada no Modo Operador) fica sempre em 1º; depois as urgentes
       var pa2 = emProducao(a) ? 0 : 1, pb2 = emProducao(b) ? 0 : 1; if (pa2 !== pb2) return pa2 - pb2;
+      var u0a = urg(a) ? 0 : 1, u0b = urg(b) ? 0 : 1; if (u0a !== u0b) return u0a - u0b;
       if (modo !== 'entrega' && typeof window.dsRoteiroPlano === 'function' && typeof window.dsRoteiroPronto === 'function' && window.dsRoteiroPronto()) {
         var ra = window.dsRoteiroPlano(a), rb = window.dsRoteiroPlano(b);
         if (ra.dia !== rb.dia) return ra.dia < rb.dia ? -1 : 1;
@@ -73193,6 +73193,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
   if (!E.semana) E.semana = segunda(hojeIso());
   function listaVisivel(G) {
     var l = [];
+    if (E.soProd) { G.ord.forEach(function (m) { G.g[m].forEach(function (o) { if (emProducao(o)) l.push({ o: o, m: m }); }); }); return l; }
     if (E.todas) G.ord.forEach(function (m) { G.g[m].forEach(function (o) { l.push({ o: o, m: m }); }); });
     else (G.g[E.maq] || []).forEach(function (o) { l.push({ o: o, m: E.maq }); });
     if (E.dia) l = l.filter(function (x) { return diaDe(x.o) === E.dia; });
@@ -73221,8 +73222,9 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
         + '<div class="dom-head-acoes"><button type="button" class="dom-btn" data-a="atualizar">Atualizar</button><button type="button" class="dom-btn dom-btn-pri" data-a="operador">Modo Operador</button></div></header>'
         + '<div class="dom-maqs"></div>'
         + '<div class="dom-ferr"><label class="dom-busca"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" placeholder="Buscar OF, cliente, produto…" aria-label="Buscar OFs"></label>'
+        + '<button type="button" class="dom-btn dom-btn-prod" data-a="soprod" title="Mostrar só as OFs que estão sendo feitas agora">● Em produção <span>0</span></button><button type="button" class="dom-btn" data-a="urgentes">OFs urgentes</button>'
         + '<button type="button" class="dom-btn" data-a="todas">Ver todas as máquinas</button><button type="button" class="dom-btn" data-a="setup">Agrupar por setup</button>'
-        + '<button type="button" class="dom-btn" data-a="relatorio">Gerar relatório</button><button type="button" class="dom-btn" data-a="historico">Histórico de hoje</button><button type="button" class="dom-btn" data-a="urgentes">OFs urgentes</button></div>'
+        + '<span class="dom-mais-w"><button type="button" class="dom-btn" data-a="maisferr" aria-haspopup="true">⋯ Mais</button><span class="dom-mais-m" hidden><button type="button" data-a="relatorio">📄 Gerar relatório</button><button type="button" data-a="historico">🕘 Histórico de hoje</button></span></span></div>'
         + '<div class="dom-dias"></div>'
         + '<section class="dom-fila"></section>'
         + '<footer class="dom-rod"><span>Ocupação = tempo previsto da fila ÷ capacidade da semana (5 dias × 8 h). O tempo previsto usa a velocidade real medida no Modo Operador quando já há medições.</span></footer>';
@@ -73250,7 +73252,8 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
         + (ehRiscador(m) && (E.amostras || []).length ? '<span class="dom-maq-rod"><span class="dom-am-tag">🧪 ' + E.amostras.length + ' amostra' + (E.amostras.length > 1 ? 's' : '') + '</span></span>' : '')
         + '</button>';
     }).join('');
-    raiz.querySelector('[data-a="todas"]').classList.toggle('on', !!E.todas);
+    raiz.querySelector('[data-a="todas"]').classList.toggle('on', !!E.todas && !E.soProd);
+    var bProd = raiz.querySelector('[data-a="soprod"]'); if (bProd) { bProd.classList.toggle('on', !!E.soProd); bProd.classList.toggle('tem', prod > 0); bProd.querySelector('span').textContent = prod; }
     raiz.querySelector('[data-a="setup"]').classList.toggle('on', !!E.setup);
     // dias da semana
     var base = E.todas ? [] : (G.g[E.maq] || []); if (E.todas) G.ord.forEach(function (m) { base = base.concat(G.g[m]); });
@@ -73274,8 +73277,8 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       var cab = '';
       if (E.setup && x.k !== setupAnt) { setupAnt = x.k; var n = l.filter(function (z) { return z.k === x.k; }).length; cab = '<tr class="dom-grupo"><td colspan="16">' + esc(String(x.kLabel || x.k).replace(/^.*? \| /, '')) + ' <span>' + n + ' OF' + (n > 1 ? 's' : '') + '</span></td></tr>'; }
       var img = imgDe(o);
-      var st = emProducao(o) ? '<span class="dom-chip prod">Em produção' + (ses ? ' · ' + esc(ses.operador || '') : '') + '</span>'
-        : '<span class="dom-chip st-' + ut + '">' + (ut === 'urgente' ? 'Urgente' : (ut === 'atrasada' ? 'Atrasada' : 'Normal')) + '</span>';
+      var st = emProducao(o) ? ((ses && ses.pausa && ses.pausa.pausada_desde) ? '<span class="dom-chip prod pausa" title="Pausada desde ' + new Date(ses.pausa.pausada_desde).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + '">⏸ Pausada · ' + esc(ses.pausa.motivo || '') + '</span>' : '<span class="dom-chip prod">● Em produção' + (ses ? ' · ' + esc(ses.operador || '') : '') + '</span>')
+        : (ut === 'normal' ? '' : '<span class="dom-chip st-' + ut + '">' + (ut === 'urgente' ? 'Urgente' : 'Atrasada') + '</span>'); // 08/12: "Normal" não aparece (a linha sem cor já diz isso)
       var cores = h('cores', o), tam = h('tamanho', o), faca = h('faca', o), papel = h('papelPrev', o);
       var plR = null; try { plR = typeof window.dsRoteiroPlano === 'function' ? window.dsRoteiroPlano(o) : null; } catch (_) {}
       var rotTx = plR && plR.cidade ? '<small class="dom-rot' + (plR.noRoteiro ? '' : ' fora') + '" title="' + (plR.noRoteiro ? 'Sai no caminhão deste dia (roteiro de entrega)' : 'Cidade fora do roteiro — vai pela data de entrega') + '">🚚 ' + esc(plR.noRoteiro ? plR.rotulo + ' · ' : '') + esc(plR.cidade) + (plR.noRoteiro ? ' (' + plR.pos + 'ª)' : ' · fora do roteiro') + '</small>' : '';
@@ -73301,15 +73304,18 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
         + '<td class="dom-c-acao"><button type="button" class="dom-acoes' + (ut === 'urgente' ? ' urg' : '') + '" data-a="acoes">Ações</button><button type="button" class="dom-mais" data-a="menu" title="Mais">⋯</button></td>'
         + '</tr>';
     }).join('');
-    return '<div class="dom-tabela-wrap"><table class="dom-tabela no-card" data-no-mobile-cards="1"><thead><tr><th>Seq.</th><th>Imagem</th><th>OF</th><th>Dia agendado<small>produção</small></th><th>Entrega<small>cliente</small></th><th>Cliente</th><th>Status</th><th>Produto</th><th class="dom-c-num">Qtd. caixas</th><th>Tamanhos</th><th>Cores</th><th>Facas</th><th>Papel / previsão</th><th>Máquina</th><th class="dom-c-num">Tempo</th><th>Ações</th></tr></thead><tbody>' + linhas + '</tbody></table></div>';
+    // 08/12: coluna vazia em TODAS as linhas some (Imagem, Facas, Papel) — volta sozinha quando alguma OF tiver
+    var vzImg = !l.some(function (x) { return !!imgDe(x.o); }), vzFaca = !l.some(function (x) { return !!txt(h('faca', x.o)); }), vzPap = !l.some(function (x) { return !!h('papelPrev', x.o); });
+    return '<div class="dom-tabela-wrap"><table class="dom-tabela no-card' + (vzImg ? ' sem-img' : '') + (vzFaca ? ' sem-faca' : '') + (vzPap ? ' sem-papel' : '') + '" data-no-mobile-cards="1"><thead><tr><th>Seq.</th><th>Imagem</th><th>OF</th><th>Dia agendado<small>produção</small></th><th>Entrega<small>cliente</small></th><th>Cliente</th><th>Status</th><th>Produto</th><th class="dom-c-num">Qtd. caixas</th><th>Tamanhos</th><th>Cores</th><th>Facas</th><th>Papel / previsão</th><th>Máquina</th><th class="dom-c-num">Tempo</th><th>Ações</th></tr></thead><tbody>' + linhas + '</tbody></table></div>';
   }
   function renderFila(G) {
     var fila = raiz.querySelector('.dom-fila'); if (!fila) return;
-    var l = listaVisivel(G), podeOrdenar = !E.setup && !E.busca && !E.dia;
-    var maqs = E.todas ? G.ord : [E.maq];
+    var l = listaVisivel(G), podeOrdenar = !E.setup && !E.busca && !E.dia && !E.soProd;
+    var maqs = (E.todas || E.soProd) ? G.ord : [E.maq];
+    if (E.soProd && !l.length) { fila.innerHTML = '<div class="dom-vazio">Nenhuma OF em produção agora. Quando um operador tocar em <b>Iniciar</b> no Modo Operador, ela aparece aqui.</div>'; return; }
     var html = maqs.map(function (m) {
       var lm = l.filter(function (x) { return x.m === m; });
-      if (E.todas && !lm.length) return '';
+      if ((E.todas || E.soProd) && !lm.length) return '';
       var cx = lm.reduce(function (s2, x) { return s2 + qtdOf(x.o); }, 0), min = lm.reduce(function (s2, x) { return s2 + minutosPrevistos(x.o, m); }, 0);
       return (ehRiscador(m) && !E.busca ? blocoAmostras() : '') + '<section class="dom-bloco"><div class="dom-fila-head"><h2>' + esc(m) + ' <small>' + (E.dia ? 'dia ' + fmtData(E.dia) : 'fila completa') + ' · sequência ajustável</small></h2>'
         + '<div class="dom-pilulas"><span>OFs <b>' + lm.length + '</b></span><span>Caixas <b>' + cx.toLocaleString('pt-BR') + '</b></span><span>Tempo <b>' + fmtMin(min) + '</b></span>'
@@ -73428,9 +73434,12 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     var a = b ? b.getAttribute('data-a') : '';
     var dd = ev.target.closest('[data-dia]'); if (dd && raiz.contains(dd)) { E.dia = dd.getAttribute('data-dia'); render(); return; }
     var sm = ev.target.closest('[data-sem]'); if (sm && raiz.contains(sm)) { E.semana = somaDias(E.semana, 7 * Number(sm.getAttribute('data-sem'))); E.dia = ''; render(); return; }
-    if (a === 'todas') { E.todas = !E.todas; render(); return; }
+    if (a === 'todas') { E.todas = !E.todas; E.soProd = false; render(); return; }
+    if (a === 'soprod') { E.soProd = !E.soProd; render(); return; }
+    if (a === 'maisferr') { var mm = b.parentNode.querySelector('.dom-mais-m'); if (mm) { mm.hidden = !mm.hidden; if (!mm.hidden) setTimeout(function () { document.addEventListener('click', function fx(e2) { if (!e2.target.closest('.dom-mais-w')) { mm.hidden = true; } document.removeEventListener('click', fx, true); }, true); }, 0); } return; }
     if (a === 'setup') { E.setup = !E.setup; render(); return; }
     if (a === 'aplicarsetup') { var mS = b.getAttribute('data-maq-alvo') || E.maq; var G0 = grupos(), salvo = { todas: E.todas, maq: E.maq }; E.todas = false; E.maq = mS; var lS = listaVisivel(G0).map(function (x) { return x.o; }); E.todas = salvo.todas; E.maq = salvo.maq; var resto = filaAtual(mS).filter(function (o) { return lS.indexOf(o) < 0; }); salvarSeq(mS, lS.concat(resto)); E.setup = false; render(); return; }
+    try { var mmF = raiz.querySelector('.dom-mais-m'); if (mmF) mmF.hidden = true; } catch (_) {}
     if (a === 'relatorio') { if (typeof window.rrOpenMaquinasPeriodoModal === 'function') window.rrOpenMaquinasPeriodoModal({ source: 'ofmaq', preferredPeriod: 'dia', referenceDate: E.dia || hojeIso(), machines: E.todas ? grupos().ord : [E.maq] }); else legado('#ofmaq-final-report'); return; }
     if (a === 'historico') { legado('#ofmaq-final-history-today'); return; }
     if (a === 'urgentes') { legado('#ofmaq-final-urgentes'); return; }
@@ -73555,9 +73564,17 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     carregarApoio(true).then(renderOp); renderOp();
     if (!relogio) relogio = setInterval(tick, 1000);
   }
-  function fecharOperador() { E.opAberto = false; if (op) op.hidden = true; document.body.classList.remove('ds-op-aberto'); clearInterval(relogio); relogio = null; render(); }
+  function fecharOperador() {
+    // 08/12: usuário "Só Modo Operador" não sai para o resto do sistema — "Sair" desconecta
+    if (typeof window.dsSoOperador === 'function' && window.dsSoOperador()) { if (window.confirm('Sair do sistema?')) { try { if (typeof clearStoredAuth === 'function') clearStoredAuth(); else { localStorage.removeItem('token'); localStorage.removeItem('auth_user'); localStorage.removeItem('auth_exp'); } } catch (_) {} location.reload(); } return; }
+    E.opAberto = false; if (op) op.hidden = true; document.body.classList.remove('ds-op-aberto'); clearInterval(relogio); relogio = null; render();
+  }
+  window.dsAbrirOperador = abrirOperador; window.dsOperadorAberto = function () { return !!E.opAberto && !!op && !op.hidden; };
   function sessaoDe(maq) { return E.sessoes.filter(function (s) { return s.maquina === maq; })[0] || null; }
-  function decorrido(s) { var ms = Date.now() + (E.skew || 0) - new Date(s.inicio).getTime(); var t = Math.max(0, Math.floor(ms / 1000)); var h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), x = t % 60; return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + String(x).padStart(2, '0'); }
+  // 08/12: pausa (intervalo/almoço) não conta no tempo
+  function pausadoMs(s) { var p = s && s.pausa; if (!p) return 0; var t = (Number(p.pausado_seg) || 0) * 1000; if (p.pausada_desde) t += Math.max(0, Date.now() + (E.skew || 0) - new Date(p.pausada_desde).getTime()); return t; }
+  function pausada(s) { return !!(s && s.pausa && s.pausa.pausada_desde); }
+  function decorrido(s) { var ms = Date.now() + (E.skew || 0) - new Date(s.inicio).getTime() - pausadoMs(s); var t = Math.max(0, Math.floor(ms / 1000)); var h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), x = t % 60; return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + String(x).padStart(2, '0'); }
   function tick() { if (!op || op.hidden) return; op.querySelectorAll('[data-relogio]').forEach(function (el) { var s = E.sessoes.find(function (z) { return z.id === el.getAttribute('data-relogio'); }); if (s) el.textContent = decorrido(s); }); }
   function renderOp() {
     if (!op) return;
@@ -73581,11 +73598,15 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       G.ord.forEach(function (m2) { if (m2 === m) return; (G.g[m2] || []).filter(casaOp).slice(0, 10).forEach(function (o) { outras.push({ o: o, m: m2 }); }); });
     }
     var bloco = s
-      ? '<section class="op-atual"><span class="op-rot">Produzindo agora</span><div class="op-of">OF ' + esc(s.of_numero) + '</div>'
+      ? '<section class="op-atual"><span class="op-rot">Produzindo agora</span><div class="op-of">' + (String(s.of_id || '').indexOf('amostra:') === 0 ? '🧪 ' : 'OF ') + esc(s.of_numero) + '</div>'
         + (atual ? '<div class="op-cli">' + esc(cliOf(atual)) + '</div><div class="op-prod">' + esc(prodOf(atual)) + ' · <b>' + qtdOf(atual).toLocaleString('pt-BR') + ' caixas</b></div>' : '')
-        + '<div class="op-relogio" data-relogio="' + esc(s.id) + '">' + decorrido(s) + '</div>'
-        + '<div class="op-info">Iniciada por ' + esc(s.operador || '') + ' às ' + new Date(s.inicio).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + (atual ? ' · previsto ' + fmtMin(minutosPrevistos(atual, m)) : '') + '</div>'
-        + '<div class="op-botoes"><button type="button" class="op-btn op-fin" data-o="finalizar" data-s="' + esc(s.id) + '">Finalizar OF</button><button type="button" class="op-btn op-sec" data-o="cancelar" data-s="' + esc(s.id) + '">Cancelar início</button></div></section>'
+        + '<div class="op-relogio' + (pausada(s) ? ' op-rel-pausa' : '') + '" data-relogio="' + esc(s.id) + '">' + decorrido(s) + '</div>'
+        + (pausada(s) ? '<div class="op-pausa-av">⏸ Pausada · ' + esc(s.pausa.motivo || 'Pausa') + ' desde ' + new Date(s.pausa.pausada_desde).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + ' — o tempo está parado</div>' : '')
+        + '<div class="op-info">Iniciada por ' + esc(s.operador || '') + ' às ' + new Date(s.inicio).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + (atual ? ' · previsto ' + fmtMin(minutosPrevistos(atual, m)) : '') + (s.pausa && Number(s.pausa.pausado_seg) > 59 ? ' · pausas: ' + fmtMin(Math.round(Number(s.pausa.pausado_seg) / 60)) : '') + '</div>'
+        + '<div class="op-botoes">' + (pausada(s)
+          ? '<button type="button" class="op-btn op-fin op-cont" data-o="retomar" data-s="' + esc(s.id) + '">▶ Continuar OF</button>'
+          : '<button type="button" class="op-btn op-fin" data-o="finalizar" data-s="' + esc(s.id) + '">Finalizar OF</button><button type="button" class="op-btn op-pau" data-o="pausar" data-s="' + esc(s.id) + '">⏸ Pausar</button>')
+        + '<button type="button" class="op-btn op-sec" data-o="cancelar" data-s="' + esc(s.id) + '">Cancelar início</button></div></section>'
       : '<section class="op-atual op-livre"><span class="op-rot">Máquina livre</span><div class="op-info">Toque em <b>Iniciar</b> na próxima OF da fila.</div></section>';
     op.innerHTML = '<div class="op-caixa"><header class="op-head"><div><h1>' + esc(m) + '</h1><p>Modo Operador</p></div><div class="op-head-b"><button type="button" class="op-fechar" data-o="trocar">Trocar máquina</button><button type="button" class="op-fechar" data-o="sair">Sair</button></div></header>'
       + bloco
@@ -73595,10 +73616,22 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
         var e = entOf(o);
         return '<li class="' + (i === 0 && !bq ? 'op-prox' : '') + (urg(o) ? ' op-urg' : '') + '"><div class="op-li-txt"><b>OF ' + esc(numOf(o)) + '</b>' + (urg(o) ? ' <span class="dom-tag t-red">Urgente</span>' : '') + '<span>' + esc(cliOf(o)) + ' · ' + esc(prodOf(o)) + '</span><small>' + qtdOf(o).toLocaleString('pt-BR') + ' caixas · entrega ' + fmtData(e) + ' · previsto ' + fmtMin(minutosPrevistos(o, m)) + '</small></div>'
           + (s ? '' : '<button type="button" class="op-btn op-ini" data-o="iniciar" data-id="' + esc(o.id) + '">Iniciar</button>') + '</li>';
-      }).join('') + '</ol>' + (bq && outras.length ? '<h2 class="op-h2">Em outras máquinas <small>' + outras.length + '</small></h2><ol class="op-fila op-outras">' + outras.map(function (x) { return '<li class="' + (urg(x.o) ? 'op-urg' : '') + '"><div class="op-li-txt"><b>OF ' + esc(numOf(x.o)) + '</b> <span class="dom-tag">' + esc(x.m) + '</span><span>' + esc(cliOf(x.o)) + ' · ' + esc(prodOf(x.o)) + '</span><small>' + qtdOf(x.o).toLocaleString('pt-BR') + ' caixas · está na fila da ' + esc(x.m) + '</small></div>' + (s ? '<small class="op-puxa-obs">Finalize a OF atual para puxar esta</small>' : '<button type="button" class="op-btn op-ini op-puxa" data-o="puxar" data-id="' + esc(x.o.id) + '" data-de="' + esc(x.m) + '">Puxar para a ' + esc(m) + ' e iniciar</button>') + '</li>'; }).join('') + '</ol>' : '') + (fila.length ? '' : '<div class="dom-vazio">' + (bq ? 'Nenhuma OF desta máquina com “' + esc(E.opBusca) + '”.' : (E.opTodos ? 'Fila vazia.' : 'Nada programado para hoje nesta máquina.' + (restam ? ' Toque em "Ver próximos dias" para ver as ' + restam + ' seguintes.' : ''))) + '</div>') + '</div>';
+      }).join('') + '</ol>'
+      // 08/12: amostras a fazer aparecem no Riscador como se fossem OF
+      + (function () { if (!ehRiscador(m)) return ''; var la = (E.amostras || []).filter(function (a0) { return !E.sessoes.some(function (z) { return z.of_id === 'amostra:' + a0.id; }); }); if (bq) la = la.filter(function (a0) { var t0 = norm([a0.numero, a0.codigo, a0.cliente_nome, a0.cliente, a0.produto, a0.descricao].join(' ')); return bq.split(/\s+/).every(function (k) { return t0.indexOf(k) >= 0; }); }); if (!la.length) return '';
+          return '<h2 class="op-h2">🧪 Amostras para fazer <small>' + la.length + '</small></h2><ol class="op-fila op-amostras">' + la.map(function (a0) { var ent = String(a0.data_entrega || a0.prazo || '').slice(0, 10); return '<li><div class="op-li-txt"><b>🧪 Amostra' + (a0.numero || a0.codigo ? ' ' + esc(a0.numero || a0.codigo) : '') + '</b><span>' + esc(a0.cliente_nome || a0.cliente || '—') + (a0.produto || a0.descricao ? ' · ' + esc(a0.produto || a0.descricao) : '') + '</span><small>' + (a0.quantidade ? esc(a0.quantidade) + ' peças · ' : '') + (ent ? 'entrega ' + fmtData(ent) : 'sem data') + ' · ' + esc(a0.status || 'Pendente') + '</small></div>' + (s ? '' : '<button type="button" class="op-btn op-ini" data-o="iniciaram" data-am="' + esc(a0.id) + '">Iniciar</button>') + '</li>'; }).join('') + '</ol>'; })()
+      + (bq && outras.length ? '<h2 class="op-h2">Em outras máquinas <small>' + outras.length + '</small></h2><ol class="op-fila op-outras">' + outras.map(function (x) { return '<li class="' + (urg(x.o) ? 'op-urg' : '') + '"><div class="op-li-txt"><b>OF ' + esc(numOf(x.o)) + '</b> <span class="dom-tag">' + esc(x.m) + '</span><span>' + esc(cliOf(x.o)) + ' · ' + esc(prodOf(x.o)) + '</span><small>' + qtdOf(x.o).toLocaleString('pt-BR') + ' caixas · está na fila da ' + esc(x.m) + '</small></div>' + (s ? '<small class="op-puxa-obs">Finalize a OF atual para puxar esta</small>' : '<button type="button" class="op-btn op-ini op-puxa" data-o="puxar" data-id="' + esc(x.o.id) + '" data-de="' + esc(x.m) + '">Puxar para a ' + esc(m) + ' e iniciar</button>') + '</li>'; }).join('') + '</ol>' : '') + (fila.length ? '' : '<div class="dom-vazio">' + (bq ? 'Nenhuma OF desta máquina com “' + esc(E.opBusca) + '”.' : (E.opTodos ? 'Fila vazia.' : 'Nada programado para hoje nesta máquina.' + (restam ? ' Toque em "Ver próximos dias" para ver as ' + restam + ' seguintes.' : ''))) + '</div>') + '</div>';
     // mantém o cursor na busca enquanto digita
     if (!op.__opBusca) { op.__opBusca = true; op.addEventListener('input', function (e) { var t = e.target; if (!t || !t.hasAttribute || !t.hasAttribute('data-op-busca')) return; clearTimeout(op.__tb); op.__tb = setTimeout(function () { E.opBusca = t.value; renderOp(); var n2 = op.querySelector('[data-op-busca]'); if (n2) { n2.focus(); try { n2.setSelectionRange(n2.value.length, n2.value.length); } catch (_) {} } }, 200); }); }
   }
+  (function () { if (document.getElementById('dom-v2-css')) return; var st = document.createElement('style'); st.id = 'dom-v2-css'; st.textContent = ''
+    + '#ds-ofmaq .dom-btn-prod span{display:inline-block;min-width:20px;padding:0 6px;margin-left:4px;border-radius:99px;background:rgba(148,163,184,.2);font-size:12px;text-align:center}'
+    + '#ds-ofmaq .dom-btn-prod.tem{border-color:#22c55e;color:#22c55e}#ds-ofmaq .dom-btn-prod.tem span{background:#22c55e;color:#fff}#ds-ofmaq .dom-btn-prod.on{background:#16a34a!important;border-color:#16a34a!important;color:#fff!important}#ds-ofmaq .dom-btn-prod.on span{background:#fff;color:#16a34a}'
+    + '#ds-ofmaq .dom-mais-w{position:relative;display:inline-flex}#ds-ofmaq .dom-mais-m{position:absolute;right:0;top:calc(100% + 6px);z-index:60;background:var(--surface,#141518);border:1px solid var(--border,#2a2d33);border-radius:12px;padding:6px;display:flex;flex-direction:column;min-width:210px;box-shadow:0 16px 40px -12px rgba(0,0,0,.5)}#ds-ofmaq .dom-mais-m[hidden]{display:none}'
+    + '#ds-ofmaq .dom-mais-m button{border:0;background:transparent;color:var(--text,#e2e8f0);font:inherit;font-size:14px;text-align:left;padding:10px 12px;border-radius:8px;cursor:pointer}#ds-ofmaq .dom-mais-m button:hover{background:rgba(148,163,184,.14)}'
+    + '#ds-ofmaq .dom-chip.prod.pausa{background:#f59e0b!important;color:#111!important;border-color:#f59e0b!important}'
+    + '@media (min-width:761px){#ds-ofmaq .dom-tabela.sem-img tr>*:nth-child(2),#ds-ofmaq .dom-tabela.sem-faca tr>*:nth-child(12),#ds-ofmaq .dom-tabela.sem-papel tr>*:nth-child(13){display:none}}';
+    document.head.appendChild(st); })();
   (function () { if (document.getElementById('op-puxa-css')) return; var st = document.createElement('style'); st.id = 'op-puxa-css'; st.textContent = '.op-outras li{flex-wrap:wrap}.op-outras .op-puxa{white-space:normal;line-height:1.2;max-width:240px}.op-puxa-obs{color:var(--text3,#8b8b92);font-size:12px}@media(max-width:640px){.op-outras .op-puxa{max-width:none;width:100%}}'; document.head.appendChild(st); })();
   function cliqueOp(ev) {
     var b = ev.target.closest('[data-o]'); if (!b) return;
@@ -73632,6 +73665,20 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
         .catch(function (e) { toast(trocou ? 'A OF ' + numOf(oP) + ' já passou para a ' + paraM + ', mas não consegui iniciar: ' + e.message + ' — toque em Iniciar na fila.' : 'Não consegui passar a OF para a ' + paraM + ': ' + e.message, 'var(--red)'); renderOp(); recarregarOfs(); });
       return;
     }
+    if (a === 'iniciaram') {
+      b.disabled = true; b.textContent = 'Iniciando…';
+      req('POST', '/api/operador/iniciar', { amostra_id: b.getAttribute('data-am'), maquina: E.opMaq })
+        .then(function (s3) { E.sessoes.push(s3); toast(s3.of_numero + ' em produção'); return carregarAmostras(); }).then(function () { renderOp(); })
+        .catch(function (e) { toast('Não foi possível iniciar a amostra: ' + e.message, 'var(--red)'); renderOp(); });
+      return;
+    }
+    // 08/12: pausar (intervalo, almoço…) e continuar
+    if (a === 'pausar') { pedirPausa(b.getAttribute('data-s')); return; }
+    if (a === 'retomar') {
+      var sidR = b.getAttribute('data-s'); b.disabled = true; b.textContent = 'Continuando…';
+      req('POST', '/api/operador/retomar', { sessao_id: sidR }).then(function (s2) { E.sessoes = E.sessoes.map(function (z) { return z.id === sidR ? Object.assign({}, z, { pausa: s2.pausa }) : z; }); toast('OF ' + (s2.of_numero || '') + ' continuando — o tempo voltou a contar'); renderOp(); try { var ap = window.dsOfmaqApi; if (ap) ap.render(); } catch (_) {} }).catch(function (e) { toast('Não consegui continuar: ' + e.message, 'var(--red)'); renderOp(); });
+      return;
+    }
     if (a === 'cancelar') {
       if (!window.confirm('Cancelar o início desta OF? O tempo marcado será descartado.')) return;
       var sid = b.getAttribute('data-s');
@@ -73640,11 +73687,27 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     }
     if (a === 'finalizar') { pedirQuantidade(b.getAttribute('data-s')); }
   }
+  function pedirPausa(sid) {
+    var s = E.sessoes.find(function (z) { return z.id === sid; }); if (!s) return;
+    var dlg = document.createElement('div'); dlg.className = 'op-dlg';
+    dlg.innerHTML = '<div class="op-dlg-box"><h3>Pausar OF ' + esc(s.of_numero) + '</h3><p>O tempo para de contar até você tocar em <b>Continuar</b>. Qual o motivo?</p><div class="op-pmots">'
+      + ['Intervalo', 'Almoço', 'Fim do turno', 'Falta de material', 'Manutenção', 'Troca de faca/clichê', 'Outro'].map(function (mt) { return '<button type="button" class="op-btn op-sec" data-pm="' + esc(mt) + '">' + esc(mt) + '</button>'; }).join('')
+      + '</div><div class="op-botoes"><button type="button" class="op-btn op-sec" data-pm="">Voltar</button></div></div>';
+    op.appendChild(dlg);
+    dlg.addEventListener('click', function (ev) {
+      var x = ev.target.closest('[data-pm]'); if (!x) return;
+      var mt = x.getAttribute('data-pm'); if (!mt) return dlg.remove();
+      dlg.querySelectorAll('button').forEach(function (bb) { bb.disabled = true; }); x.textContent = 'Pausando…';
+      req('POST', '/api/operador/pausar', { sessao_id: sid, motivo: mt }).then(function (s2) { E.sessoes = E.sessoes.map(function (z) { return z.id === sid ? Object.assign({}, z, { pausa: s2.pausa }) : z; }); dlg.remove(); toast('OF ' + (s.of_numero || '') + ' pausada (' + mt + ') — o tempo parou'); renderOp(); try { var ap = window.dsOfmaqApi; if (ap) ap.render(); } catch (_) {} }).catch(function (e) { dlg.remove(); toast('Não consegui pausar: ' + e.message, 'var(--red)'); renderOp(); });
+    });
+  }
   function pedirQuantidade(sid) {
     var s = E.sessoes.find(function (z) { return z.id === sid; }); if (!s) return;
     var o = ofsBase().find(function (x) { return x.id === s.of_id; });
     var dlg = document.createElement('div'); dlg.className = 'op-dlg';
-    dlg.innerHTML = '<div class="op-dlg-box"><h3>Finalizar OF ' + esc(s.of_numero) + '</h3><p>Tempo: <b>' + decorrido(s) + '</b></p><label>Caixas feitas nesta máquina<input type="number" inputmode="numeric" min="0" value="' + (o ? qtdOf(o) : '') + '"></label>'
+    var ehAm = String(s.of_id || '').indexOf('amostra:') === 0;
+    if (ehAm) { var amF = (E.amostras || []).find(function (z) { return 'amostra:' + z.id === s.of_id; }); }
+    dlg.innerHTML = '<div class="op-dlg-box"><h3>Finalizar ' + (ehAm ? '' : 'OF ') + esc(s.of_numero) + '</h3><p>Tempo: <b>' + decorrido(s) + '</b></p><label>' + (ehAm ? 'Peças da amostra feitas' : 'Caixas feitas nesta máquina') + '<input type="number" inputmode="numeric" min="0" value="' + (o ? qtdOf(o) : (ehAm && amF && amF.quantidade ? Number(amF.quantidade) : '')) + '"></label>'
       + '<div class="op-botoes"><button type="button" class="op-btn op-fin" data-d="ok">Confirmar</button><button type="button" class="op-btn op-sec" data-d="nao">Voltar</button></div></div>';
     op.appendChild(dlg);
     var inp = dlg.querySelector('input'); setTimeout(function () { inp.focus(); inp.select(); }, 50);
@@ -73653,6 +73716,13 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       if (x.getAttribute('data-d') === 'nao') { dlg.remove(); return; }
       x.disabled = true; x.textContent = 'Salvando…';
       var qtd = Number(inp.value) || 0;
+      if (ehAm) {
+        req('POST', '/api/operador/finalizar', { sessao_id: sid, quantidade: qtd })
+          .then(function () { E.sessoes = E.sessoes.filter(function (z) { return z.id !== sid; }); dlg.remove(); toast(s.of_numero + ' feita ✓'); return carregarAmostras(); })
+          .then(function () { renderOp(); try { render(); } catch (_) {} })
+          .catch(function (e) { x.disabled = false; x.textContent = 'Confirmar'; toast('Erro ao finalizar: ' + e.message, 'var(--red)'); });
+        return;
+      }
       req('POST', '/api/operador/finalizar', { sessao_id: sid, quantidade: qtd }).then(function (r) { try { window.dsTemposRecarregar && setTimeout(window.dsTemposRecarregar, 800); } catch (_) {} return r; })
         .then(function () { return req('POST', '/api/ofs/' + encodeURIComponent(s.of_id) + '/passou-maquina', { maquina_nome: s.maquina, maquina: s.maquina, quantidade: qtd }); })
         .then(function () {
@@ -73807,6 +73877,8 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     + '.op-relogio{font-size:56px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:.02em;margin:14px 0 4px}'
     + '.op-info{color:var(--text2);font-size:13.5px}'
     + '.op-botoes{display:flex;gap:10px;justify-content:center;margin-top:18px;flex-wrap:wrap}'
+    + '.op-pau{background:#f59e0b;color:#111;border-color:#f59e0b}.op-cont{min-width:220px;font-size:18px}.op-rel-pausa{color:#f59e0b!important;opacity:.85}.op-pausa-av{margin:6px auto 0;padding:8px 14px;border-radius:10px;background:rgba(245,158,11,.14);border:1px solid rgba(245,158,11,.5);color:#f59e0b;font-weight:800;max-width:520px}'
+    + '.op-pmots{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.op-pmots .op-btn{min-height:52px;font-size:16px}'
     + '.op-btn{min-height:48px;padding:0 22px;border-radius:12px;border:1px solid transparent;font:inherit;font-size:16px;font-weight:700;cursor:pointer}.op-btn:disabled{opacity:.6;cursor:default}'
     + '.op-fin{background:var(--green);color:#fff}.op-ini{background:var(--accent);color:#fff;min-height:44px;font-size:15px}.op-sec{background:transparent;border-color:var(--b2);color:var(--text)}'
     + '.op-h2{font-size:16px;font-weight:700;margin:0 0 10px}.op-h2 small{color:var(--text2);font-weight:500;font-size:13px}'
@@ -90942,4 +91014,27 @@ window.__DS_PATCH_FIM = true;
     + '.op-fila li.op-urg{background:#dc2626!important;border-color:#b91c1c!important;color:#fff!important}.op-fila li.op-urg *{color:#fff!important}.op-fila li.op-urg .dom-tag{background:#fff!important;color:#b91c1c!important;font-weight:800}.op-fila li.op-urg .op-ini{background:#fff!important;color:#b91c1c!important;font-weight:800}'
     + '.op-outras li{opacity:.85}';
   document.head.appendChild(st);
+})();
+
+/* 08/12: USUÁRIO "SÓ MODO OPERADOR" — ao entrar cai direto no Modo Operador (tela cheia), sem menu, sem Jarvis, sem financeiro.
+ * O servidor também bloqueia qualquer outra gravação desse usuário (authMiddleware › _rotaDoOperador). */
+(function __dsSoOperador() {
+  if (window.__dsSoOperadorOk) return; window.__dsSoOperadorOk = true;
+  function usr() { try { return window.CURRENT_USER || JSON.parse(localStorage.getItem('auth_user') || 'null'); } catch (_) { return null; } }
+  function soOp(u) { u = u || usr(); if (!u) return false; var p = u.permissoes; if (typeof p === 'string') { try { p = JSON.parse(p); } catch (_) { p = []; } } p = Array.isArray(p) ? p : []; var pf = String(u.perfil || '').toLowerCase(); return p.indexOf('modo_operador') >= 0 && p.indexOf('tudo') < 0 && pf.indexOf('admin') < 0; }
+  window.dsSoOperador = function () { return soOp(); };
+  var st = document.createElement('style'); st.id = 'ds-so-op-css';
+  st.textContent = 'html.ds-so-op #fab-menu-container,html.ds-so-op #djv,html.ds-so-op #djv-dica,html.ds-so-op #djv-avu,html.ds-so-op #djv-teste-bar{display:none!important}html.ds-so-op #ds-operador{z-index:99990!important}';
+  document.head.appendChild(st);
+  var tent = 0;
+  function garantir() {
+    if (!soOp()) { document.documentElement.classList.remove('ds-so-op'); return; }
+    if (!localStorage.getItem('token')) return; // ainda na tela de login
+    document.documentElement.classList.add('ds-so-op');
+    if (typeof window.dsOperadorAberto === 'function' && window.dsOperadorAberto()) return;
+    tent++;
+    try { if (tent === 1 && typeof window.go === 'function' && window._PAGE_ATUAL !== 'ofmaq') window.go('ofmaq'); } catch (_) {}
+    try { if (typeof window.dsAbrirOperador === 'function') window.dsAbrirOperador(); } catch (_) {}
+  }
+  setInterval(garantir, 1200); setTimeout(garantir, 400);
 })();

@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261208094253';
-const SW_RUNTIME_VERSION = '20261208094253';
+const PATCH_RUNTIME_VERSION = '20261208104754';
+const SW_RUNTIME_VERSION = '20261208104754';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -1625,6 +1625,27 @@ function _clearAuthCookies(res) {
   } catch (_) {}
 }
 
+function _ehSoOperador(u) {
+  if (!u) return false;
+  let p = u.permissoes; if (typeof p === 'string') { try { p = JSON.parse(p); } catch (_) { p = []; } }
+  p = Array.isArray(p) ? p : [];
+  const perfil = String(u.perfil || '').toLowerCase();
+  return p.includes('modo_operador') && !p.includes('tudo') && !perfil.includes('admin');
+}
+function _rotaDoOperador(req) {
+  const m = String(req.method || 'GET').toUpperCase(), p = String(req.originalUrl || req.url || '').split('?')[0];
+  if (m === 'GET' || m === 'HEAD') {
+    // nada de financeiro, usuários ou configurações da IA
+    return !/^\/api\/(orcamentos?|comiss|financ|custos|central-custos|relatorio|toneladas|usuarios(?!\/me)|jarvis\/ia-painel|vendas|faturamento|dre)/i.test(p);
+  }
+  if (/^\/api\/(operador\/|auth\/|_cliente\/|jarvis\/diag|usuarios\/avatar)/i.test(p)) return true;
+  if (m === 'POST' && /^\/api\/ofs\/[^/]+\/passou-maquina\/?$/i.test(p)) return true;
+  if (m === 'PATCH' && /^\/api\/ofs\/[^/]+\/?$/i.test(p)) { // só trocar a máquina (puxar a OF para a máquina dele)
+    const ok = ['maquina', 'maq', 'maquina_agendada', 'fluxo_maquinas', 'maquina_atual_index', 'motivo', 'sem_papel'];
+    return Object.keys(req.body || {}).every((k) => ok.includes(k));
+  }
+  return false;
+}
 function authMiddleware(req, res, next) {
   try {
     if (req && req.usuario && typeof req.usuario === 'object') {
@@ -1636,10 +1657,12 @@ function authMiddleware(req, res, next) {
     }
     try {
       req.usuario = jwt.verify(token, JWT_SECRET);
-      return next();
     } catch (e) {
       return res.status(401).json({ ok: false, error: 'token_invalid', redirect: '/login' });
     }
+    // 08/12: usuário "Só Modo Operador" — só lê o que a produção precisa e só grava o que o Modo Operador faz
+    if (_ehSoOperador(req.usuario) && !_rotaDoOperador(req)) return res.status(403).json({ ok: false, error: 'Este usuário só pode usar o Modo Operador.' });
+    return next();
   } catch (e) {
     return res.status(500).json({ ok: false, error: String(e?.message || e) });
   }
@@ -37135,6 +37158,60 @@ function _jvPcpLer(perg, nn, hoje) {
   return { maqs, destino, nums, ehEntrega, ehPapelPrev, data, urg, semPapel, passou, seq, verbo, querMaq, querDia, verFila };
 }
 function _jvPcpOfTxt(o) { return `OF ${o.of || o.numero} · ${o.cliNome || o.cliente_nome || '—'}${Number(o.qtd || o.quantidade) ? ' · ' + _jlN(Number(o.qtd || o.quantidade)) + ' cx' : ''}`; }
+// 08/12: FECHAMENTO DO DIA — "Jarvis, como foi hoje?": programado × feito por máquina, Modo Operador, concluídas, perdas e o que fica para amanhã.
+// Só dados do banco, sem IA (custo zero).
+async function _jvRotaFechamento(perg, nn, c, fim) {
+  if (!/\b(como (foi|ta|esta|anda) (o dia|hoje|o dia de hoje|a producao de hoje)|como foi hoje|fechamento (do dia|de hoje)|fecha(r)? o dia|resumo (do dia|de hoje|da producao de hoje)|balanco (do dia|de hoje)|o que (foi feito|fizemos|produzimos) hoje|producao de hoje)\b/.test(nn)) return null;
+  const hoje = c.hoje, loc = (iso) => { try { return new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }); } catch (_) { return String(iso || '').slice(0, 10); } };
+  const ini = new Date(Date.now() - 40 * 3600e3).toISOString(), N = (v) => (Number(v) || 0).toLocaleString('pt-BR');
+  const fechado = (o) => /conclu|cancel|entreg|fatur|exclu/i.test(String(o.status || '')) || !!o.deleted_at;
+  const cols = 'id,of,numero,status,cliNome,cliente_nome,qtd,quantidade,data_entrega,ent,dia_programacao,data_programada,fluxo_maquinas,maquina_atual_index,maquina_atual,maquina,maquina_agendada,maq,urg,urgente,data_conclusao,deleted_at';
+  const ofs = [];
+  for (let p = 0; p < 20; p++) {
+    let r = await supabase.from('ofs').select(cols).or('data_conclusao.is.null,data_conclusao.gte.' + hoje).range(p * 1000, p * 1000 + 999);
+    if (r.error) r = await supabase.from('ofs').select('*').or('data_conclusao.is.null,data_conclusao.gte.' + hoje).range(p * 1000, p * 1000 + 999);
+    if (r.error) throw r.error; ofs.push(...(r.data || [])); if (!r.data || r.data.length < 1000) break;
+  }
+  const porId = new Map(ofs.map((o) => [String(o.id), o]));
+  const [rPas, rSes, rPer] = await Promise.all([
+    supabase.from('of_passagens').select('of_id,maquina,saiu_em').gte('saiu_em', ini).limit(5000),
+    supabase.from('producao_sessoes').select('*').gte('inicio', new Date(Date.now() - 7 * 86400e3).toISOString()).limit(3000),
+    supabase.from('caixas_perdidas').select('*').gte('created_at', ini).limit(3000),
+  ]);
+  const pasH = (rPas.data || []).filter((p) => loc(p.saiu_em) === hoje);
+  const ses = rSes.data || [], sesF = ses.filter((s) => s.status === 'finalizada' && s.fim && loc(s.fim) === hoje), sesA = ses.filter((s) => s.status === 'aberta');
+  const perH = (rPer.data || []).filter((x) => String(x.data || '').slice(0, 10) === hoje || loc(x.created_at) === hoje);
+  const feitoEm = new Set(pasH.map((p) => String(p.of_id) + '|' + _jlNorm(p.maquina || '')).concat(sesF.map((s) => String(s.of_id) + '|' + _jlNorm(s.maquina || ''))));
+  const feitoOf = new Set(pasH.map((p) => String(p.of_id)).concat(sesF.map((s) => String(s.of_id))));
+  // programado para hoje (como a tela OFs por Máquina calcula o dia) — inclui as que já passaram hoje
+  const prog = ofs.filter((o) => (!fechado(o) || feitoOf.has(String(o.id))) && _jvPcpDiaDaOf(o, hoje).d === hoje);
+  const maqs = {};
+  prog.forEach((o) => { const m = _jvPcpMaqDaOf(o) || 'Sem máquina'; const k = maqs[m] = maqs[m] || { p: 0, f: 0, cx: 0, cxf: 0 }; const q = Number(o.qtd || o.quantidade) || 0; k.p++; k.cx += q; if (feitoOf.has(String(o.id))) { k.f++; k.cxf += q; } });
+  pasH.forEach((p) => { const o = porId.get(String(p.of_id)); if (o && prog.indexOf(o) < 0) { const m = p.maquina || 'Sem máquina'; const k = maqs[m] = maqs[m] || { p: 0, f: 0, cx: 0, cxf: 0 }; k.extra = (k.extra || 0) + 1; } });
+  const totP = prog.length, totF = prog.filter((o) => feitoOf.has(String(o.id))).length;
+  const conclH = ofs.filter((o) => /conclu/i.test(String(o.status || '')) && o.data_conclusao && loc(o.data_conclusao) === hoje);
+  const perQ = perH.reduce((a, x) => a + (Number(x.qtd_perdida != null ? x.qtd_perdida : x.quantidade) || 0), 0);
+  const perMot = {}; perH.forEach((x) => { const k = (x.motivo || 'sem motivo') + (x.maquina ? ' (' + x.maquina + ')' : ''); perMot[k] = (perMot[k] || 0) + (Number(x.qtd_perdida != null ? x.qtd_perdida : x.quantidade) || 0); });
+  const ficou = prog.filter((o) => !feitoOf.has(String(o.id)) && !fechado(o));
+  const opMin = sesF.reduce((a, s) => a + (Number(s.minutos) || 0), 0), opCx = sesF.reduce((a, s) => a + (Number(s.quantidade) || 0), 0);
+  const fmtH = (m) => (m >= 60 ? Math.floor(m / 60) + 'h' + String(m % 60).padStart(2, '0') : m + 'min');
+  const L = ['📋 Fechamento de hoje (' + hoje.split('-').reverse().join('/') + '):'];
+  L.push('• Programado para hoje: ' + totP + ' OF' + (totP === 1 ? '' : 's') + ' · feitas ' + totF + (totP ? ' (' + Math.round(totF / totP * 100) + '%)' : ''));
+  Object.keys(maqs).sort().forEach((m) => { const k = maqs[m]; L.push('   ' + m + ': ' + k.f + ' de ' + k.p + (k.p ? ' · ' + N(k.cxf) + ' de ' + N(k.cx) + ' cx' : '') + (k.extra ? ' · +' + k.extra + ' adiantada' + (k.extra > 1 ? 's' : '') : '')); });
+  L.push('• Passaram pelas máquinas hoje: ' + pasH.length + ' passage' + (pasH.length === 1 ? 'm' : 'ns'));
+  if (sesF.length) L.push('• Modo Operador: ' + sesF.length + ' finalizada' + (sesF.length > 1 ? 's' : '') + ' · ' + N(opCx) + ' cx · ' + fmtH(opMin) + ' de máquina (pausas descontadas)');
+  if (sesA.length) L.push('• Em produção agora: ' + sesA.map((s) => (String(s.of_id).startsWith('amostra:') ? '' : 'OF ') + s.of_numero + ' na ' + s.maquina).join(', '));
+  L.push('• Concluídas hoje: ' + conclH.length + ' OF' + (conclH.length === 1 ? '' : 's'));
+  L.push('• Perdas hoje: ' + (perQ ? N(perQ) + ' caixa' + (perQ === 1 ? '' : 's') + ' em ' + perH.length + ' lançamento' + (perH.length > 1 ? 's' : '') + ' — ' + Object.keys(perMot).sort((a, b) => perMot[b] - perMot[a]).slice(0, 3).map((k) => perMot[k] + ' ' + k).join('; ') : 'nenhuma lançada'));
+  if (ficou.length) {
+    const fl = ficou.slice().sort((a, b) => (_jvPcpUrg(b) ? 1 : 0) - (_jvPcpUrg(a) ? 1 : 0));
+    L.push('• Ficou para amanhã: ' + ficou.length + ' OF' + (ficou.length === 1 ? '' : 's') + ':');
+    fl.slice(0, 12).forEach((o) => L.push('   OF ' + (o.of || o.numero) + ' · ' + (_jvPcpMaqDaOf(o) || '—') + ' · ' + String(o.cliNome || o.cliente_nome || '').slice(0, 28) + (_jvPcpUrg(o) ? ' · URGENTE' : '')));
+    if (ficou.length > 12) L.push('   … e mais ' + (ficou.length - 12));
+  } else if (totP) L.push('• Nada ficou para amanhã 👏');
+  L.push('(Feito = passou pela máquina ou foi finalizada no Modo Operador hoje.)');
+  return fim(L.join('\n'), { origem: 'fechamento_dia' });
+}
 async function _jvRotaPcp(perg, nn, ctx, c, fim) {
   const hoje = c.hoje; const L = _jvPcpLer(perg, nn, hoje);
   const pend = ctx.pcpPend && Date.now() - ctx.pcpPend.t < 10 * 60000 ? ctx.pcpPend : null;
@@ -37443,6 +37520,7 @@ async function _jarvisCerebro({ pergunta, historico, user, fin, contexto, semIA 
   };
   const complexo = !(ctx.vendas && Date.now() - (ctx.vendas.t || 0) < 15 * 60000 && /^(e |agora |so |somente |compara|separa|agrupa|divide|mostra|faz|tira|coloca)/.test(n)) && !/\b(cliche\w*|faca\w*|comiss\w*)\b/.test(n) && (/\b(por que|porque|pq|sugere|sugest\w*|recomend\w*|aconselh\w*|o que (eu )?(devo|posso|deveria|faco|fazer|voce acha)|como (melhorar|resolver|reduzir|aumentar|evitar|organizar|priorizar|posso|devo)|explic\w*|analis\w*|avali\w*|diferenca|vale a pena|estrategi\w*|opiniao|planej\w*|plano de|tendencia|causa|motivo|ideia|ideias|melhor forma|melhor jeito|prioriz\w*|perfil|curva abc|abc|caiu|cairam|cresceu|subiu|aumentou|diminuiu|sumid\w*|queda|amostras?|inconformidad\w*|laudos?|perdas?|perdid\w*|aparas|facas?|cliches?|cotac\w*|visitas?|apontament\w*|gargalo|capacidade|meta|metas|vao atrasar|vai atrasar|em risco|simul\w*|melhor ordem|sumid\w*|compras atrasad\w*|ritmo)\b/.test(n) || (/\bcompar\w*\b/.test(n) && /\b(com|e|x|versus)\b/.test(n) && !/\bmes passado\b|\bmes anterior\b/.test(n)) || n.split(' ').length > 18);
   // 07/12: PCP (máquina / dia / entrega / urgência / sequência das OFs) — regra antes de qualquer IA
+  try { const rfd = await _jvRotaFechamento(perg, _jlNorm(perg), c, fim); if (rfd) return rfd; } catch (e) { console.warn('[JARVIS-FECHAMENTO]', e && e.message); }
   try { const rch = await _jvRotaChapas(perg, _jlNorm(perg), ctx, c, fim); if (rch) return rch; } catch (e) { console.warn('[JARVIS-CHAPAS]', e && e.message); }
   try { const rp = await _jvRotaPcp(perg, _jlNorm(perg), ctx, c, fim); if (rp) return rp; } catch (e) { console.warn('[JARVIS-PCP]', e && e.message); }
   if (complexo) { const ia = await tentarIA(); if (ia) return ia; }
@@ -44830,18 +44908,46 @@ setInterval(() => _imgLimparConcluidas('periodica'), 10 * 60 * 1000);
 // Cada sessão fica em producao_sessoes; ao finalizar o tempo vai também para tempos_reais.
 // A velocidade média real de cada máquina (caixas/hora) é usada para recalcular o tempo previsto das OFs.
 function _opNome(req) { return String((req.usuario && (req.usuario.nome || req.usuario.email)) || 'Operador').trim(); }
+// 08/12: PAUSA (intervalo, almoço…) — guardada em configuracoes 'op_pausa_<sessao>' (a tabela de sessões não tem coluna para isso).
+// O tempo pausado NÃO conta no tempo da OF.
+async function _opPausasDe(ids) {
+  const out = {}; ids = (ids || []).filter(Boolean); if (!ids.length) return out;
+  try { const { data } = await supabase.from('configuracoes').select('chave,valor').in('chave', ids.map((i) => 'op_pausa_' + i)); (data || []).forEach((r) => { let v = r.valor; if (typeof v === 'string') { try { v = JSON.parse(v); } catch (_) { v = null; } } if (v) out[String(r.chave).slice(9)] = v; }); } catch (_) {}
+  return out;
+}
+async function _opPausaGravar(id, v) { if (v) await supabase.from('configuracoes').upsert({ chave: 'op_pausa_' + id, valor: v }, { onConflict: 'chave' }); else await supabase.from('configuracoes').delete().eq('chave', 'op_pausa_' + id); }
+function _opPausadoSeg(p, agora) { if (!p) return 0; let t = Number(p.pausado_seg) || 0; if (p.pausada_desde) t += Math.max(0, ((agora || Date.now()) - new Date(p.pausada_desde).getTime()) / 1000); return t; }
 app.get('/api/operador/sessoes', authMiddleware, async (req, res) => {
   try {
     let q = supabase.from('producao_sessoes').select('*').eq('status', 'aberta').order('inicio', { ascending: true }).limit(200);
     if (req.query.maquina) q = q.eq('maquina', String(req.query.maquina));
     const { data, error } = await q;
     if (error) throw error;
-    return ok(res, data || []);
+    const ps = await _opPausasDe((data || []).map((x) => x.id));
+    return ok(res, (data || []).map((x) => (ps[x.id] ? Object.assign({}, x, { pausa: ps[x.id] }) : x)));
   } catch (e) { return err(res, e); }
 });
 app.post('/api/operador/iniciar', authMiddleware, async (req, res) => {
   try {
     const b = req.body || {};
+    // 08/12: AMOSTRA no Riscador funciona como uma OF no Modo Operador (sessão com of_id = "amostra:<id>")
+    if (b.amostra_id) {
+      const amId = String(b.amostra_id).trim(), maqA = String(b.maquina || '').trim();
+      if (!maqA) return res.status(400).json({ ok: false, error: 'maquina é obrigatória' });
+      const chave = 'amostra:' + amId;
+      const { data: abertaA } = await supabase.from('producao_sessoes').select('*').eq('of_id', chave).eq('status', 'aberta').maybeSingle();
+      if (abertaA) return ok(res, abertaA);
+      const { data: am, error: eAm } = await supabase.from('amostras').select('*').eq('id', amId).maybeSingle();
+      if (eAm) throw eAm;
+      if (!am) return res.status(404).json({ ok: false, error: 'Amostra não encontrada' });
+      const rotulo = 'Amostra ' + String(am.numero || am.codigo || amId.slice(0, 6)).trim() + ((am.cliente_nome || am.cliente) ? ' · ' + String(am.cliente_nome || am.cliente).slice(0, 40) : '');
+      const rowA = { of_id: chave, of_numero: rotulo, maquina: maqA, operador: _opNome(req), inicio: new Date().toISOString(), status: 'aberta', status_anterior: am.status || null };
+      const { data: sA, error: eSA } = await supabase.from('producao_sessoes').insert([rowA]).select('*').single();
+      if (eSA) throw eSA;
+      const upA = await supabase.from('amostras').update({ status: 'Em Produção', updated_at: new Date().toISOString() }).eq('id', amId);
+      if (upA.error) console.warn('[OPERADOR] amostra em produção falhou:', upA.error.message);
+      return ok(res, sA);
+    }
     const ofId = String(b.of_id || '').trim(), maquina = String(b.maquina || '').trim();
     if (!ofId || !maquina) return res.status(400).json({ ok: false, error: 'of_id e maquina são obrigatórios' });
     const { data: aberta } = await supabase.from('producao_sessoes').select('*').eq('of_id', ofId).eq('status', 'aberta').maybeSingle();
@@ -44858,12 +44964,44 @@ app.post('/api/operador/iniciar', authMiddleware, async (req, res) => {
     return ok(res, data);
   } catch (e) { return err(res, e); }
 });
+app.post('/api/operador/pausar', authMiddleware, async (req, res) => {
+  try {
+    const b = req.body || {}, id = String(b.sessao_id || '').trim();
+    const { data: s } = await supabase.from('producao_sessoes').select('*').eq('id', id).maybeSingle();
+    if (!s || s.status !== 'aberta') return res.status(404).json({ ok: false, error: 'Sessão não encontrada ou já finalizada' });
+    const p = (await _opPausasDe([id]))[id] || { pausado_seg: 0, pausas: [] };
+    if (!p.pausada_desde) { p.pausada_desde = new Date().toISOString(); p.motivo = String(b.motivo || 'Pausa').slice(0, 60); p.por = _opNome(req); await _opPausaGravar(id, p); }
+    try { _clearOfsCaches(); } catch (_) {}
+    return ok(res, Object.assign({}, s, { pausa: p }));
+  } catch (e) { return err(res, e); }
+});
+app.post('/api/operador/retomar', authMiddleware, async (req, res) => {
+  try {
+    const id = String((req.body || {}).sessao_id || '').trim();
+    const { data: s } = await supabase.from('producao_sessoes').select('*').eq('id', id).maybeSingle();
+    if (!s || s.status !== 'aberta') return res.status(404).json({ ok: false, error: 'Sessão não encontrada ou já finalizada' });
+    const p = (await _opPausasDe([id]))[id];
+    if (p && p.pausada_desde) {
+      const agora = new Date(), seg = Math.max(0, (agora - new Date(p.pausada_desde)) / 1000);
+      p.pausado_seg = Math.round((Number(p.pausado_seg) || 0) + seg);
+      p.pausas = (p.pausas || []).concat([{ ini: p.pausada_desde, fim: agora.toISOString(), motivo: p.motivo || 'Pausa', por: p.por || '' }]).slice(-50);
+      p.pausada_desde = null; p.motivo = null; await _opPausaGravar(id, p);
+    }
+    try { _clearOfsCaches(); } catch (_) {}
+    return ok(res, Object.assign({}, s, { pausa: p || null }));
+  } catch (e) { return err(res, e); }
+});
 app.post('/api/operador/cancelar', authMiddleware, async (req, res) => {
   try {
     const id = String((req.body || {}).sessao_id || '').trim();
     const { data: s } = await supabase.from('producao_sessoes').select('*').eq('id', id).maybeSingle();
     if (!s) return res.status(404).json({ ok: false, error: 'Sessão não encontrada' });
     await supabase.from('producao_sessoes').update({ status: 'cancelada', fim: new Date().toISOString() }).eq('id', id);
+    try { await _opPausaGravar(id, null); } catch (_) {}
+    if (String(s.of_id || '').startsWith('amostra:')) {
+      await supabase.from('amostras').update({ status: s.status_anterior && !/produ/i.test(s.status_anterior) ? s.status_anterior : 'Pendente', updated_at: new Date().toISOString() }).eq('id', String(s.of_id).slice(8));
+      return ok(res, { cancelada: true });
+    }
     await supabase.from('ofs').update({ status: s.status_anterior && !/produ/i.test(s.status_anterior) ? s.status_anterior : 'Em aberto', updated_at: new Date().toISOString() }).eq('id', s.of_id);
     try { _clearOfsCaches(); } catch (_) {}
     return ok(res, { cancelada: true });
@@ -44878,12 +45016,20 @@ app.post('/api/operador/finalizar', authMiddleware, async (req, res) => {
     if (!s) return res.status(404).json({ ok: false, error: 'Sessão não encontrada' });
     if (s.status !== 'aberta') return ok(res, s);
     const fim = new Date();
-    const minutos = Math.max(1, Math.round((fim - new Date(s.inicio)) / 60000));
+    const _pz = (await _opPausasDe([id]))[id], _pzSeg = _opPausadoSeg(_pz, fim.getTime());
+    const minutos = Math.max(1, Math.round(((fim - new Date(s.inicio)) / 1000 - _pzSeg) / 60)); // 08/12: desconta as pausas
     const qtd = Math.max(0, Math.trunc(Number(b.quantidade) || 0));
     const { data: fechada, error: eu } = await supabase.from('producao_sessoes')
       .update({ status: 'finalizada', fim: fim.toISOString(), minutos, quantidade: qtd || null, operador_fim: _opNome(req) })
       .eq('id', id).select('*').single();
     if (eu) throw eu;
+    try { if (_pz) await _opPausaGravar(id, null); } catch (_) {}
+    if (String(s.of_id || '').startsWith('amostra:')) { // amostra terminada = "Feita" (some da lista do Riscador)
+      const ag = fim.toISOString();
+      const upF = await supabase.from('amostras').update({ status: 'Feita', data_feita: ag, data_conclusao: ag, updated_at: ag }).eq('id', String(s.of_id).slice(8));
+      if (upF.error) { const up2 = await supabase.from('amostras').update({ status: 'Feita', updated_at: ag }).eq('id', String(s.of_id).slice(8)); if (up2.error) console.warn('[OPERADOR] amostra feita falhou:', up2.error.message); }
+      return ok(res, fechada);
+    }
     // tempos reais (mesma tabela usada pela área Tempos Reais)
     try {
       let maqId = 'virtual-maquina-' + String(s.maquina).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
