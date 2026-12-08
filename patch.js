@@ -89119,12 +89119,48 @@ window.__perTxt = function (p) {
       im.src = url;
     });
   }
+  // 08/12: leitor de texto de imagem no próprio navegador (Tesseract.js, código aberto) — sem servidor, sem cota, sem custo.
+  // Só aceita números de OF que EXISTEM em aberto no sistema (nunca inventa OF). Funciona bem com texto impresso/digitado; letra à mão é mais difícil.
+  var _tessP = null;
+  function tessCarregar() {
+    if (window.Tesseract) return Promise.resolve(window.Tesseract);
+    if (_tessP) return _tessP;
+    _tessP = new Promise(function (ok, erro) { var s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js'; s.onload = function () { window.Tesseract ? ok(window.Tesseract) : erro(new Error('leitor não carregou')); }; s.onerror = function () { _tessP = null; erro(new Error('sem internet para baixar o leitor')); }; document.head.appendChild(s); });
+    return _tessP;
+  }
+  function ocrLocal(dataUrl) {
+    if (!dataUrl) return Promise.reject(new Error('imagem vazia'));
+    return tessCarregar().then(function (T) { return T.recognize(dataUrl, 'por'); }).then(function (res) {
+      var txt = String((res && res.data && res.data.text) || '');
+      var abertas = {}; (window.OFs || []).forEach(function (o) { if (!o.deleted_at && !/conclu|cancel/i.test(String(o.status || ''))) abertas[String(o.of)] = 1; });
+      var hoje = new Date(), linhas = [], duvidas = [], mAnt = null, dAnt = null, vistos = {};
+      var iso = function (d, m, a) { var y = a ? (String(a).length === 2 ? 2000 + Number(a) : Number(a)) : hoje.getFullYear(); var dt = new Date(y, Number(m) - 1, Number(d), 12); if (!a && dt < new Date(hoje.getTime() - 60 * 864e5)) dt.setFullYear(y + 1); return isNaN(dt) ? null : dt.toISOString().slice(0, 10); };
+      txt.split(/\n+/).forEach(function (ln) {
+        var s = ln.replace(/[|]/g, ' ');
+        var mq = s.match(/\b(?:imp(?:ressora)?|m[aá]q(?:uina)?)\.?\s*0?([1-5])\b/i); if (mq) mAnt = 'IMP 0' + mq[1]; else if (/riscador/i.test(s)) mAnt = 'Riscador'; else if (/rotativa|corte\s*e?\s*vinco/i.test(s)) mAnt = 'CORTE VINCO ROTATIVA';
+        var md = s.match(/\b(\d{1,2})\s*[\/.-]\s*(\d{1,2})(?:\s*[\/.-]\s*(\d{2,4}))?\b/); if (md && Number(md[2]) >= 1 && Number(md[2]) <= 12) dAnt = iso(md[1], md[2], md[3]);
+        var limpo = s.replace(/\b\d{1,2}\s*[\/.-]\s*\d{1,2}(?:\s*[\/.-]\s*\d{2,4})?\b/g, ' ').replace(/\b(?:imp(?:ressora)?|m[aá]q(?:uina)?)\.?\s*0?\d\b/gi, ' ');
+        (limpo.match(/\b\d{3,6}\b/g) || []).forEach(function (n) {
+          if (vistos[n]) return;
+          if (abertas[n]) { vistos[n] = 1; linhas.push({ of: n, maquina: mAnt, dia: dAnt }); }
+          else if (/^\d{4}$/.test(n) && !/^20\d\d$/.test(n)) duvidas.push(n + ' (não é OF em aberto)');
+        });
+      });
+      return { ok: true, linhas: linhas, duvidas: duvidas.slice(0, 8), origem: 'leitor local' };
+    });
+  }
   function fotoLer(file) {
     if (!file) return;
     abrir(); S.hist.push({ de: 'eu', t: '📷 Foto da programação' }); narrar('📷 Lendo a foto…', { mudo: true });
     var dataUrl = null;
     fotoReduzir(file).then(function (d) { dataUrl = d; return window.apiFetch('/api/jarvis/ler-imagem', { method: 'POST', body: { imagem: d } }); })
-      .then(function (r) { dataUrl = null; return r.json(); })
+      .then(function (r) { return r.json().catch(function () { return {}; }); })
+      .then(function (j) {
+        if (j && j.ok && (j.linhas || []).length) { dataUrl = null; return j; }
+        // 08/12: sem IA na nuvem (limite do dia / não configurada) → lê a foto AQUI no computador (grátis, sem limite, não pesa o servidor)
+        narrar('🔎 A IA de imagem da nuvem não está disponível agora — vou ler a foto aqui no seu computador (grátis e sem limite; a 1ª vez demora um pouco para baixar o leitor).', { mudo: true });
+        return ocrLocal(dataUrl).then(function (j2) { dataUrl = null; return j2; }, function (e) { dataUrl = null; return { ok: false, error: 'não consegui ler a foto nem aqui no computador (' + (e && e.message || e) + ')' }; });
+      })
       .then(function (j) {
         if (!j || !j.ok) return narrar('⚠️ ' + ((j && j.error) || 'Não consegui ler a foto.'));
         var L = j.linhas || []; if (!L.length) return narrar('Não achei números de OF na foto. Tente mais de perto, com luz, ou digite as OFs.');

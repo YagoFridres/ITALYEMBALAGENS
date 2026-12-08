@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261208165800';
-const SW_RUNTIME_VERSION = '20261208165800';
+const PATCH_RUNTIME_VERSION = '20261208170948';
+const SW_RUNTIME_VERSION = '20261208170948';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -38374,9 +38374,28 @@ async function _jvLLMNuvem(pergunta, historico, c) {
 // Só o Cloudflare (não treina com os dados, não guarda). A imagem não é salva no servidor.
 const _JV_VISAO = ['@cf/meta/llama-4-scout-17b-16e-instruct', '@cf/meta/llama-3.2-11b-vision-instruct'];
 let _jvVisaoAceito = false;
+// 08/12: visão pelo Groq (grátis, não treina com os dados) quando o Cloudflare não estiver disponível ou acabar o limite do dia
+const _JV_VISAO_GROQ = ['qwen/qwen3.8-27b', 'meta-llama/llama-4-scout-17b-16e-instruct'];
+async function _jvLerImagemGroq(dataUrl, instrucao) {
+  const seg = await _jvSegredos(), cfg = await _jvConfigIARaw();
+  if (cfg.nuvem_ligada !== true || !seg.groq || (cfg.desligados || []).indexOf('groq') >= 0 || !_jvPodeUsar('groq')) return null;
+  const u = _jvUso('groq'); let ult = null;
+  for (const modelo of _JV_VISAO_GROQ) {
+    try {
+      const t0 = Date.now(); u.req++; u.min.req++;
+      const r = await fetch(_JV_PROV.groq.base + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + seg.groq }, body: JSON.stringify({ model: modelo, temperature: 0.1, max_tokens: 900, messages: [{ role: 'user', content: [{ type: 'text', text: instrucao }, { type: 'image_url', image_url: { url: dataUrl } }] }] }) });
+      if (!r.ok) { const e = new Error('visão groq ' + r.status + ' ' + (await r.text()).slice(0, 160)); e.status = r.status; e.retry = Number(r.headers.get('retry-after')) || 0; throw e; }
+      const j = await r.json(); const txt = (((j.choices || [])[0] || {}).message || {}).content || ''; const tk = Number((j.usage || {}).total_tokens) || 0; u.tok += tk; u.min.tok += tk; u.latSoma += Date.now() - t0; u.latN++; _jvSalvarUso();
+      if (txt) return { texto: String(txt), modelo: 'groq:' + modelo };
+    } catch (e) { ult = e; console.warn('[JARVIS-VISAO-GROQ]', modelo, e.message); if (e.status === 429 || e.status === 401 || e.status === 403) { _jvRegErro('groq', e); break; } }
+  }
+  return null;
+}
 async function _jvLerImagem(dataUrl, instrucao) {
   const seg = await _jvSegredos(), cfg = await _jvConfigIARaw(); const cf = seg.cloudflare;
-  if (cfg.nuvem_ligada !== true || !cf || !cf.conta || !cf.token) throw new Error('A leitura de imagem precisa da IA grátis do Cloudflare ligada (Jarvis › Configurar inteligência).');
+  const cfOk = cfg.nuvem_ligada === true && cf && cf.conta && cf.token && _jvPodeUsar('cloudflare');
+  if (!cfOk) { const g = await _jvLerImagemGroq(dataUrl, instrucao); if (g) return g; }
+  if (cfg.nuvem_ligada !== true || !cf || !cf.conta || !cf.token) throw new Error('A leitura de imagem precisa da IA grátis ligada (Jarvis › Configurar inteligência).');
   if (!_jvPodeUsar('cloudflare')) throw new Error('Limite grátis do dia da IA quase no fim — tente amanhã (o sistema para antes de qualquer cobrança).');
   const u = _jvUso('cloudflare'), base = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(cf.conta)}/ai`;
   const H = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + cf.token };
@@ -38400,6 +38419,7 @@ async function _jvLerImagem(dataUrl, instrucao) {
       if (txt) return { texto: String(txt), modelo };
     } catch (e) { ultErro = e; _jvRegErro('cloudflare', e); console.warn('[JARVIS-VISAO]', modelo, e.message); if (e.status === 401 || e.status === 403 || e.status === 429) break; }
   }
+  { const g = await _jvLerImagemGroq(dataUrl, instrucao); if (g) return g; }
   throw ultErro || new Error('não consegui ler a imagem');
 }
 function _jvJsonDe(t) { const m = String(t || '').match(/\{[\s\S]*\}/); if (!m) return null; try { return JSON.parse(m[0]); } catch (_) { try { return JSON.parse(m[0].replace(/,\s*}/g, '}').replace(/'/g, '"')); } catch (_) { return null; } } }
