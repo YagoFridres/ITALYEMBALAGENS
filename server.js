@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261208161116';
-const SW_RUNTIME_VERSION = '20261208161116';
+const PATCH_RUNTIME_VERSION = '20261208161220';
+const SW_RUNTIME_VERSION = '20261208161220';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -20254,14 +20254,14 @@ async function _juntarClientesJS(principal, outro, nome, req) {
   try {
     const r = await fetch(String(supabaseUrl).replace(/\/+$/, '') + '/rest/v1/', { headers: { apikey: supabaseKey, Authorization: 'Bearer ' + supabaseKey } });
     const j = await r.json(); const defs = (j && j.definitions) || {};
-    Object.keys(defs).forEach((t) => { if (t === 'clientes') return; const props = Object.keys((defs[t] && defs[t].properties) || {}); const cs = props.filter((p) => colsCli.includes(p.toLowerCase())); if (cs.length) alvo[t] = cs; });
+    Object.keys(defs).forEach((t) => { if (t === 'clientes' || /^(vw_|v_|view_)/i.test(t)) return; const props = Object.keys((defs[t] && defs[t].properties) || {}); const cs = props.filter((p) => colsCli.includes(p.toLowerCase())); if (cs.length) alvo[t] = cs; });
   } catch (e) { console.warn('[JUNTAR] esquema:', e && e.message); }
   ['ofs', 'amostras', 'orcamentos', 'visitas_vendedor', 'of_fichas', 'laudos_qualidade', 'inconformidades', 'caixas_perdidas', 'pedidos_recorrentes'].forEach((t) => { if (!alvo[t]) alvo[t] = ['cli_id', 'cliente_id']; });
   // OFs que vão mudar (para trocar também o nome gravado nelas)
   let ofsIds = []; try { const a = await supabase.from('ofs').select('id').eq('cli_id', outro).limit(20000); const b = await supabase.from('ofs').select('id').eq('cliente_id', outro).limit(20000); ofsIds = [...new Set([...(a.data || []), ...(b.data || [])].map((x) => x.id))]; } catch (_) {}
   const movidos = {};
   for (const t of Object.keys(alvo)) for (const col of alvo[t]) {
-    try { const { data, error } = await supabase.from(t).update({ [col]: principal }).eq(col, outro).select('id'); if (error) { if (/column|does not exist|not find|schema cache/i.test(String(error.message))) continue; throw new Error(t + '.' + col + ': ' + error.message); } if (data && data.length) movidos[t + '.' + col] = data.length; }
+    try { const { data, error } = await supabase.from(t).update({ [col]: principal }).eq(col, outro).select('id'); if (error) { if (/column|does not exist|not find|schema cache|view|cannot update|permission/i.test(String(error.message))) continue; throw new Error(t + '.' + col + ': ' + error.message); } if (data && data.length) movidos[t + '.' + col] = data.length; }
     catch (e) { if (/column|does not exist|not find|schema cache|relation/i.test(String(e.message))) continue; throw e; }
   }
   const nomeFinal = String(nome || P.nome || '').trim();
