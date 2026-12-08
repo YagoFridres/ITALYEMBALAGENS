@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261208144210';
-const SW_RUNTIME_VERSION = '20261208144210';
+const PATCH_RUNTIME_VERSION = '20261208144435';
+const SW_RUNTIME_VERSION = '20261208144435';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -35723,7 +35723,7 @@ async function _jarvisLocal({ pergunta, nome, admin, fin }) {
   // ---- navegação: "onde fica…", "abrir…", "como faço…" ----
   const achou = _jlAcharTela(n), tela = achou && achou.t;
   const sobra = achou ? _jlTermos(n).filter((w) => !achou.s.split(' ').some((x) => x === w || x === w + 's' || x + 's' === w)) : [];
-  if (tela && (navVerbo || !sobra.length)) {
+  if (tela && (navVerbo || (!sobra.length && !/\b(quant[oa]s?|total|valor|saldo|quais|lista|resumo)\b/.test(n)))) { // 08/12: "quanto tem de retalho?" é pergunta de dados, não de tela
     if (!admin && ['comissoes', 'central-custos', 'usuarios', 'configuracoes'].includes(tela[0])) return r(`${tela[1]} fica em ${tela[2]}, mas essa área é só para administradores.`);
     return r(`📍 ${tela[1]} fica em: ${tela[2]}.` + (tela[4] ? `\n${tela[4]}` : '') + `\nJá abri para você.`, { acoes: [abrir(tela)] });
   }
@@ -37554,7 +37554,9 @@ async function _jvRotaDireta(perg, nn, c, fim) {
   // operadores
   if (/\boperador(es|a|as)?\b/.test(nn) && /\b(quais|quem|lista\w*|quantos|cadastrad\w*|temos)\b/.test(nn) && !/\bmodo operador\b/.test(nn)) {
     const l = (await _jvTodas('operadores', 'nome,funcao,maq_principal,ativo,empresa')).filter((x) => x.ativo !== false).sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
-    return fim('👷 ' + l.length + ' operador' + (l.length === 1 ? '' : 'es') + ' ativo' + (l.length === 1 ? '' : 's') + ':\n' + l.map((x) => '• ' + x.nome + (x.funcao ? ' · ' + x.funcao : '') + (x.maq_principal ? ' · ' + x.maq_principal : '')).join('\n'), { origem: 'direto:operadores' });
+    const mq = {}; try { (await _jvTodas('maquinas', 'id,nome,codigo')).forEach((x) => { mq[String(x.id)] = x.nome || x.codigo; }); } catch (_) {}
+    const mqN = (v) => { const s = String(v || ''); return mq[s] || (/^[0-9a-f-]{30,}$/i.test(s) ? '' : s); };
+    return fim('👷 ' + l.length + ' operador' + (l.length === 1 ? '' : 'es') + ' ativo' + (l.length === 1 ? '' : 's') + ':\n' + l.map((x) => '• ' + x.nome + (x.funcao ? ' · ' + x.funcao : '') + (mqN(x.maq_principal) ? ' · ' + mqN(x.maq_principal) : '')).join('\n'), { origem: 'direto:operadores' });
   }
   // máquinas
   if (/\bmaquinas\b/.test(nn) && /\b(quais|lista\w*|quantas|cadastrad\w*|temos)\b/.test(nn) && !/\b(of|ofs|fila|atrasad)\b/.test(nn)) {
@@ -37565,6 +37567,7 @@ async function _jvRotaDireta(perg, nn, c, fim) {
   if (/\bfacas\b/.test(nn) && /\b(quais|lista\w*|quantas|cadastrad\w*|temos|todas)\b/.test(nn)) {
     const l = await _jvTodas('facas_estoque', '*');
     const nm = (x) => x.nome || x.codigo || x.descricao || x.medida || '—';
+    if (!l.length) return fim('Nenhuma faca cadastrada no sistema (Estoque de Facas está vazio).', { origem: 'direto:facas' });
     return fim('🔪 ' + l.length + ' faca' + (l.length === 1 ? '' : 's') + ' cadastrada' + (l.length === 1 ? '' : 's') + (l.length > 30 ? ' (as 30 primeiras):' : ':') + '\n' + l.slice(0, 30).map((x) => '• ' + nm(x) + (x.cliente || x.cliente_nome ? ' · ' + (x.cliente || x.cliente_nome) : '') + (x.localizacao || x.local ? ' · ' + (x.localizacao || x.local) : '')).join('\n') + (l.length > 30 ? '\nPara uma faca específica: "faca <nome ou medida>".' : ''), { origem: 'direto:facas' });
   }
   // meta do mês (Financeiro)
