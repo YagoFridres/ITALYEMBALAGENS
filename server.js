@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261208143115';
-const SW_RUNTIME_VERSION = '20261208143115';
+const PATCH_RUNTIME_VERSION = '20261208143251';
+const SW_RUNTIME_VERSION = '20261208143251';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -37225,9 +37225,13 @@ async function _jvRotaPcp(perg, nn, ctx, c, fim) {
   // 08/12: "quantas OFs atrasadas/urgentes/sem papel tem na IMP 02?" → responde a contagem com os dados (não só abre a fila)
   if (L.destino && !L.nums.length && /\b(quant[ao]s?|quais|lista\w*|me (mostra|diz|passa))\b/.test(nn) && /\b(ofs?|ordens?|pedidos?|atrasad\w*|urgent\w*|sem papel|fila)\b/.test(nn) && !L.verbo) {
     const tipo = /atrasad/.test(nn) ? 'atrasada' : /urgent/.test(nn) ? 'urgente' : /sem papel/.test(nn) ? 'sem papel' : 'todas';
-    let r = await supabase.from('ofs').select('id,of,numero,status,cliNome,cliente_nome,qtd,quantidade,data_entrega,ent,dia_programacao,fluxo_maquinas,maquina_atual_index,maquina_atual,maquina,maquina_agendada,maq,urg,urgente,sem_papel,deleted_at').is('deleted_at', null).limit(5000);
-    if (r.error) r = await supabase.from('ofs').select('*').limit(5000);
-    const abertas = (r.data || []).filter((o) => !o.deleted_at && !/conclu|cancel|entreg|fatur|exclu|passou/i.test(String(o.status || '')) && _jvPcpMaqDaOf(o) === L.destino);
+    const todasOfs = [];
+    for (let p = 0; p < 30; p++) {
+      let r = await supabase.from('ofs').select('id,of,numero,status,cliNome,cliente_nome,qtd,quantidade,data_entrega,ent,dia_programacao,fluxo_maquinas,maquina_atual_index,maquina_atual,maquina,maquina_agendada,maq,urg,urgente,sem_papel,deleted_at').is('deleted_at', null).range(p * 1000, p * 1000 + 999);
+      if (r.error) r = await supabase.from('ofs').select('*').range(p * 1000, p * 1000 + 999);
+      if (r.error) throw r.error; todasOfs.push(...(r.data || [])); if (!r.data || r.data.length < 1000) break;
+    }
+    const abertas = todasOfs.filter((o) => !o.deleted_at && !/conclu|cancel|entreg|fatur|exclu|passou/i.test(String(o.status || '')) && _jvPcpMaqDaOf(o) === L.destino);
     const ent = (o) => String(o.data_entrega || o.ent || '').slice(0, 10);
     const sel = abertas.filter((o) => tipo === 'todas' ? true : tipo === 'atrasada' ? (ent(o) && ent(o) < hoje) : tipo === 'urgente' ? _jvPcpUrg(o) : !!o.sem_papel);
     c.usadas.push('pcp_contagem');
@@ -37534,6 +37538,7 @@ async function _jvSemInventarClientes(t, perg) {
 const _JV_SO_SISTEMA = 'Eu só respondo com base nos dados do sistema — e para isso não encontrei dados. Pergunte, por exemplo: "OFs atrasadas da IMP 02", "estoque de CHADC21", "OFs do cliente X", "como foi hoje?", "clientes sumidos".';
 function _jvSoDadosDoSistema(t, perg, historico, c) {
   try {
+    if (/s[oó] respondo com base nos dados do sistema/i.test(String(t))) return _JV_SO_SISTEMA; // recusa padrão (sem sugerir coisas que não existem)
     if (c && Array.isArray(c.usadas) && c.usadas.length) return t; // consultou dados de verdade
     if (c && Array.isArray(c.acoes) && c.acoes.length) return t;   // ação/tela do próprio sistema
     const ctxTxt = String(perg || '') + ' ' + JSON.stringify(historico || []) + ' ' + JSON.stringify((c && c.contexto) || {}) + ' ' + String((c && c.hoje) || '');
