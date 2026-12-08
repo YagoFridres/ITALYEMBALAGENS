@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261208104958';
-const SW_RUNTIME_VERSION = '20261208104958';
+const PATCH_RUNTIME_VERSION = '20261208142725';
+const SW_RUNTIME_VERSION = '20261208142725';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -37477,6 +37477,42 @@ async function _jvRotasConhecimento(nn, perg, ctx, c, fim, fin) {
 }
 
 // 07/12: a IA só CONVERSA — quem grava é o motor com confirmação. Se o texto da IA disser que fez/salvou/alterou algo, é mentira: troca.
+// 08/12: "clientes sumidos" responde DIRETO dos dados (a IA tinha completado a lista de cabeça)
+async function _jvRotaSumidos(perg, nn, c, fim) {
+  if (!/\bclientes?\b/.test(nn) || !/\b(sumid\w*|parad\w*|demorand\w*|sem (comprar|pedir)|nao (compra|pede|pedem|compram)\w*|deixaram de (comprar|pedir)|faz tempo que nao)\b/.test(nn)) return null;
+  const l = await _jvClientesSumidos(c.hoje);
+  if (!l.length) return fim('Nenhum cliente frequente sumido agora 👍 (regra: quem pediu 4 vezes ou mais no último ano e está há mais que o dobro do seu intervalo normal — e mais de 20 dias — sem pedir).', { origem: 'clientes_sumidos' });
+  const dt = (d) => String(d || '').slice(0, 10).split('-').reverse().join('/');
+  return fim('🔔 Clientes frequentes sumidos (' + l.length + '):\n' + l.map((x, i) => (i + 1) + '. ' + x.cliente + ' — ' + x.dias_sem_pedir + ' dias sem pedir (costuma pedir a cada ~' + x.intervalo_medio_dias + ' dias · ' + x.pedidos_12m + ' pedidos no ano · último ' + dt(x.ultimo_pedido) + ')').join('\n')
+    + '\n\nRegra: pediu 4 vezes ou mais nos últimos 12 meses e está há mais que o dobro do intervalo normal (e mais de 20 dias) sem pedir. Ordenado por quem mais pedia.', { origem: 'clientes_sumidos' });
+}
+// 08/12: trava contra cliente inventado — se a resposta da IA cita em lista nomes que não existem no sistema, avisa
+let _JV_CLI_SET = { t: 0, s: null };
+async function _jvNomesClientes() {
+  if (_JV_CLI_SET.s && Date.now() - _JV_CLI_SET.t < 10 * 60000) return _JV_CLI_SET.s;
+  const s = new Set();
+  try { (await _jlOfs()).forEach((o) => { const n = _jlNorm(o.cliNome || o.cliente_nome || ''); if (n) s.add(n); }); } catch (_) {}
+  try { const { data } = await supabase.from('clientes').select('nome,razao_social,nome_fantasia').limit(20000); (data || []).forEach((x) => [x.nome, x.razao_social, x.nome_fantasia].forEach((v) => { const n = _jlNorm(v || ''); if (n) s.add(n); })); } catch (_) {}
+  _JV_CLI_SET = { t: Date.now(), s }; return s;
+}
+async function _jvSemInventarClientes(t, perg) {
+  try {
+    if (!/\bclient/i.test(String(perg) + ' ' + String(t))) return t;
+    const linhas = String(t).split('\n').filter((l) => /^\s*(\d+[.)]|[•\-*])\s+/.test(l));
+    if (linhas.length < 2) return t;
+    const S = await _jvNomesClientes(); if (!S.size) return t;
+    const arr = [...S], falta = [];
+    linhas.forEach((l) => {
+      const nome = l.replace(/^\s*(\d+[.)]|[•\-*])\s+/, '').replace(/\*\*/g, '').split(/\s+[-–—·:|(]\s*|\s*\(/)[0].trim();
+      const k = _jlNorm(nome); if (!k || k.length < 3 || /^(of|ofs|imp|maquina|total|dia|dias)\b/.test(k)) return;
+      if (S.has(k) || arr.some((x) => x.includes(k) || (k.length > 6 && k.includes(x)))) return;
+      falta.push(nome);
+    });
+    if (!falta.length) return t;
+    console.warn('[JARVIS-IA] nomes de cliente não encontrados:', falta.slice(0, 6).join(' | '));
+    return t + '\n\n⚠️ Atenção: não encontrei no sistema ' + (falta.length === 1 ? 'este nome' : 'estes nomes') + ': ' + falta.slice(0, 10).join(', ') + '. Essa parte pode estar errada — peça de novo de forma direta que eu busco nos dados.';
+  } catch (_) { return t; }
+}
 function _jvSemFingir(t, perg) {
   const s = _jvNorm(t);
   if (/\b(pronto,? (troquei|alterei|mudei|salvei|coloquei|movi|passei|marquei|lancei|cadastrei|gravei|fiz)|(troquei|alterei|mudei|salvei|gravei|atualizei|cadastrei|lancei|marquei|movi|cancelei|exclui|conclui|transferi|reagendei|programei)\b[^.?!]{0,80}\b(of|ofs|ordem|maquina|chapa|retalho|pedido|orcamento|compra|cliente|sequencia|data|entrega|estoque)|(foi|foram) (alterad|salv|atualizad|movid|cadastrad|lancad|gravad|transferid|reagendad)\w*|ja aparece para todos)/.test(s)) {
@@ -37512,9 +37548,9 @@ async function _jarvisCerebro({ pergunta, historico, user, fin, contexto, semIA 
   // 04/12: roteamento por complexidade (CLAUDE.md): regra/consulta primeiro; IA só quando precisa — economiza o limite grátis
   const tentarIA = async () => {
     if (semIA) return null;
-    try { const nv = await _jvLLMNuvem(perg, historico, c); if (nv && nv.texto) return fim(_jvSemFingir(nv.texto, perg), { origem: 'nuvem:' + nv.origem }); } catch (e) { console.warn('[JARVIS-NUVEM] falhou:', e && e.message); }
+    try { const nv = await _jvLLMNuvem(perg, historico, c); if (nv && nv.texto) return fim(await _jvSemInventarClientes(_jvSemFingir(nv.texto, perg), perg), { origem: 'nuvem:' + nv.origem }); } catch (e) { console.warn('[JARVIS-NUVEM] falhou:', e && e.message); }
     if (cfg.url && cfg.ligado) {
-      try { const t = await _jvLLM(perg, historico, c, cfg); if (t) return fim(_jvSemFingir(t, perg), { origem: 'ia_local:' + cfg.modelo }); }
+      try { const t = await _jvLLM(perg, historico, c, cfg); if (t) return fim(await _jvSemInventarClientes(_jvSemFingir(t, perg), perg), { origem: 'ia_local:' + cfg.modelo }); }
       catch (e) { console.warn('[JARVIS-IA] indisponível, usando o motor local:', e && e.message); }
     }
     return null;
@@ -37522,6 +37558,7 @@ async function _jarvisCerebro({ pergunta, historico, user, fin, contexto, semIA 
   const complexo = !(ctx.vendas && Date.now() - (ctx.vendas.t || 0) < 15 * 60000 && /^(e |agora |so |somente |compara|separa|agrupa|divide|mostra|faz|tira|coloca)/.test(n)) && !/\b(cliche\w*|faca\w*|comiss\w*)\b/.test(n) && (/\b(por que|porque|pq|sugere|sugest\w*|recomend\w*|aconselh\w*|o que (eu )?(devo|posso|deveria|faco|fazer|voce acha)|como (melhorar|resolver|reduzir|aumentar|evitar|organizar|priorizar|posso|devo)|explic\w*|analis\w*|avali\w*|diferenca|vale a pena|estrategi\w*|opiniao|planej\w*|plano de|tendencia|causa|motivo|ideia|ideias|melhor forma|melhor jeito|prioriz\w*|perfil|curva abc|abc|caiu|cairam|cresceu|subiu|aumentou|diminuiu|sumid\w*|queda|amostras?|inconformidad\w*|laudos?|perdas?|perdid\w*|aparas|facas?|cliches?|cotac\w*|visitas?|apontament\w*|gargalo|capacidade|meta|metas|vao atrasar|vai atrasar|em risco|simul\w*|melhor ordem|sumid\w*|compras atrasad\w*|ritmo)\b/.test(n) || (/\bcompar\w*\b/.test(n) && /\b(com|e|x|versus)\b/.test(n) && !/\bmes passado\b|\bmes anterior\b/.test(n)) || n.split(' ').length > 18);
   // 07/12: PCP (máquina / dia / entrega / urgência / sequência das OFs) — regra antes de qualquer IA
   try { const rfd = await _jvRotaFechamento(perg, _jlNorm(perg), c, fim); if (rfd) return rfd; } catch (e) { console.warn('[JARVIS-FECHAMENTO]', e && e.message); }
+  try { const rsu = await _jvRotaSumidos(perg, _jlNorm(perg), c, fim); if (rsu) return rsu; } catch (e) { console.warn('[JARVIS-SUMIDOS]', e && e.message); }
   try { const rch = await _jvRotaChapas(perg, _jlNorm(perg), ctx, c, fim); if (rch) return rch; } catch (e) { console.warn('[JARVIS-CHAPAS]', e && e.message); }
   try { const rp = await _jvRotaPcp(perg, _jlNorm(perg), ctx, c, fim); if (rp) return rp; } catch (e) { console.warn('[JARVIS-PCP]', e && e.message); }
   if (complexo) { const ia = await tentarIA(); if (ia) return ia; }
