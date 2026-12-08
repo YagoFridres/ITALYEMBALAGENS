@@ -88653,16 +88653,17 @@ window.__perTxt = function (p) {
     var tudo = function () { var out = []; maqs.forEach(function (m) { var f = api.fila(m) || [], cont = {}, totDia = {}; f.forEach(function (o) { var d = String(api.diaDe(o) || '').slice(0, 10); totDia[d] = (totDia[d] || 0) + 1; }); f.forEach(function (o, i) { var d = String(api.diaDe(o) || '').slice(0, 10); cont[d] = (cont[d] || 0) + 1; out.push({ o: o, maq: m, dia: d, posDia: cont[d], totDia: totDia[d], posFila: i + 1, totFila: f.length }); }); }); return out; };
     var nf = function (v) { return (Number(v) || 0).toLocaleString('pt-BR'); };
     var dsem = function (iso) { return ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][new Date(iso + 'T12:00:00').getDay()]; };
-    var dtx = function (iso) { return iso ? pcpFmt(iso) + ' (' + dsem(iso) + ')' : '—'; };
+    var anoAt = hoje.slice(0, 4), fmtA = function (iso) { return iso ? pcpFmt(iso) + (String(iso).slice(0, 4) !== anoAt ? '/' + String(iso).slice(0, 4) : '') : '—'; };
+    var dtx = function (iso) { return iso ? fmtA(iso) + ' (' + dsem(iso) + ')' : '—'; };
     var ent = function (o) { return String(o.data_entrega || o.ent || '').slice(0, 10); };
     var flags = function (o) { return ((o.urgente === true || o.urg === true || o.urg === 'true') ? ' · 🔥 urgente' : '') + (ent(o) && ent(o) < hoje ? ' · ⚠️ atrasada' : '') + (o.sem_papel ? ' · 🟨 sem papel' : ''); };
-    var linha = function (x, comMaq) { return '• ' + x.posDia + 'º OF ' + pcpNum(x.o) + ' · ' + String(x.o.cliNome || x.o.cliente || '—').slice(0, 30) + ' · ' + nf(x.o.qtd) + ' cx' + (comMaq ? ' · ' + x.maq + ' ' + dtx(x.dia) : '') + ' · entrega ' + (ent(x.o) ? pcpFmt(ent(x.o)) : '—') + flags(x.o); };
+    var linha = function (x, comMaq) { return '• ' + x.posDia + 'º OF ' + pcpNum(x.o) + ' · ' + String(x.o.cliNome || x.o.cliente || '—').slice(0, 30) + ' · ' + nf(x.o.qtd) + ' cx' + (comMaq ? ' · ' + x.maq + ' ' + dtx(x.dia) : '') + ' · entrega ' + fmtA(ent(x.o)) + flags(x.o); };
     var pronto = Promise.resolve(typeof api.pronto === 'function' ? api.pronto() : null);
     // 1) onde está / quando vai ser feita / posição de uma OF
     if (nums.length && /\b(onde|qual maquina|que maquina|em que|posicao|lugar|quando|que dia|qual dia|vai ser feita|vai rodar|vai ser produzida|previsao|fila|esta na|ta na|ordem|sequencia|programad\w*|agendad\w*)\b/.test(n)) return pronto.then(function () {
       var T = tudo(); return nums.map(function (num) {
         var x = T.filter(function (y) { return pcpNum(y.o) === num; })[0];
-        if (x) return '📍 OF ' + num + ' · ' + (x.o.cliNome || '—') + ' · ' + nf(x.o.qtd) + ' cx\n• Máquina: ' + x.maq + '\n• Dia: ' + dtx(x.dia) + ' — ' + x.posDia + 'º de ' + x.totDia + ' no dia\n• Na fila toda da máquina: ' + x.posFila + 'º de ' + x.totFila + '\n• Entrega: ' + (ent(x.o) ? pcpFmt(ent(x.o)) : '—') + flags(x.o);
+        if (x) return '📍 OF ' + num + ' · ' + (x.o.cliNome || '—') + ' · ' + nf(x.o.qtd) + ' cx\n• Máquina: ' + x.maq + '\n• Dia: ' + dtx(x.dia) + ' — ' + x.posDia + 'º de ' + x.totDia + ' no dia\n• Na fila toda da máquina: ' + x.posFila + 'º de ' + x.totFila + '\n• Entrega: ' + fmtA(ent(x.o)) + flags(x.o);
         var o = (window.OFs || []).filter(function (z) { return String(z.of) === num && !z.deleted_at; })[0];
         if (!o) return '❓ Não achei a OF ' + num + ' no sistema.';
         if (/conclu|cancel/i.test(String(o.status || ''))) return '📍 OF ' + num + ' · ' + (o.cliNome || '—') + ' está ' + String(o.status).toLowerCase() + ' — não está mais na fila das máquinas.';
@@ -88713,7 +88714,7 @@ window.__perTxt = function (p) {
       var ids = {}; tudo().forEach(function (x) { ids[x.o.id] = 1; });
       var l = (window.OFs || []).filter(function (o) { return !o.deleted_at && !/conclu|cancel|passou/i.test(String(o.status || '')) && !ids[o.id]; });
       if (!l.length) return '✅ Todas as OFs em aberto estão em alguma fila de máquina.';
-      return '📋 OFs em aberto fora das filas do OFs por Máquina: ' + l.length + '\n' + l.slice(0, 60).map(function (o) { return '• OF ' + pcpNum(o) + ' · ' + (o.cliNome || '—') + ' · ' + nf(o.qtd) + ' cx · ' + (o.status || '—') + ' · entrega ' + (ent(o) ? pcpFmt(ent(o)) : '—'); }).join('\n');
+      return '📋 OFs em aberto fora das filas do OFs por Máquina: ' + l.length + '\n' + l.slice(0, 60).map(function (o) { return '• OF ' + pcpNum(o) + ' · ' + (o.cliNome || '—') + ' · ' + nf(o.qtd) + ' cx · ' + (o.status || '—') + ' · entrega ' + fmtA(ent(o)); }).join('\n');
     });
     return null;
   }
