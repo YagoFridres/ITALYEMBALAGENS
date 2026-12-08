@@ -89138,7 +89138,8 @@ window.__perTxt = function (p) {
       txt.split(/\n+/).forEach(function (ln) {
         var s = ln.replace(/[|]/g, ' ');
         var mq = s.match(/\b(?:imp(?:ressora)?|m[aá]q(?:uina)?)\.?\s*0?([1-5])\b/i); if (mq) mAnt = 'IMP 0' + mq[1]; else if (/riscador/i.test(s)) mAnt = 'Riscador'; else if (/rotativa|corte\s*e?\s*vinco/i.test(s)) mAnt = 'CORTE VINCO ROTATIVA';
-        var md = s.match(/\b(\d{1,2})\s*[\/.-]\s*(\d{1,2})(?:\s*[\/.-]\s*(\d{2,4}))?\b/); if (md && Number(md[2]) >= 1 && Number(md[2]) <= 12) dAnt = iso(md[1], md[2], md[3]);
+        var sd = s.replace(/\b(?:imp(?:ressora)?|m[aá]q(?:uina)?)\.?\s*0?\d\b/gi, ' ');
+        var md = sd.match(/\b(\d{1,2})\s*[\/.]\s*(\d{1,2})(?:\s*[\/.]\s*(\d{2,4}))?\b/) || sd.match(/\b(\d{1,2})-(\d{1,2})(?:-(\d{2,4}))?\b/); if (md && Number(md[2]) >= 1 && Number(md[2]) <= 12) dAnt = iso(md[1], md[2], md[3]);
         var limpo = s.replace(/\b\d{1,2}\s*[\/.-]\s*\d{1,2}(?:\s*[\/.-]\s*\d{2,4})?\b/g, ' ').replace(/\b(?:imp(?:ressora)?|m[aá]q(?:uina)?)\.?\s*0?\d\b/gi, ' ');
         (limpo.match(/\b\d{3,6}\b/g) || []).forEach(function (n) {
           if (vistos[n]) return;
