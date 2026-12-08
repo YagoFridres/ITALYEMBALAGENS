@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261208151215';
-const SW_RUNTIME_VERSION = '20261208151215';
+const PATCH_RUNTIME_VERSION = '20261208151425';
+const SW_RUNTIME_VERSION = '20261208151425';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -37780,7 +37780,7 @@ async function _jarvisCerebro({ pergunta, historico, user, fin, contexto, semIA 
   const segue = /^(e|e as|e os|e quantas|e quais|e da|e do|e na|e no|dessas|destas|delas|daquelas|agora|so|somente|apenas|mas)\b/.test(nn) || /\b(delas|dessas|destas|desses|deles)\b/.test(nn);
   { const rk = await _jvRotasConhecimento(nn, perg, ctx, c, fim, fin); if (rk) return rk; }
   // 04/12: produção (caixas feitas / por máquina / por período)
-  if ((/\b(feit[ao]s?|fizemos|fez|produz\w*|produc\w*|fabricad\w*|fabricamos|fabricou|rodou|rodaram|rodamos|passaram|concluiu|concluimos|concluiram)\b/.test(nn) || (ctx.tema === 'producao' && segue)) && /\b(caixas?|quant\w*|quanto|total|mais|menos|ranking|maquinas?|imp|cv|cola|corte|vinco|ofs?)\b/.test(nn) && !/\b(em aberto|abertas?|pendentes?|atrasad\w*|vend\w*|fatur\w*|perd\w*)\b/.test(nn)) {
+  if ((/\b(feit[ao]s?|fizemos|fez|produz\w*|produc\w*|fabricad\w*|fabricamos|fabricou|rodou|rodaram|rodamos|passaram|concluiu|concluimos|concluiram)\b/.test(nn) || (ctx.tema === 'producao' && segue)) && /\b(caixas?|quant\w*|quanto|total|mais|menos|ranking|maquinas?|imp|cv|cola|corte|vinco|ofs?)\b/.test(nn) && !/\b(em aberto|abertas?|pendentes?|atrasad\w*|vend\w*|fatur\w*|perd\w*)\b/.test(nn) && !(/\b(ofs?|ordens?)\s+(em producao|produzindo)\b/.test(nn) && /\b(da|do|de|cliente)\s+[a-z0-9]{3,}/.test(nn))) { // 08/12: "OFs em produção da X" é lista do cliente
     const f = _jvLerFiltros(nn, hoje); const per = _jvPeriodoTxt(nn, hoje) || (ctx.tema === 'producao' && ctx.per) || { de: hoje.slice(0, 7) + '-01', ate: hoje, rot: 'neste mês' };
     const a = { de: per.de, ate: per.ate, maquina: f.maquina || (segue && ctx.tema === 'producao' && ctx.prodMaq) || null, empresa: f.empresa, cliente: f.cliente, mais: /\b(mais|melhor|maior)\b/.test(nn) && /\bmaquina\b/.test(nn) };
     c.usadas.push('producao'); const r = await _jvProducao(a, hoje); ctx.tema = 'producao'; ctx.per = per; ctx.prodMaq = a.maquina;
@@ -37854,20 +37854,25 @@ async function _jarvisCerebro({ pergunta, historico, user, fin, contexto, semIA 
     return fim(t, { acoes: [{ tipo: 'abrir_tela', pagina: 'relatorios' }] });
   }
   // 4) OFs com memória de contexto ("e quantas da Cartoeste?", "e quais atrasadas?", "compare com o mês passado")
-  const falaOf = /\b(ofs?|ordens?|ordem de fabricacao|pedidos)\b/.test(nn) && !/\bof\s*\d/.test(nn);
+  const STATUS_RE = /\b(canceladas?|cancelad\w*|concluidas?|conclu\w*|atrasadas?|abertas?|em aberto|urgentes?|em producao|pendentes?|finalizadas?|feitas|prontas)\b/;
+  const falaOf = (/\b(ofs?|ordens?|ordem de fabricacao|pedidos)\b/.test(nn) || (/\b(so|somente|apenas)\s+(as|os)\b/.test(nn) && STATUS_RE.test(nn) && /\b(da|do|de|cliente)\s+\w/.test(nn))) && !/\bof\s*\d/.test(nn);
   const f0 = _jvLerFiltros(nn, hoje);
-  if (falaOf && !f0.cliente) { const cl = await _jvClienteNaFrase(nn); if (cl) f0.cliente = cl; }
-  // 08/12: nome curto no fim da frase ("OFs concluídas da OXN") — só aceita se existir esse cliente no sistema
-  if (falaOf && !f0.cliente) {
+  // 08/12: 1º tenta o nome EXATO no fim da frase ("OFs concluídas da OXN") — só vale se esse cliente existir no sistema
+  let clienteExato = false;
+  if (falaOf) {
     const mt = nn.match(/\b(?:da|do|de|dos|das|cliente)\s+(?:cliente\s+)?([a-z0-9][a-z0-9 &.-]{1,40}?)\s*\??$/);
     if (mt && !/^(imp|maquina|riscador|rotativa|hoje|ontem|amanha|semana|mes|ano|cartoeste|italy|oestepack|vendedor)\b/.test(mt[1])) {
       const cand = mt[1].trim(), S = await _jvNomesClientes();
-      if (S.has(cand) || [...S].some((x) => x.startsWith(cand + ' '))) f0.cliente = cand;
+      if (S.has(cand) || [...S].some((x) => x.startsWith(cand + ' '))) { f0.cliente = cand; clienteExato = true; }
     }
   }
+  // depois a busca aproximada — sem as palavras de situação (senão "canceladas" vira o cliente "CADASTRO CANCELADO")
+  const nnSemStatus = nn.replace(new RegExp(STATUS_RE.source, 'g'), ' ').replace(/\s+/g, ' ').trim();
+  if (falaOf && !f0.cliente) { const cl = await _jvClienteNaFrase(nnSemStatus); if (cl) f0.cliente = cl; }
   // 07/12: o nome cortado da frase ("brq foods e") vira o nome do cadastro
-  if (falaOf && f0.cliente) f0.cliente = String(f0.cliente).replace(/\s+(e|em|que|de|da|do|das|dos|na|no|nas|nos|com|para|pra|qual|quais|onde|estao|esta)(\s.*)?$/i, '').trim() || f0.cliente;
-  if (falaOf && f0.cliente) { try { const rv = await _jvResolverCliente(f0.cliente, { min: 0.5 }); if (rv && rv.nome) f0.cliente = rv.nome; else { const rv2 = await _jvResolverCliente(perg, { min: 0.6 }); if (rv2 && rv2.nome) f0.cliente = rv2.nome; } } catch (_) {} }
+  if (falaOf && f0.cliente && !clienteExato) f0.cliente = String(f0.cliente).replace(/\s+(e|em|que|de|da|do|das|dos|na|no|nas|nos|com|para|pra|qual|quais|onde|estao|esta)(\s.*)?$/i, '').trim() || f0.cliente;
+  if (falaOf && f0.cliente && !clienteExato && !STATUS_RE.test(_jlNorm(f0.cliente))) { try { const rv = await _jvResolverCliente(f0.cliente, { min: 0.5 }); if (rv && rv.nome) f0.cliente = rv.nome; else { const rv2 = await _jvResolverCliente(nnSemStatus, { min: 0.6 }); if (rv2 && rv2.nome) f0.cliente = rv2.nome; } } catch (_) {} }
+  if (f0.cliente && STATUS_RE.test(_jlNorm(f0.cliente))) delete f0.cliente;
   // 05/12: "quantas OFs tem a Ripke?" sem dizer a situação → separa em aberto / atrasadas / concluídas / canceladas
   if (falaOf && f0.cliente && !f0.de) { // 08/12: cliente dito na frase manda (mesmo com "só as…")
     const r = await _jvOfsCliente(f0.cliente, c); c.usadas.push('ofs_do_cliente'); ctx.cliente = f0.cliente; ctx.tema = 'ofs'; ctx.f = { situacao: 'aberta', cliente: f0.cliente };
