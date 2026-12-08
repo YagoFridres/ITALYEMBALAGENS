@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261208145947';
-const SW_RUNTIME_VERSION = '20261208145947';
+const PATCH_RUNTIME_VERSION = '20261208150122';
+const SW_RUNTIME_VERSION = '20261208150122';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -37618,10 +37618,12 @@ async function _jvRotaDireta(perg, nn, c, fim) {
   // vendedor de um cliente
   m = nn.match(/\bvendedor(?:a)?\s+(?:do|da|de|dos|das)\s+(?:cliente\s+)?(.+?)\s*\??$/) || nn.match(/\bquem (?:e|eh) (?:o|a) vendedor\w* (?:do|da|de)\s+(?:cliente\s+)?(.+?)\s*\??$/);
   if (m && !/\bofs?\b/.test(nn)) {
-    const rv = await _jvResolverCliente(m[1], { min: 0.5 }).catch(() => null);
-    if (!rv || !rv.nome) return fim('Não achei o cliente "' + m[1] + '" no cadastro.', { origem: 'direto:vendedor_cliente' });
-    const cl = (await supabase.from('clientes').select('*').ilike('nome', rv.nome).limit(1)).data;
-    const x = (cl && cl[0]) || null; let vend = '';
+    const termo = String(m[1]).replace(/[%_,()]/g, ' ').trim();
+    let rv = await _jvResolverCliente(termo, { min: 0.5 }).catch(() => null), x = null;
+    if (rv && rv.nome) x = ((await supabase.from('clientes').select('*').ilike('nome', rv.nome).limit(1)).data || [])[0] || null;
+    if (!x) { const cand = ((await supabase.from('clientes').select('*').or('nome.ilike.%' + termo + '%,fantasia.ilike.%' + termo + '%').limit(5)).data || []); x = cand[0] || null; if (x) rv = { nome: x.nome }; }
+    if (!x) return fim('Não achei o cliente "' + termo + '" no cadastro.', { origem: 'direto:vendedor_cliente' });
+    let vend = '';
     if (x && x.vendedor_id) { const v = (await supabase.from('vendedores').select('nome').eq('id', x.vendedor_id).maybeSingle()).data; vend = v && v.nome; }
     if (!vend && x && x.rep) vend = x.rep;
     return fim(vend ? '👤 O vendedor do cliente ' + rv.nome + ' é ' + vend + '.' : 'O cliente ' + rv.nome + ' não tem vendedor informado no cadastro.', { origem: 'direto:vendedor_cliente' });
@@ -37641,7 +37643,7 @@ async function _jvRotaDireta(perg, nn, c, fim) {
   const cad = [[/\btipos? de caixa\b/, 'tipos_caixa', 'nome', '📦 Tipos de caixa'], [/\bcores?( de impressao)?\b/, 'cores_impressao', 'nome', '🎨 Cores de impressão'], [/\bgramaturas?\b/, 'gramaturas', 'nome', '📄 Gramaturas']];
   for (const [re, tab, col, tit] of cad) {
     if (re.test(nn) && /\b(quais|quantas|quantos|lista\w*|cadastrad\w*|temos|todas|todos)\b/.test(nn) && !/\b(of|ofs)\b/.test(nn)) {
-      const l = (await _jvTodas(tab, '*')).filter((x) => x.ativo !== false).sort((a, b) => String(a[col]).localeCompare(String(b[col])));
+      const vistos = new Set(), l = (await _jvTodas(tab, '*')).filter((x) => x.ativo !== false).filter((x) => { const k = _jlNorm(x[col] || ''); if (!k || vistos.has(k)) return false; vistos.add(k); return true; }).sort((a, b) => String(a[col]).localeCompare(String(b[col])));
       return fim(tit + ' cadastrad' + (tab === 'tipos_caixa' ? 'os' : 'as') + ': ' + l.length + '\n' + l.slice(0, 80).map((x) => '• ' + x[col]).join('\n') + (l.length > 80 ? '\n… e mais ' + (l.length - 80) : ''), { origem: 'direto:' + tab });
     }
   }
