@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261208155004';
-const SW_RUNTIME_VERSION = '20261208155004';
+const PATCH_RUNTIME_VERSION = '20261208155336';
+const SW_RUNTIME_VERSION = '20261208155336';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36807,7 +36807,10 @@ function _jvTxtOrc(r, a) {
 async function _jvOfsDoCliente(cliente) {
   const all = await _jlOfs(), alvo = _jlNorm(cliente || '');
   const ex = all.filter((o) => _jlNorm(o.cliNome || o.cliente_nome || '') === alvo);
-  return ex.length ? ex : all.filter((o) => _jvMatchTexto([o.cliNome, o.cliente_nome], cliente));
+  if (ex.length) return ex;
+  const ini = all.filter((o) => _jlNorm(o.cliNome || o.cliente_nome || '').startsWith(alvo + ' '));
+  if (ini.length && new Set(ini.map((o) => _jlNorm(o.cliNome || o.cliente_nome || ''))).size === 1) return ini;
+  return all.filter((o) => _jvMatchTexto([o.cliNome, o.cliente_nome], cliente));
 }
 async function _jvOfsCliente(cliente, c) {
   const l = await _jvOfsDoCliente(cliente); const hoje = c.hoje, cont = { aberta: 0, atrasada: 0, concluida: 0, cancelada: 0 };
@@ -37630,7 +37633,7 @@ async function _jvRotaDireta(perg, nn, c, fim) {
   }
   // clientes de um vendedor
   { const mv = nn.match(/\bclientes\s+(?:do|da|de)\s+(?:vendedor[a]?\s+)?([a-z]{3,})/) || nn.match(/\bvendedor[a]?\s+([a-z]{3,})\b.*\bclientes\b/);
-    if (mv && /\bclientes\b/.test(nn)) { const vs = await _jvTodas('vendedores', '*'); const v = vs.find((x) => _jlNorm(x.nome || '').split(' ').includes(mv[1]) || _jlNorm(x.nome || '').startsWith(mv[1]));
+    if (mv && /\bclientes\b/.test(nn) && !/^(mes|ano|semana|dia|hoje|ontem|sistema|cadastro|italy|cartoeste|oestepack|estado|cidade|interior)$/.test(mv[1]) && !/\b(maiores|melhores|mais|ranking|top)\b/.test(nn)) { const vs = await _jvTodas('vendedores', '*'); const v = vs.find((x) => _jlNorm(x.nome || '').split(' ').includes(mv[1]) || _jlNorm(x.nome || '').startsWith(mv[1]));
       if (v) { const cl = (await _jvTodas('clientes', 'id,nome,cidade,vendedor_id,rep,ativo')).filter((x) => String(x.vendedor_id || '') === String(v.id) || (_jlNorm(x.rep || '') && _jlNorm(x.rep || '').includes(_jlNorm(v.nome).split(' ')[0])));
         const ofs = await _jlOfs(); const ab = {}; ofs.forEach((o) => { if (!o.deleted_at && !/conclu|cancel/i.test(String(o.status || ''))) ab[o.cliNome] = (ab[o.cliNome] || 0) + 1; });
         cl.sort((a, b) => (ab[b.nome] || 0) - (ab[a.nome] || 0) || String(a.nome).localeCompare(String(b.nome)));

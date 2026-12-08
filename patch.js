@@ -88637,7 +88637,41 @@ window.__perTxt = function (p) {
     var vt = null; if (S.conversa) { estadoVoz('processando'); vt = setTimeout(function () { if (S.enviando || S.conversa) estadoVoz('consultando'); }, 700); }
     ativ('Consultando o sistema: “' + q + '”', 'run');
     return window.apiFetch('/api/assistente', { method: 'POST', body: { pergunta: q, historico: historico, modo: 'normal', origem: 'jarvis2', fin: !!S.fin, contexto: contextoTela() } })
-      .then(function (r) { clearTimeout(vt); return r.json().then(function (j) { var fs = (j && j.ferramentas) || []; ativ(fs.length ? 'Usei: ' + fs.join(', ') : 'Respondi pelo motor do sistema' + (j && j.origem_ia ? ' (' + j.origem_ia + ')' : ''), 'ok'); if (j && j.precisa_senha) ativ('Pediu a senha do Financeiro', 'aviso'); return j; }); }, function (e) { clearTimeout(vt); if (S.conversa) estadoVoz('desconectado'); throw e; });
+      .then(function (r) { clearTimeout(vt); return r.json().then(function (j) { var fs = (j && j.ferramentas) || []; ativ(fs.length ? 'Usei: ' + fs.join(', ') : 'Respondi pelo motor do sistema' + (j && j.origem_ia ? ' (' + j.origem_ia + ')' : ''), 'ok'); if (j && j.precisa_senha) ativ('Pediu a senha do Financeiro', 'aviso'); return filaDaTela(j); }); }, function (e) { clearTimeout(vt); if (S.conversa) estadoVoz('desconectado'); throw e; });
+  }
+  // 08/12: fila / programado do dia — refaz a resposta com a MESMA conta da tela OFs por Máquina (dia pelo roteiro de entregas + sequência salva)
+  var _filaApoioEm = 0;
+  function filaDaTela(j) {
+    try {
+      var A = window.dsOfmaqApi, orig = j && j.origem_ia;
+      if (!A || typeof A.fila !== 'function' || (orig !== 'direto:fila_maquina' && orig !== 'direto:programado')) return j;
+      var prep = (Date.now() - _filaApoioEm > 120000 && typeof A.carregar === 'function') ? Promise.resolve(A.carregar()).then(function () { _filaApoioEm = Date.now(); }) : Promise.resolve();
+      return prep.then(function () {
+        var hoje = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+        var dtf = function (d) { return String(d || '').slice(0, 10).split('-').reverse().join('/'); };
+        var nf = function (v) { return (Number(v) || 0).toLocaleString('pt-BR'); };
+        var ent = function (o) { return String(o.data_entrega || o.ent || '').slice(0, 10); };
+        var dia = function (o) { try { return String(A.diaDe(o) || '').slice(0, 10); } catch (_) { return ''; } };
+        var linha = function (o, i) { var u = o.urgente === true || o.urg === true || o.urg === 'true'; var at = ent(o) && ent(o) < hoje; return '• ' + (i + 1) + 'º OF ' + o.of + ' · ' + String(o.cliNome || o.cliente || '—').slice(0, 30) + ' · ' + nf(o.qtd) + ' cx · entrega ' + (dtf(ent(o)) || '—') + (u ? ' · 🔥 urgente' : '') + (at ? ' · ⚠️ atrasada' : '') + (o.sem_papel ? ' · 🟨 sem papel' : ''); };
+        var maqs = (A.maquinas() || []).map(function (m) { return typeof m === 'object' ? (m.nome || m.col || '') : m; });
+        var acha = function (nome) { var n = String(nome || '').toLowerCase(); return maqs.filter(function (m) { return String(m).toLowerCase() === n; })[0] || nome; };
+        if (orig === 'direto:fila_maquina') {
+          var ac = (j.acoes_tela || []).filter(function (x) { return x && x.tipo === 'fila_maq_of'; })[0]; if (!ac) return j;
+          var maq = acha(ac.maquina), d0 = ac.dia || null;
+          var f = (A.fila(maq) || []).filter(function (o) { return !d0 || dia(o) === d0; }); if (!f.length) return j;
+          var grupos = [], porDia = {}; f.forEach(function (o) { var d = dia(o); if (!porDia[d]) { porDia[d] = []; grupos.push(d); } porDia[d].push(o); });
+          var L = ['📋 Fila da ' + maq + (d0 ? ' para ' + dtf(d0) : '') + ': ' + f.length + ' OF' + (f.length > 1 ? 's' : '') + ' em aberto · ' + nf(f.reduce(function (s, o) { return s + (Number(o.qtd) || 0); }, 0)) + ' cx (igual à tela OFs por Máquina)'], n = 0;
+          grupos.forEach(function (d) { var it = porDia[d]; if (n >= 90) return; L.push('📅 ' + dtf(d) + ' — ' + it.length + ' OF' + (it.length > 1 ? 's' : '') + ' · ' + nf(it.reduce(function (s, o) { return s + (Number(o.qtd) || 0); }, 0)) + ' cx'); it.forEach(function (o, i) { if (n++ < 90) L.push(linha(o, i)); }); });
+          if (f.length > 90) L.push('… e mais ' + (f.length - 90) + ' (abri a tela com a fila toda)');
+          j.resposta = L.join('\n'); return j;
+        }
+        var m = String(j.resposta || '').match(/Programado para (\d{2})\/(\d{2})\/(\d{4})/) || String(j.resposta || '').match(/Nada programado para (\d{2})\/(\d{2})\/(\d{4})/); if (!m) return j;
+        var alvo = m[3] + '-' + m[2] + '-' + m[1], L2 = [], tot = 0, cx = 0;
+        maqs.forEach(function (mq) { var f2 = (A.fila(mq) || []).filter(function (o) { return dia(o) === alvo; }); if (!f2.length) return; tot += f2.length; var q = f2.reduce(function (s, o) { return s + (Number(o.qtd) || 0); }, 0); cx += q; L2.push('🏭 ' + mq + ' — ' + f2.length + ' OF' + (f2.length > 1 ? 's' : '') + ' · ' + nf(q) + ' cx'); f2.slice(0, 20).forEach(function (o, i) { L2.push(linha(o, i)); }); if (f2.length > 20) L2.push('  … e mais ' + (f2.length - 20)); });
+        j.resposta = tot ? '📅 Programado para ' + dtf(alvo) + ': ' + tot + ' OFs · ' + nf(cx) + ' cx (igual à tela OFs por Máquina)\n' + L2.join('\n') : '📅 Nada programado para ' + dtf(alvo) + ' na tela OFs por Máquina.';
+        return j;
+      }).catch(function () { return j; });
+    } catch (_) { return j; }
   }
   // em qual tela o usuário está e qual OF está aberta ("essa OF")
   function contextoTela() {
