@@ -73595,10 +73595,11 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
         var e = entOf(o);
         return '<li class="' + (i === 0 && !bq ? 'op-prox' : '') + (urg(o) ? ' op-urg' : '') + '"><div class="op-li-txt"><b>OF ' + esc(numOf(o)) + '</b>' + (urg(o) ? ' <span class="dom-tag t-red">Urgente</span>' : '') + '<span>' + esc(cliOf(o)) + ' · ' + esc(prodOf(o)) + '</span><small>' + qtdOf(o).toLocaleString('pt-BR') + ' caixas · entrega ' + fmtData(e) + ' · previsto ' + fmtMin(minutosPrevistos(o, m)) + '</small></div>'
           + (s ? '' : '<button type="button" class="op-btn op-ini" data-o="iniciar" data-id="' + esc(o.id) + '">Iniciar</button>') + '</li>';
-      }).join('') + '</ol>' + (bq && outras.length ? '<h2 class="op-h2">Em outras máquinas <small>' + outras.length + '</small></h2><ol class="op-fila op-outras">' + outras.map(function (x) { return '<li class="' + (urg(x.o) ? 'op-urg' : '') + '"><div class="op-li-txt"><b>OF ' + esc(numOf(x.o)) + '</b> <span class="dom-tag">' + esc(x.m) + '</span><span>' + esc(cliOf(x.o)) + ' · ' + esc(prodOf(x.o)) + '</span><small>' + qtdOf(x.o).toLocaleString('pt-BR') + ' caixas · está na fila da ' + esc(x.m) + ' — peça ao PCP para passar para esta máquina</small></div></li>'; }).join('') + '</ol>' : '') + (fila.length ? '' : '<div class="dom-vazio">' + (bq ? 'Nenhuma OF desta máquina com “' + esc(E.opBusca) + '”.' : (E.opTodos ? 'Fila vazia.' : 'Nada programado para hoje nesta máquina.' + (restam ? ' Toque em "Ver próximos dias" para ver as ' + restam + ' seguintes.' : ''))) + '</div>') + '</div>';
+      }).join('') + '</ol>' + (bq && outras.length ? '<h2 class="op-h2">Em outras máquinas <small>' + outras.length + '</small></h2><ol class="op-fila op-outras">' + outras.map(function (x) { return '<li class="' + (urg(x.o) ? 'op-urg' : '') + '"><div class="op-li-txt"><b>OF ' + esc(numOf(x.o)) + '</b> <span class="dom-tag">' + esc(x.m) + '</span><span>' + esc(cliOf(x.o)) + ' · ' + esc(prodOf(x.o)) + '</span><small>' + qtdOf(x.o).toLocaleString('pt-BR') + ' caixas · está na fila da ' + esc(x.m) + '</small></div>' + (s ? '<small class="op-puxa-obs">Finalize a OF atual para puxar esta</small>' : '<button type="button" class="op-btn op-ini op-puxa" data-o="puxar" data-id="' + esc(x.o.id) + '" data-de="' + esc(x.m) + '">Puxar para a ' + esc(m) + ' e iniciar</button>') + '</li>'; }).join('') + '</ol>' : '') + (fila.length ? '' : '<div class="dom-vazio">' + (bq ? 'Nenhuma OF desta máquina com “' + esc(E.opBusca) + '”.' : (E.opTodos ? 'Fila vazia.' : 'Nada programado para hoje nesta máquina.' + (restam ? ' Toque em "Ver próximos dias" para ver as ' + restam + ' seguintes.' : ''))) + '</div>') + '</div>';
     // mantém o cursor na busca enquanto digita
     if (!op.__opBusca) { op.__opBusca = true; op.addEventListener('input', function (e) { var t = e.target; if (!t || !t.hasAttribute || !t.hasAttribute('data-op-busca')) return; clearTimeout(op.__tb); op.__tb = setTimeout(function () { E.opBusca = t.value; renderOp(); var n2 = op.querySelector('[data-op-busca]'); if (n2) { n2.focus(); try { n2.setSelectionRange(n2.value.length, n2.value.length); } catch (_) {} } }, 200); }); }
   }
+  (function () { if (document.getElementById('op-puxa-css')) return; var st = document.createElement('style'); st.id = 'op-puxa-css'; st.textContent = '.op-outras li{flex-wrap:wrap}.op-outras .op-puxa{white-space:normal;line-height:1.2;max-width:240px}.op-puxa-obs{color:var(--text3,#8b8b92);font-size:12px}@media(max-width:640px){.op-outras .op-puxa{max-width:none;width:100%}}'; document.head.appendChild(st); })();
   function cliqueOp(ev) {
     var b = ev.target.closest('[data-o]'); if (!b) return;
     var a = b.getAttribute('data-o');
@@ -73612,6 +73613,23 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       req('POST', '/api/operador/iniciar', { of_id: b.getAttribute('data-id'), maquina: E.opMaq })
         .then(function (s) { E.sessoes.push(s); var o = ofsBase().find(function (x) { return x.id === s.of_id; }); if (o) o.status = 'Em produção'; toast('OF ' + s.of_numero + ' em produção'); renderOp(); recarregarOfs(); })
         .catch(function (e) { toast('Não foi possível iniciar: ' + e.message, 'var(--red)'); renderOp(); });
+      return;
+    }
+    // 08/12: puxar uma OF que está na fila de OUTRA máquina para esta e já iniciar (o PCP vê a troca na hora)
+    if (a === 'puxar') {
+      var idP = b.getAttribute('data-id'), deM = b.getAttribute('data-de'), paraM = E.opMaq, oP = ofsBase().find(function (x) { return x.id === idP; });
+      if (!oP || !paraM) return;
+      if (!window.confirm('Passar a OF ' + numOf(oP) + ' da ' + deM + ' para a ' + paraM + ' e iniciar agora?\n\nEla sai da fila da ' + deM + ' e o PCP vê a troca na hora.')) return;
+      b.disabled = true; b.textContent = 'Passando para a ' + paraM + '…';
+      var arrP = function (v) { if (Array.isArray(v)) return v; if (typeof v === 'string') { try { var j = JSON.parse(v); if (Array.isArray(j)) return j; } catch (_) {} return v.trim() ? [v.trim()] : []; } return []; };
+      var fl = arrP(oP.fluxo_maquinas != null ? oP.fluxo_maquinas : oP.maq), i0 = Math.trunc(Number(oP.maquina_atual_index) || 0), idx = fl.length ? Math.max(0, Math.min(i0, fl.length - 1)) : 0;
+      var flNovo = (fl.length ? fl.slice() : [paraM]).map(function (it, p) { return p !== idx ? it : (it && typeof it === 'object' ? Object.assign({}, it, { nome: paraM, maquina: paraM, name: paraM }) : paraM); });
+      var patchP = { maquina: paraM, maq: [paraM], maquina_agendada: paraM, fluxo_maquinas: flNovo, maquina_atual_index: idx, motivo: 'Puxada pelo operador da ' + deM + ' para a ' + paraM };
+      var trocou = false;
+      req('PATCH', '/api/ofs/' + encodeURIComponent(idP), patchP)
+        .then(function () { trocou = true; Object.assign(oP, { maquina: paraM, maq: [paraM], maquina_agendada: paraM, fluxo_maquinas: flNovo, maquina_atual_index: idx }); return req('POST', '/api/operador/iniciar', { of_id: idP, maquina: paraM }); })
+        .then(function (s2) { E.sessoes.push(s2); oP.status = 'Em produção'; E.opBusca = ''; toast('OF ' + numOf(oP) + ' passou da ' + deM + ' para a ' + paraM + ' e está em produção'); renderOp(); recarregarOfs(); })
+        .catch(function (e) { toast(trocou ? 'A OF ' + numOf(oP) + ' já passou para a ' + paraM + ', mas não consegui iniciar: ' + e.message + ' — toque em Iniciar na fila.' : 'Não consegui passar a OF para a ' + paraM + ': ' + e.message, 'var(--red)'); renderOp(); recarregarOfs(); });
       return;
     }
     if (a === 'cancelar') {
@@ -74639,7 +74657,10 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
   var HASH = '03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4'; // sha-256 da senha
   var PAGINAS = { orcamentos: 1, comissoes: 1, 'central-custos': 1, relatorios: 1, 'toneladas-vendidas': 1 }; // 23/11: Toneladas também é do Financeiro
   var GRUPO = 'ng-ds-gestao';
-  function liberado() { try { return sessionStorage.getItem('ds_fin_ok') === '1'; } catch (_) { return false; } }
+  // 08/12: depois da senha, fica liberado por 30 min desde o último uso do Financeiro/Passagens (antes travava ao recarregar, ao sair da tela ou ao passar pelas Passagens — pedia a senha toda hora)
+  var VALIDADE = 30 * 60 * 1000;
+  function liberado() { try { if (sessionStorage.getItem('ds_fin_ok') !== '1') return false; var ate = Number(sessionStorage.getItem('ds_fin_ate') || 0); if (ate && Date.now() > ate) { sessionStorage.removeItem('ds_fin_ok'); sessionStorage.removeItem('fin_ok'); sessionStorage.removeItem('ds_fin_ate'); return false; } return true; } catch (_) { return false; } }
+  function renovar() { try { if (sessionStorage.getItem('ds_fin_ok') === '1') sessionStorage.setItem('ds_fin_ate', String(Date.now() + VALIDADE)); } catch (_) {} }
   function marcar() { try { document.documentElement.toggleAttribute('data-ds-fin-ok', liberado()); } catch (_) {} }
   function sha(t) {
     try { return crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)).then(function (b) { return Array.prototype.map.call(new Uint8Array(b), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); }); }
@@ -74666,18 +74687,18 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       cx.onsubmit = function (e) {
         e.preventDefault();
         sha(String(inp.value || '').trim()).then(function (h) {
-          if (h === HASH) { try { sessionStorage.setItem('ds_fin_ok', '1'); } catch (_) {} marcar(); fim(true); }
+          if (h === HASH) { try { sessionStorage.setItem('ds_fin_ok', '1'); sessionStorage.setItem('fin_ok', '1'); } catch (_) {} renovar(); marcar(); fim(true); }
           else { erro.textContent = 'Senha incorreta.'; inp.value = ''; cx.classList.remove('dfs-tremer'); void cx.offsetWidth; cx.classList.add('dfs-tremer'); inp.focus(); }
         });
       };
     });
     return aberto;
   }
-  // 27/10: toda vez que o sistema abre, começa travado (a liberação não sobrevive a recarregar a página)
-  try { sessionStorage.removeItem('ds_fin_ok'); sessionStorage.removeItem('fin_ok'); } catch (_) {}
+  // 08/12: recarregar a página (inclusive quando o sistema se atualiza sozinho) NÃO trava mais; vale a validade de 30 min
+  try { if (!liberado()) { sessionStorage.removeItem('ds_fin_ok'); sessionStorage.removeItem('fin_ok'); } else sessionStorage.setItem('fin_ok', '1'); } catch (_) {}
   window.dsPedirSenhaFinanceiro = pedir;
   window.dsBloquearFinanceiro = function () {
-    try { sessionStorage.removeItem('ds_fin_ok'); sessionStorage.removeItem('fin_ok'); } catch (_) {} marcar();
+    try { sessionStorage.removeItem('ds_fin_ok'); sessionStorage.removeItem('fin_ok'); sessionStorage.removeItem('ds_fin_ate'); } catch (_) {} marcar();
     try { if (PAGINAS[window._PAGE_ATUAL]) window.go('hub'); } catch (_) {}
     try { var g = document.getElementById(GRUPO); if (g) g.classList.remove('open'); } catch (_) {}
   };
@@ -74687,7 +74708,6 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     var g0 = window.go; if (typeof g0 !== 'function' || g0.__dsFin) return;
     var w = function (pg) {
       var self = this, args = arguments;
-      if (PAGINAS[String(pg || '')] && String(window._PAGE_ATUAL || '') === 'historico-passagens' && liberado()) { try { sessionStorage.removeItem('ds_fin_ok'); marcar(); } catch (_) {} }
       if (PAGINAS[String(pg || '')] && !liberado()) { pedir('O Financeiro é protegido por senha.').then(function (v) { if (v) { try { sessionStorage.setItem('fin_ok', '1'); } catch (_) {} g0.apply(self, args); } }); return; }
       // a senha nova também vale para a checagem antiga (evita a janelinha "Senha do Financeiro" do navegador)
       if (PAGINAS[String(pg || '')] && liberado()) { try { sessionStorage.setItem('fin_ok', '1'); } catch (_) {} }
@@ -74708,15 +74728,11 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
   // se a página atual for do Financeiro (ex.: recarregou a página) e não tiver senha, volta para o início
   function vigiar() {
     instalarGo(); instalarGrupo();
-    // 27/10: a liberação vale só enquanto a pessoa está no Financeiro ou nas Passagens; saiu, trava de novo
+    // 08/12: a liberação dura 30 min desde o último uso de uma tela protegida (não trava mais só por sair da tela)
     try {
       var pa = String(window._PAGE_ATUAL || '');
-      var protegida = !!PAGINAS[pa] || pa === 'historico-passagens';
-      // 28/10: Passagens tem senha própria — ao entrar nela (ou sair dela) bloqueia de novo, mesmo que o Financeiro já estivesse aberto
-      var ult = window.__dsFinUltPag; window.__dsFinUltPag = pa;
-      if (ult !== undefined && ult !== pa && (pa === 'historico-passagens' || ult === 'historico-passagens') && liberado()) { sessionStorage.removeItem('ds_fin_ok'); marcar(); window.__dsFinEsteve = false; try { var g2 = document.getElementById(GRUPO); if (g2 && pa !== 'historico-passagens' && !PAGINAS[pa]) g2.classList.remove('open'); } catch (_) {} }
-      if (liberado() && protegida) window.__dsFinEsteve = true;
-      if (liberado() && pa && !protegida && window.__dsFinEsteve) { window.__dsFinEsteve = false; sessionStorage.removeItem('ds_fin_ok'); marcar(); try { var gg = document.getElementById(GRUPO); if (gg) gg.classList.remove('open'); } catch (_) {} }
+      if ((!!PAGINAS[pa] || pa === 'historico-passagens') && liberado() && !document.hidden) renovar();
+      var lib = liberado(); if (document.documentElement.hasAttribute('data-ds-fin-ok') !== lib) marcar();
     } catch (_) {}
     try {
       if (!liberado()) {
