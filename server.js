@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261208143729';
-const SW_RUNTIME_VERSION = '20261208143729';
+const PATCH_RUNTIME_VERSION = '20261208144138';
+const SW_RUNTIME_VERSION = '20261208144138';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -37510,6 +37510,72 @@ async function _jvRotaSumidos(perg, nn, c, fim) {
   return fim('🔔 Clientes frequentes sumidos (' + l.length + '):\n' + l.map((x, i) => (i + 1) + '. ' + x.cliente + ' — ' + x.dias_sem_pedir + ' dias sem pedir (costuma pedir a cada ~' + x.intervalo_medio_dias + ' dias · ' + x.pedidos_12m + ' pedidos no ano · último ' + dt(x.ultimo_pedido) + ')').join('\n')
     + '\n\nRegra: pediu 4 vezes ou mais nos últimos 12 meses e está há mais que o dobro do intervalo normal (e mais de 20 dias) sem pedir. Ordenado por quem mais pedia.', { origem: 'clientes_sumidos' });
 }
+// 08/12: ROTEADOR DIRETO — perguntas comuns respondidas só com consultas ao banco (sem IA, custo zero, sem chance de inventar)
+async function _jvTodas(tab, sel) { const out = []; for (let p = 0; p < 20; p++) { const r = await supabase.from(tab).select(sel || '*').range(p * 1000, p * 1000 + 999); if (r.error) throw r.error; out.push(...(r.data || [])); if (!r.data || r.data.length < 1000) break; } return out; }
+async function _jvRotaDireta(perg, nn, c, fim) {
+  const N = (v, d) => (Number(v) || 0).toLocaleString('pt-BR', { maximumFractionDigits: d || 0 }), dt = (d) => String(d || '').slice(0, 10).split('-').reverse().join('/');
+  const R = (v) => 'R$ ' + (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const mesIni = c.hoje.slice(0, 8) + '01';
+  const periodo = () => /\bhoje\b/.test(nn) ? [c.hoje, 'hoje'] : /\bsemana\b/.test(nn) ? [_jlSomaDias(c.hoje, -7), 'nos últimos 7 dias'] : /\bano\b/.test(nn) ? [c.hoje.slice(0, 5) + '01-01', 'neste ano'] : [mesIni, 'neste mês'];
+  // estoque de um papel/medida
+  let m = nn.match(/\b(?:estoque|saldo|tem|temos|quanto tem|quantas chapas?)\b.*?\b([a-z]{2,}\d{1,4}[a-z]?|\d{3,4}\s*x\s*\d{3,4})\b/);
+  if (m && /\b(estoque|saldo|chapa|chapas|temos|tem)\b/.test(nn) && !/\b(of|ofs|ordem)\b/.test(nn)) { const r = await _jvRodar('estoque_chapas', { medida: m[1].replace(/\s+/g, '') }, c); if (r && r.texto) return fim(r.texto, { origem: 'direto:estoque_chapas' }); }
+  // retalhos (total)
+  if (/\bretalh/.test(nn) && /\b(quanto|quantos|quantas|total|valor|resumo|tem)\b/.test(nn) && !m) {
+    const l = (await _jvTodas('chapas_estoque_v2', 'fornecedor,nomenclatura,tamanho,quantidade_atual,quantidade,valor_unitario,categoria,deleted_at')).filter((x) => !x.deleted_at && /^retalho/i.test(String(x.categoria || '')));
+    const q = (x) => Number(x.quantidade_atual != null ? x.quantidade_atual : x.quantidade) || 0, com = l.filter((x) => q(x) > 0), pc = com.reduce((a, x) => a + q(x), 0), val = com.reduce((a, x) => a + q(x) * (Number(x.valor_unitario) || 0), 0);
+    const pf = {}; com.forEach((x) => { const k = x.fornecedor || '—'; pf[k] = pf[k] || { p: 0, v: 0 }; pf[k].p += q(x); pf[k].v += q(x) * (Number(x.valor_unitario) || 0); });
+    return fim('✂️ Retalhos no estoque: ' + com.length + ' tamanhos com saldo · ' + N(pc) + ' peças' + (c.fin ? ' · ' + R(val) : '') + '\n' + Object.keys(pf).sort((a, b) => pf[b].p - pf[a].p).map((k) => '• ' + k + ' · ' + N(pf[k].p) + ' peças' + (c.fin ? ' · ' + R(pf[k].v) : '')).join('\n') + (c.fin ? '' : '\n(Valores: digite a senha do Financeiro.)'), { origem: 'direto:retalhos' });
+  }
+  // amostras
+  if (/\bamostr/.test(nn) && /\b(pendent\w*|fazer|abert\w*|quais|quantas|lista\w*|tem|falta\w*|atrasad\w*)\b/.test(nn)) {
+    const l = (await _jvTodas('amostras', 'numero_amostra,cliente_nome,produto,descricao,status,data_pedido,data_entrega')).filter((x) => !/feit|entreg|aprov|cancel|reprov|conclu/i.test(String(x.status || '')));
+    l.sort((a, b) => String(a.data_entrega || '9').localeCompare(String(b.data_entrega || '9')));
+    if (!l.length) return fim('Nenhuma amostra pendente.', { origem: 'direto:amostras' });
+    const atr = l.filter((x) => x.data_entrega && String(x.data_entrega).slice(0, 10) < c.hoje).length;
+    return fim('🧪 ' + l.length + ' amostra' + (l.length > 1 ? 's' : '') + ' pendente' + (l.length > 1 ? 's' : '') + (atr ? ' (' + atr + ' com entrega vencida)' : '') + ':\n' + l.slice(0, 25).map((x) => '• ' + (x.numero_amostra ? 'Nº ' + x.numero_amostra + ' · ' : '') + (x.cliente_nome || '—') + (x.produto || x.descricao ? ' · ' + String(x.produto || x.descricao).slice(0, 40) : '') + ' · ' + (x.status || 'Pendente') + (x.data_entrega ? ' · entrega ' + dt(x.data_entrega) : '')).join('\n') + (l.length > 25 ? '\n… e mais ' + (l.length - 25) : ''), { origem: 'direto:amostras' });
+  }
+  // inconformidades
+  if (/\binconformidad/.test(nn) && !/\b(registr\w*|lanc\w*|nova|criar|abrir)\b/.test(nn)) {
+    const [de, txt] = periodo();
+    const l = (await _jvTodas('inconformidades', 'of_numero,cliente_nome,cliente,maquina,motivo,descricao,obs,status,qtd_perdida,caixas_perdidas,created_at')).filter((x) => String(x.created_at || '').slice(0, 10) >= de);
+    if (!l.length) return fim('Nenhuma inconformidade ' + txt + '.', { origem: 'direto:inconformidades' });
+    const ab = l.filter((x) => !/resolv|conclu|fechad/i.test(String(x.status || ''))).length;
+    return fim('⚠️ ' + l.length + ' inconformidade' + (l.length > 1 ? 's' : '') + ' ' + txt + (ab ? ' (' + ab + ' em aberto)' : '') + ':\n' + l.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 20).map((x) => '• ' + dt(x.created_at) + (x.of_numero ? ' · OF ' + x.of_numero : '') + ' · ' + (x.cliente_nome || x.cliente || '—') + (x.maquina ? ' · ' + x.maquina : '') + (x.motivo || x.descricao ? ' · ' + String(x.motivo || x.descricao).slice(0, 40) : '') + ' · ' + (x.status || '—')).join('\n') + (l.length > 20 ? '\n… e mais ' + (l.length - 20) : ''), { origem: 'direto:inconformidades' });
+  }
+  // gargalo / capacidade
+  if (/\b(gargalo|capacidade|quando (termina|acaba) a fila|ofs? em risco|vao atrasar|vai atrasar)\b/.test(nn)) {
+    const r = await _jvRodar('capacidade_maquinas', {}, c); const l = (r && r.maquinas) || [];
+    if (!l.length) return fim('Não consegui calcular a capacidade agora.', { origem: 'direto:capacidade' });
+    l.sort((a, b) => (b.dias_uteis_para_zerar || 0) - (a.dias_uteis_para_zerar || 0));
+    const g = l[0];
+    return fim('🏭 Gargalo: ' + g.maquina + ' — ' + N(g.ofs_na_fila) + ' OFs na fila, ' + N(g.dias_uteis_para_zerar) + ' dias úteis para zerar no ritmo atual (estimativa).\n' + l.map((x) => '• ' + x.maquina + ' · ' + N(x.ofs_na_fila) + ' OFs · ' + N(x.caixas_na_fila) + ' cx · ritmo ' + N(x.ritmo_caixas_dia_util) + ' cx/dia · zera em ~' + N(x.dias_uteis_para_zerar) + ' dias úteis' + (x.ofs_em_risco ? ' · ⚠️ ' + x.ofs_em_risco + ' OF' + (x.ofs_em_risco > 1 ? 's' : '') + ' em risco' : '')).join('\n') + '\n(' + (r.base || 'estimativa') + ')', { origem: 'direto:capacidade' });
+  }
+  // operadores
+  if (/\boperador(es|a|as)?\b/.test(nn) && /\b(quais|quem|lista\w*|quantos|cadastrad\w*|temos)\b/.test(nn) && !/\bmodo operador\b/.test(nn)) {
+    const l = (await _jvTodas('operadores', 'nome,funcao,maq_principal,ativo,empresa')).filter((x) => x.ativo !== false).sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
+    return fim('👷 ' + l.length + ' operador' + (l.length === 1 ? '' : 'es') + ' ativo' + (l.length === 1 ? '' : 's') + ':\n' + l.map((x) => '• ' + x.nome + (x.funcao ? ' · ' + x.funcao : '') + (x.maq_principal ? ' · ' + x.maq_principal : '')).join('\n'), { origem: 'direto:operadores' });
+  }
+  // máquinas
+  if (/\bmaquinas\b/.test(nn) && /\b(quais|lista\w*|quantas|cadastrad\w*|temos)\b/.test(nn) && !/\b(of|ofs|fila|atrasad)\b/.test(nn)) {
+    const l = (await _jvTodas('maquinas', 'nome,codigo,tipo,setor,caixas_hora,ativa,ativo,ordem')).filter((x) => x.ativa !== false && x.ativo !== false).sort((a, b) => (Number(a.ordem) || 99) - (Number(b.ordem) || 99));
+    return fim('⚙️ ' + l.length + ' máquina' + (l.length === 1 ? '' : 's') + ':\n' + l.map((x) => '• ' + (x.nome || x.codigo) + (x.tipo ? ' · ' + x.tipo : '') + (x.setor ? ' · ' + x.setor : '') + (Number(x.caixas_hora) ? ' · ' + N(x.caixas_hora) + ' cx/h' : '')).join('\n'), { origem: 'direto:maquinas' });
+  }
+  // facas (lista/contagem)
+  if (/\bfacas\b/.test(nn) && /\b(quais|lista\w*|quantas|cadastrad\w*|temos|todas)\b/.test(nn)) {
+    const l = await _jvTodas('facas_estoque', '*');
+    const nm = (x) => x.nome || x.codigo || x.descricao || x.medida || '—';
+    return fim('🔪 ' + l.length + ' faca' + (l.length === 1 ? '' : 's') + ' cadastrada' + (l.length === 1 ? '' : 's') + (l.length > 30 ? ' (as 30 primeiras):' : ':') + '\n' + l.slice(0, 30).map((x) => '• ' + nm(x) + (x.cliente || x.cliente_nome ? ' · ' + (x.cliente || x.cliente_nome) : '') + (x.localizacao || x.local ? ' · ' + (x.localizacao || x.local) : '')).join('\n') + (l.length > 30 ? '\nPara uma faca específica: "faca <nome ou medida>".' : ''), { origem: 'direto:facas' });
+  }
+  // meta do mês (Financeiro)
+  if (/\bmeta\b/.test(nn) && /\b(mes|mensal|vendas|faturamento|bati\w*|atingi\w*)\b/.test(nn)) {
+    const r = await _jvRodar('meta_mes', {}, c);
+    if (r && r.erro === 'precisa_senha') return fim('🔒 A meta do mês é do Financeiro. Digite a senha do Financeiro e me pergunte de novo.', { origem: 'direto:meta' });
+    if (r && r.texto) return fim(r.texto, { origem: 'direto:meta' });
+    return null; // sem texto pronto: deixa a IA explicar com os dados (conferidos)
+  }
+  return null;
+}
 // 08/12: trava contra cliente inventado — se a resposta da IA cita em lista nomes que não existem no sistema, avisa
 let _JV_CLI_SET = { t: 0, s: null };
 async function _jvNomesClientes() {
@@ -37632,6 +37698,7 @@ async function _jarvisCerebro({ pergunta, historico, user, fin, contexto, semIA 
   // 07/12: PCP (máquina / dia / entrega / urgência / sequência das OFs) — regra antes de qualquer IA
   try { const rfd = await _jvRotaFechamento(perg, _jlNorm(perg), c, fim); if (rfd) return rfd; } catch (e) { console.warn('[JARVIS-FECHAMENTO]', e && e.message); }
   try { const rsu = await _jvRotaSumidos(perg, _jlNorm(perg), c, fim); if (rsu) return rsu; } catch (e) { console.warn('[JARVIS-SUMIDOS]', e && e.message); }
+  try { const rdi = await _jvRotaDireta(perg, _jlNorm(perg), c, fim); if (rdi) return rdi; } catch (e) { console.warn('[JARVIS-DIRETO]', e && e.message); }
   try { const rch = await _jvRotaChapas(perg, _jlNorm(perg), ctx, c, fim); if (rch) return rch; } catch (e) { console.warn('[JARVIS-CHAPAS]', e && e.message); }
   try { const rp = await _jvRotaPcp(perg, _jlNorm(perg), ctx, c, fim); if (rp) return rp; } catch (e) { console.warn('[JARVIS-PCP]', e && e.message); }
   if (complexo) { const ia = await tentarIA(); if (ia) return ia; }
@@ -45051,7 +45118,7 @@ app.post('/api/operador/iniciar', authMiddleware, async (req, res) => {
       const { data: am, error: eAm } = await supabase.from('amostras').select('*').eq('id', amId).maybeSingle();
       if (eAm) throw eAm;
       if (!am) return res.status(404).json({ ok: false, error: 'Amostra não encontrada' });
-      const rotulo = 'Amostra ' + String(am.numero || am.codigo || amId.slice(0, 6)).trim() + ((am.cliente_nome || am.cliente) ? ' · ' + String(am.cliente_nome || am.cliente).slice(0, 40) : '');
+      const rotulo = 'Amostra ' + String(am.numero_amostra || am.numero || amId.slice(0, 6)).trim() + ((am.cliente_nome || am.cliente) ? ' · ' + String(am.cliente_nome || am.cliente).slice(0, 40) : '');
       const rowA = { of_id: chave, of_numero: rotulo, maquina: maqA, operador: _opNome(req), inicio: new Date().toISOString(), status: 'aberta', status_anterior: am.status || null };
       const { data: sA, error: eSA } = await supabase.from('producao_sessoes').insert([rowA]).select('*').single();
       if (eSA) throw eSA;
