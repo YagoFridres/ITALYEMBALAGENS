@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261208154239';
-const SW_RUNTIME_VERSION = '20261208154239';
+const PATCH_RUNTIME_VERSION = '20261208155004';
+const SW_RUNTIME_VERSION = '20261208155004';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36675,9 +36675,10 @@ function _jvTxtFichaOf(r, fin) {
 function _jvAlteracaoOf(n, foco, hoje) {
   const s = _jvNorm(n), refOf = /\b(ela|essa|esta|dessa|desta|nela|of|ordem|ficha)\b/.test(s) || /^(abre|abrir|abra|imprime|imprimir|conclui|concluir|finaliza)$/.test(s.trim());
   if (!refOf && Date.now() - (foco.t || 0) > 10 * 60000) return null;
+  if (/\bofs\b|\bordens\b/.test(s) || (/\b(quant\w*|quais)\b/.test(s) && !/\b(ela|essa|nessa|dessa)\b/.test(s))) return null; // 08/12: pergunta geral não é ação na OF em foco
   if (refOf && /\b(abre|abrir|abra|mostra a tela|editar|edita)\b/.test(s) && !/\bmud|\balter|\btroc/.test(s)) return { texto: `📂 Abrindo a OF ${foco.of}…`, acao_direta: { direta: true, tipo: 'abrir_of', id: foco.id, of: foco.of } };
   if (refOf && /\b(imprim\w*|ficha|pdf)\b/.test(s)) return { texto: `🖨️ Abrindo a impressão da ficha da OF ${foco.of}…`, acao_direta: { direta: true, tipo: 'imprimir_of', id: foco.id, of: foco.of } };
-  if (refOf && /\b(conclu\w*|finaliz\w*|da baixa|dar baixa|baixar)\b/.test(s)) return { texto: `✅ Vou concluir a OF ${foco.of} com você — confirmo a quantidade antes de gravar.`, acao_direta: { direta: true, tipo: 'concluir_of', of: foco.of } };
+  if (refOf && /\b(conclu\w*|finaliz\w*|da baixa|dar baixa|baixar)\b/.test(s) && !/\b(quant\w*|quais|qual|quando|como|concluimos|concluidas|concluiram|finalizamos|finalizadas|ofs)\b/.test(s)) return { texto: `✅ Vou concluir a OF ${foco.of} com você — confirmo a quantidade antes de gravar.`, acao_direta: { direta: true, tipo: 'concluir_of', of: foco.of } };
   if (!/\b(mud\w*|alter\w*|troc\w*|passa|passe|coloc\w*|bota|botar|marc\w*|desmarc\w*|tira|tirar|adia\w*|antecip\w*|muda)\b/.test(s)) return null;
   const P = (rot, de, para, patch, rota) => ({ texto: `✏️ Mudar ${rot} da OF ${foco.of}:\n• Hoje · ${de || '—'}\n• Vai ficar · ${para}\nConfirma? (sim / não)`, acao: { tipo: 'alterar_of', id: foco.id, of: foco.of, rotulo: rot, de, para, patch, rota: rota || '' } });
   const mo = String(n).match(/\b(?:observa[çc][ãa]o|obs)\b\s*(?:para|pra|:|que|com)?\s*(.{2,200})$/i);
@@ -36954,6 +36955,7 @@ async function _jvRotasEntidades(nn, perg, ctx, c, fim, fin) {
   const buscaRecente = ctx.ultBuscaCli && Date.now() - ctx.ultBuscaCli < 5 * 60000;
   const querFicha = (/\b(ficha|tudo (sobre|do|da)|perfil|dados|informac\w*|cadastro|acha\w*|procura\w*|busca\w*|encontra\w*|quem e)\b/.test(nn) && /\b(cliente|ficha|perfil)\b/.test(nn))
     || /^(o |a |e o |e a )?cliente\b/.test(nn) || (buscaRecente && /\b(acha\w*|procura\w*|busca\w*|encontra\w*|por)\b/.test(nn) && !/\b(of|ofs|chapa\w*|orcament\w*|compra\w*)\b/.test(nn));
+  if (/\b(?:of|o f|ordem)\s*(?:n\w*\s*)?\d{2,6}\b/.test(nn)) return null; // 08/12: "ficha da OF 5606" é da OF, não do cliente
   if (querFicha) ctx.ultBuscaCli = Date.now();
   const querVenda = /\b(vend\w*|fatur\w*|compr(ou|aram)|gastou)\b/.test(nn) && !/\b(chapa\w*|papelao|fornecedor\w*|vendedor\w*|comiss\w*)\b/.test(nn);
   if (!(querFicha || querVenda)) return null;
@@ -37134,6 +37136,26 @@ function _jvPcpDiaDaOf(o, hoje) { // dia em que a OF aparece na tela (sem o rote
   return { d, fonte: 'pela entrega' };
 }
 function _jvPcpUrg(o) { const u = o.urg != null ? o.urg : o.urgente; return u === true || u === 1 || u === '1' || u === 'true'; }
+// 08/12: OFs em aberto com os campos do PCP (paginado)
+async function _jvOfsAbertasPcp() {
+  const out = [];
+  for (let p = 0; p < 30; p++) {
+    let r = await supabase.from('ofs').select('*').is('deleted_at', null).range(p * 1000, p * 1000 + 999);
+    if (r.error) throw r.error; out.push(...(r.data || [])); if (!r.data || r.data.length < 1000) break;
+  }
+  const nomes = new Map(); try { for (let p = 0; p < 20; p++) { const { data } = await supabase.from('clientes').select('id,nome').range(p * 1000, p * 1000 + 999); (data || []).forEach((c) => nomes.set(String(c.id), c.nome)); if (!data || data.length < 1000) break; } } catch (_) {}
+  return out.filter((o) => !/conclu|cancel|entreg|fatur|exclu/i.test(String(o.status || ''))).map((o) => { const nm = o.cli_id != null && nomes.get(String(o.cli_id)); if (nm) o.cliNome = nm; else o.cliNome = o.clinome || o.cliNome || o.cliente_nome || ''; return o; });
+}
+// fila de uma máquina como lista: dia (marcado ou pela entrega) → ordem salva no PCP → urgentes → entrega
+async function _jvFilaMaquina(maq, hoje, ofsPre) {
+  const ofs = (ofsPre || await _jvOfsAbertasPcp()).filter((o) => _jvPcpMaqDaOf(o) === maq);
+  let seq = new Map(); try { const { data } = await supabase.from('sequenciamento_manual').select('of_id,posicao').eq('maquina', maq).limit(5000); seq = new Map((data || []).map((s) => [String(s.of_id), Number(s.posicao) || 0])); } catch (_) {}
+  const ent = (o) => String(o.data_entrega || o.ent || '').slice(0, 10);
+  const l = ofs.map((o) => { const d = _jvPcpDiaDaOf(o, hoje); return { id: o.id, of: o.of || o.numero, cliente: o.cliNome || '—', qtd: Number(o.qtd || o.quantidade) || 0, entrega: ent(o), dia: d.d, fonte: d.fonte, urg: _jvPcpUrg(o), atrasada: !!(ent(o) && ent(o) < hoje), semPapel: o.sem_papel === true || o.sem_papel === 'true', seq: seq.has(String(o.id)) ? seq.get(String(o.id)) : 1e9 }; });
+  l.sort((a, b) => a.dia.localeCompare(b.dia) || (a.seq - b.seq) || ((b.urg ? 1 : 0) - (a.urg ? 1 : 0)) || (a.entrega || '9').localeCompare(b.entrega || '9'));
+  const cont = {}; l.forEach((x) => { cont[x.dia] = (cont[x.dia] || 0) + 1; x.pos = cont[x.dia]; });
+  return l;
+}
 // patch da troca de máquina — igual ao "Mover de máquina" da tela (troca só a etapa atual do fluxo)
 function _jvPcpPatchMaquina(o, nova) {
   const idx0 = Math.trunc(Number(o.maquina_atual_index) || 0), fl = _jvPcpArr(o.fluxo_maquinas != null ? o.fluxo_maquinas : o.maq);
@@ -37266,6 +37288,17 @@ async function _jvRotaPcp(perg, nn, ctx, c, fim) {
   // ver a fila de uma máquina (a tela calcula a ordem exata)
   if (L.verFila && !L.verbo) {
     c.usadas.push('pcp_fila'); const dia = L.data || null;
+    // 08/12: além de abrir a tela, responde a fila com os dados (por dia, na ordem salva da máquina)
+    try {
+      const fila = await _jvFilaMaquina(L.destino, hoje);
+      const sel = dia ? fila.filter((x) => x.dia === dia) : fila;
+      const dt = (d) => String(d || '').split('-').reverse().join('/');
+      if (!sel.length) return fim(`📋 A ${L.destino} não tem OF em aberto${dia ? ' programada para ' + _jvPcpDataTxt(dia) : ''}.`, { acoes: [{ direta: true, tipo: 'fila_maq_of', maquina: L.destino, dia }] });
+      const dias = [...new Set(sel.map((x) => x.dia))];
+      const linhas = []; let n = 0;
+      for (const d of dias) { const it = sel.filter((x) => x.dia === d); linhas.push('📅 ' + dt(d) + ' — ' + it.length + ' OF' + (it.length > 1 ? 's' : '') + ' · ' + _jlN(it.reduce((s, x) => s + x.qtd, 0)) + ' cx'); for (const x of it) { if (n++ >= 80) break; linhas.push('• ' + x.pos + 'º OF ' + x.of + ' · ' + String(x.cliente).slice(0, 30) + ' · ' + _jlN(x.qtd) + ' cx · entrega ' + (dt(x.entrega) || '—') + (x.urg ? ' · 🔥 urgente' : '') + (x.atrasada ? ' · ⚠️ atrasada' : '') + (x.semPapel ? ' · 🟨 sem papel' : '') + (x.fonte === 'marcado' ? ' · dia marcado' : '')); } if (n > 80) break; }
+      return fim(`📋 Fila da ${L.destino}${dia ? ' para ' + _jvPcpDataTxt(dia) : ''}: ${sel.length} OF${sel.length > 1 ? 's' : ''} em aberto · ${_jlN(sel.reduce((s, x) => s + x.qtd, 0))} cx\n` + linhas.join('\n') + (sel.length > 80 ? `\n… e mais ${sel.length - 80} (abri a tela com a fila toda)` : '') + '\n(Dia pela entrega ou o dia marcado no PCP; a tela também considera o roteiro de entregas.)', { origem: 'direto:fila_maquina', acoes: [{ direta: true, tipo: 'fila_maq_of', maquina: L.destino, dia }] });
+    } catch (e) { console.warn('[JARVIS] fila:', e && e.message); }
     return fim(`📋 Abrindo a fila da ${L.destino}${dia ? ' para ' + _jvPcpDataTxt(dia) : ''}…`, { acoes: [{ direta: true, tipo: 'fila_maq_of', maquina: L.destino, dia }] });
   }
   let nums = L.nums.slice();
@@ -37535,6 +37568,121 @@ async function _jvRotaDireta(perg, nn, c, fim) {
   const R = (v) => 'R$ ' + (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const mesIni = c.hoje.slice(0, 8) + '01';
   const periodo = () => /\bhoje\b/.test(nn) ? [c.hoje, 'hoje'] : /\bsemana\b/.test(nn) ? [_jlSomaDias(c.hoje, -7), 'nos últimos 7 dias'] : /\bano\b/.test(nn) ? [c.hoje.slice(0, 5) + '01-01', 'neste ano'] : [mesIni, 'neste mês'];
+  const locDia = (iso) => { const s = String(iso || ''); if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s; try { return new Date(s).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }); } catch (_) { return s.slice(0, 10); } };
+  const temMaqFrase = /\b(imp\s*0?\d|impressora|riscador|rotativa|corte vinco|acabamento|maquina\s+\d)\b/.test(nn);
+  // 08/12: OFs LANÇADAS (criadas) num período — pela data em que foram cadastradas
+  if (/\bofs?\b|\bordens\b|\bpedidos\b/.test(nn) && /\b(lancad\w*|lancamos|lancaram|criad\w*|cadastrad\w*|nov[ao]s|entrar\w*|entrou)\b/.test(nn) && !/\b(lanc[ae]|lancar|cri[ae]|criar|cadastr[ae]|faz|fazer|faca)\b/.test(nn) && !/\bof\s*\d/.test(nn)) {
+    const per = _jvPeriodoTxt(nn, c.hoje) || { de: c.hoje, ate: c.hoje, rot: 'hoje' };
+    const l = (await _jlOfs()).filter((o) => !o.deleted_at && !/cancel/i.test(String(o.status || ''))).filter((o) => { const d = locDia(o.created_at); return d >= per.de && d <= per.ate; });
+    l.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    if (!l.length) return fim('📥 Nenhuma OF lançada ' + (per.rot || ('de ' + dt(per.de) + ' a ' + dt(per.ate))) + '.', { origem: 'direto:ofs_lancadas' });
+    const porCli = {}; l.forEach((o) => { const k = o.cliNome || '—'; porCli[k] = (porCli[k] || 0) + 1; });
+    return fim('📥 OFs lançadas ' + (per.rot || ('de ' + dt(per.de) + ' a ' + dt(per.ate))) + ': ' + l.length + ' · ' + N(l.reduce((s, o) => s + (Number(o.qtd || o.quantidade) || 0), 0)) + ' cx\n👥 ' + Object.entries(porCli).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => k + ' ' + v).join(' · ') + '\n' + l.slice(0, 120).map((o) => '• OF ' + (o.of || o.numero) + ' · ' + (o.cliNome || '—') + ' · ' + String(o.descricao || o.produto || '—').slice(0, 35) + ' · ' + N(o.qtd || o.quantidade) + ' cx · entrega ' + dt(o.data_entrega || o.ent) + ' · lançada ' + dt(locDia(o.created_at))).join('\n') + (l.length > 120 ? '\n… e mais ' + (l.length - 120) : ''), { origem: 'direto:ofs_lancadas' });
+  }
+  // 08/12: OFs CONCLUÍDAS num período (pergunta, não ação)
+  if (/\b(concluimos|concluidas?|concluiram|finalizamos|finalizadas|terminamos|terminadas|ficaram prontas|fechamos)\b/.test(nn) && /\b(quant\w*|quais|lista\w*|hoje|ontem|semana|mes|ano)\b/.test(nn) && !/\b(da|do|de|cliente)\s+(?!hoje|ontem|semana|mes|ano|esta|essa|este|esse|passad)[a-z]{3,}/.test(nn.replace(/\b(ofs?|caixas?|quantas?|quais|semana|mes|ano)\b/g, '')) && !/\bof\s*\d/.test(nn) && !temMaqFrase) {
+    const per = _jvPeriodoTxt(nn, c.hoje) || { de: c.hoje, ate: c.hoje, rot: 'hoje' };
+    const l = (await _jlOfs()).filter((o) => !o.deleted_at && /conclu/i.test(String(o.status || '')) && o.data_conclusao).filter((o) => { const d = locDia(o.data_conclusao); return d >= per.de && d <= per.ate; });
+    l.sort((a, b) => String(b.data_conclusao).localeCompare(String(a.data_conclusao)));
+    if (!l.length) return fim('✅ Nenhuma OF concluída ' + (per.rot || ('de ' + dt(per.de) + ' a ' + dt(per.ate))) + '.', { origem: 'direto:ofs_concluidas' });
+    return fim('✅ OFs concluídas ' + (per.rot || ('de ' + dt(per.de) + ' a ' + dt(per.ate))) + ': ' + l.length + ' · ' + N(l.reduce((s, o) => s + (Number(o.qtd_produzida || o.qtd || o.quantidade) || 0), 0)) + ' cx\n' + l.slice(0, 150).map((o) => '• OF ' + (o.of || o.numero) + ' · ' + (o.cliNome || '—') + ' · ' + String(o.descricao || o.produto || '—').slice(0, 35) + ' · ' + N(o.qtd_produzida || o.qtd || o.quantidade) + ' cx · concluída ' + dt(locDia(o.data_conclusao))).join('\n') + (l.length > 150 ? '\n… e mais ' + (l.length - 150) : ''), { origem: 'direto:ofs_concluidas' });
+  }
+  // 08/12: o que está PROGRAMADO para um dia (todas as máquinas) — igual à tela OFs por Máquina
+  if (/\b(programad\w*|agendad\w*|programacao|o que tem (pra|para)|o que vamos (fazer|produzir)|vai rodar|vamos rodar)\b/.test(nn) && !temMaqFrase && !/\bof\s*\d/.test(nn) && !/\b(program[ae]|agend[ae]|coloc\w*|mud\w*|pass[ae])\s+(a|o)?\s*of\b/.test(nn)) {
+    const s0 = _jvNorm(perg); const dia = /\b(hoje|amanha|depois de amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo)\b/.test(nn) || /\bdia\s+\d{1,2}\b/.test(nn) || /\b\d{1,2}\s*[\/.-]\s*\d{1,2}\b/.test(s0) ? _jvDataFalada(s0, c.hoje) : c.hoje;
+    const ofs = await _jvOfsAbertasPcp(); const maqs = [...new Set(ofs.map((o) => _jvPcpMaqDaOf(o)).filter(Boolean))].sort();
+    const L = []; let tot = 0, cx = 0;
+    for (const m of maqs) { const f = (await _jvFilaMaquina(m, c.hoje, ofs)).filter((x) => x.dia === dia); if (!f.length) continue; tot += f.length; const q = f.reduce((s, x) => s + x.qtd, 0); cx += q; L.push('🏭 ' + m + ' — ' + f.length + ' OF' + (f.length > 1 ? 's' : '') + ' · ' + N(q) + ' cx'); f.slice(0, 15).forEach((x) => L.push('• ' + x.pos + 'º OF ' + x.of + ' · ' + String(x.cliente).slice(0, 28) + ' · ' + N(x.qtd) + ' cx' + (x.urg ? ' · 🔥' : '') + (x.atrasada ? ' · ⚠️ atrasada' : ''))); if (f.length > 15) L.push('  … e mais ' + (f.length - 15)); }
+    if (!tot) return fim('📅 Nada programado para ' + dt(dia) + '.', { origem: 'direto:programado' });
+    return fim('📅 Programado para ' + dt(dia) + ': ' + tot + ' OFs · ' + N(cx) + ' cx\n' + L.join('\n') + '\n(Dia marcado no PCP ou, sem marcação, o dia útil antes da entrega — a tela ainda ajusta pelo roteiro de entregas.)', { origem: 'direto:programado' });
+  }
+  // 08/12: máquinas paradas / produzindo agora (pelo Modo Operador)
+  if (/\bmaquinas?\b/.test(nn) && /\b(parad\w*|produzindo|trabalhando|rodando|funcionando|ligad\w*|ociosa\w*|sem servico)\b/.test(nn)) {
+    const { data: ses } = await supabase.from('producao_sessoes').select('*').eq('status', 'aberta').limit(200);
+    const pausas = {}; try { const pm = await _opPausasDe((ses || []).map((s) => s.id)); Object.keys(pm).forEach((k) => { pausas[k] = !!(pm[k] && pm[k].pausada_desde); }); } catch (_) {}
+    const maqTab = (await _jvTodas('maquinas', '*')).filter((m) => m.ativo !== false && !m.deleted_at).map((m) => m.nome).filter(Boolean);
+    const ofs = await _jvOfsAbertasPcp(); const fila = {}; ofs.forEach((o) => { const m = _jvPcpMaqDaOf(o); if (m) fila[m] = (fila[m] || 0) + 1; });
+    const nomes = [...new Set(maqTab.concat(Object.keys(fila)))].sort();
+    const prod = {}; (ses || []).forEach((s) => { (prod[s.maquina] = prod[s.maquina] || []).push(s); });
+    const L = nomes.map((m) => { const s = prod[m]; return s ? '🟢 ' + m + ' — ' + s.map((x) => (pausas[x.id] ? '⏸️ pausada · ' : 'produzindo ') + (String(x.of_id).startsWith('amostra:') ? 'amostra ' : 'OF ') + x.of_numero + (x.operador ? ' · ' + x.operador : '')).join('; ') : '⚪ ' + m + ' — nenhuma OF iniciada no Modo Operador' + (fila[m] ? ' · ' + fila[m] + ' na fila' : ' · fila vazia'); });
+    return fim('🏭 Máquinas agora (pelo Modo Operador):\n' + L.join('\n') + '\n(Só sei que uma máquina está produzindo quando o operador toca em Iniciar no Modo Operador.)', { origem: 'direto:maquinas_agora' });
+  }
+  // 08/12: máquina citada na frase (pelo cadastro de máquinas)
+  const maqCad = async () => { const l = (await _jvTodas('maquinas', 'id,nome,ativo,ativa')).filter((m) => m.nome); const nnS = ' ' + nn.replace(/\b0(\d)\b/g, '$1') + ' '; let best = null; l.forEach((m) => { const k = ' ' + _jlNorm(m.nome).replace(/\b0(\d)\b/g, '$1') + ' '; if (nnS.includes(k) && (!best || m.nome.length > best.nome.length)) best = m; }); return { lista: l, m: best }; };
+  // operadores de uma máquina / quem trabalha na máquina
+  if (/\b(quem (trabalha|opera|fica|roda)|operador\w*)\b/.test(nn) && temMaqFrase) {
+    const { lista, m } = await maqCad(); if (m) {
+      const ops = (await _jvTodas('operadores', '*')).filter((o) => o.ativo !== false && (String(o.maq_principal || '') === String(m.id) || _jlNorm(o.maq_principal || '') === _jlNorm(m.nome)));
+      const { data: ses } = await supabase.from('producao_sessoes').select('operador,status,maquina').eq('maquina', m.nome).eq('status', 'aberta').limit(20);
+      return fim('👷 ' + m.nome + ': ' + (ops.length ? ops.length + ' operador' + (ops.length > 1 ? 'es' : '') + ' com ela como máquina principal\n' + ops.map((o) => '• ' + o.nome + (o.funcao ? ' · ' + o.funcao : '') + (o.empresa ? ' · ' + o.empresa : '')).join('\n') : 'nenhum operador tem ela como máquina principal no cadastro.') + ((ses || []).length ? '\n🟢 Agora no Modo Operador: ' + ses.map((s) => s.operador || '—').join(', ') : ''), { origem: 'direto:operadores_maquina' });
+    }
+  }
+  // perdas de uma máquina (o resumo geral de perdas vem mais abaixo)
+  // clientes: quantos / novos no período
+  const ehNovosCli = /\bclientes?\b/.test(nn) && /\bnov[oa]s?\b/.test(nn) && /\b(quant\w*|quais|lista\w*|teve|tivemos|entraram)\b/.test(nn);
+  const ehTotCli = /\bclientes\b/.test(nn) && /\b(quant[ao]s|total|numero de)\b/.test(nn) && !/\b(sumid\w*|parad\w*|sem (comprar|pedir)|recorrent\w*|frequent\w*|vendedor\w*|ativos? (no|na|este|esse))\b/.test(nn) && !/\bclientes\s+(de|da|do|dos|em|na|no)\s+[a-z]/.test(nn);
+  if (ehNovosCli || ehTotCli) {
+    const l = (await _jvTodas('clientes', 'id,nome,ativo,created_at,emp_id'));
+    if (/\bnov[oa]s?\b/.test(nn)) { const per = _jvPeriodoTxt(nn, c.hoje) || { de: mesIni, ate: c.hoje, rot: 'neste mês' }; const nv = l.filter((x) => { const d = locDia(x.created_at); return d >= per.de && d <= per.ate; }).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+      return fim('👥 Clientes novos ' + (per.rot || ('de ' + dt(per.de) + ' a ' + dt(per.ate))) + ': ' + nv.length + (nv.length ? '\n' + nv.slice(0, 60).map((x) => '• ' + x.nome + ' · cadastrado ' + dt(locDia(x.created_at))).join('\n') : ''), { origem: 'direto:clientes_novos' }); }
+    const at = l.filter((x) => x.ativo !== false).length;
+    return fim('👥 ' + l.length + ' clientes cadastrados' + (at !== l.length ? ' (' + at + ' ativos, ' + (l.length - at) + ' inativos)' : ''), { origem: 'direto:clientes_total' });
+  }
+  // clientes de um vendedor
+  { const mv = nn.match(/\bclientes\s+(?:do|da|de)\s+(?:vendedor[a]?\s+)?([a-z]{3,})/) || nn.match(/\bvendedor[a]?\s+([a-z]{3,})\b.*\bclientes\b/);
+    if (mv && /\bclientes\b/.test(nn)) { const vs = await _jvTodas('vendedores', '*'); const v = vs.find((x) => _jlNorm(x.nome || '').split(' ').includes(mv[1]) || _jlNorm(x.nome || '').startsWith(mv[1]));
+      if (v) { const cl = (await _jvTodas('clientes', 'id,nome,cidade,vendedor_id,rep,ativo')).filter((x) => String(x.vendedor_id || '') === String(v.id) || (_jlNorm(x.rep || '') && _jlNorm(x.rep || '').includes(_jlNorm(v.nome).split(' ')[0])));
+        const ofs = await _jlOfs(); const ab = {}; ofs.forEach((o) => { if (!o.deleted_at && !/conclu|cancel/i.test(String(o.status || ''))) ab[o.cliNome] = (ab[o.cliNome] || 0) + 1; });
+        cl.sort((a, b) => (ab[b.nome] || 0) - (ab[a.nome] || 0) || String(a.nome).localeCompare(String(b.nome)));
+        return fim('🧑‍💼 Clientes do vendedor ' + v.nome + ': ' + cl.length + '\n' + cl.slice(0, 200).map((x) => '• ' + x.nome + (x.cidade ? ' · ' + x.cidade : '') + (ab[x.nome] ? ' · ' + ab[x.nome] + ' OFs em aberto' : '')).join('\n') + (cl.length > 200 ? '\n… e mais ' + (cl.length - 200) : ''), { origem: 'direto:clientes_vendedor' }); }
+      else return fim('Não achei vendedor "' + mv[1] + '" no cadastro. Vendedores: ' + vs.map((x) => x.nome).join(', ') + '.', { origem: 'direto:clientes_vendedor' }); } }
+  // maiores clientes / quem mais comprou (em OFs e caixas; valores só com a senha)
+  if (/\b(maiores clientes|melhores clientes|cliente que mais|clientes que mais|quem mais (compr\w*|pediu|pedem|encomend\w*)|qual cliente mais|ranking de clientes|top clientes)\b/.test(nn)) {
+    const per = _jvPeriodoTxt(nn, c.hoje) || { de: mesIni, ate: c.hoje, rot: 'neste mês' };
+    const l = (await _jlOfs()).filter((o) => !o.deleted_at && !/cancel/i.test(String(o.status || ''))).filter((o) => { const d = String(o.dia || locDia(o.created_at)).slice(0, 10); return d >= per.de && d <= per.ate; });
+    const g = {}; l.forEach((o) => { const k = o.cliNome || '—'; const x = g[k] = g[k] || { ofs: 0, cx: 0, v: 0 }; x.ofs++; x.cx += Number(o.qtd || o.quantidade) || 0; x.v += Number(o.valor_total || o.valor_venda) || 0; });
+    const rk = Object.entries(g).sort((a, b) => b[1].cx - a[1].cx);
+    if (!rk.length) return fim('Nenhum pedido ' + (per.rot || 'no período') + '.', { origem: 'direto:ranking_clientes' });
+    return fim('🏆 Clientes que mais pediram ' + (per.rot || ('de ' + dt(per.de) + ' a ' + dt(per.ate))) + ' (em caixas, pela data do pedido):\n' + rk.slice(0, 15).map(([k, x], i) => (i + 1) + '. ' + k + ' · ' + N(x.cx) + ' cx · ' + x.ofs + ' OFs' + (c.fin ? ' · ' + R(x.v) : '')).join('\n') + (c.fin ? '' : '\n(Valores em R$: digite a senha do Financeiro.)'), { origem: 'direto:ranking_clientes' });
+  }
+  // compras de papelão atrasadas
+  if (/\bcompras?\b/.test(nn) && /\b(atrasad\w*|vencid\w*|nao cheg\w*|ainda nao chegou)\b/.test(nn)) {
+    const l = await _jvComprasAtrasadas(c.hoje);
+    if (!l.length) return fim('🛒 Nenhuma compra de papelão com previsão de chegada vencida.', { origem: 'direto:compras_atrasadas' });
+    return fim('🛒 Compras de papelão atrasadas (previsão vencida e não recebidas): ' + l.length + '\n' + l.map((x) => '• ' + (/^\d+$/.test(String(x.numero)) ? 'CMP-' + String(x.numero).padStart(3, '0') : (x.numero || '—')) + ' · ' + (x.fornecedor || '—') + ' · previsão ' + dt(x.previsao) + ' · ' + x.dias_atraso + ' dias de atraso').join('\n'), { origem: 'direto:compras_atrasadas' });
+  }
+  // quanto gastamos com papelão (compras) — Financeiro
+  if (/\b(gast\w*|custou|investimos|pagamos|valor (das|de) compras?)\b/.test(nn) && /\b(papelao|chapas?|papel)\b/.test(nn)) {
+    if (!c.fin) { c.precisa_senha = true; return fim('🔒 Valores de compras são do Financeiro. Digite a senha do Financeiro e me pergunte de novo.', { origem: 'direto:gasto_papelao' }); }
+    const per = _jvPeriodoTxt(nn, c.hoje) || { de: mesIni, ate: c.hoje, rot: 'neste mês' }; const a = { de: per.de, ate: per.ate };
+    const r = await _jvComprasDet(a, c); c.usadas.push('compras_detalhe');
+    return fim(_jvTxtCompras(r, a, true), { origem: 'direto:gasto_papelao', acoes: [{ tipo: 'abrir_tela', pagina: 'compras-papelao' }] });
+  }
+  // estoque de tintas / colas (Outros Estoques)
+  if (/\b(tinta\w*|cola\w*)\b/.test(nn) && /\b(estoque|tem|temos|quanto|quantos|quais|saldo|kg|acaband\w*|minimo|falt\w*)\b/.test(nn) && !/\b(onde|como|abr\w*)\b/.test(nn)) {
+    const ehCola = /\bcola\w*\b/.test(nn) && !/\btinta/.test(nn);
+    let l = (await _jvTodas('tintas_estoque', '*')).filter((x) => x.ativo !== false);
+    l = l.filter((x) => ehCola ? /cola/i.test(String(x.tipo || x.descricao || '')) : !/cola/i.test(String(x.tipo || '')));
+    const cor = l.find((x) => [x.cor, x.descricao, x.codigo].some((v) => v && nn.includes(_jlNorm(v))));
+    if (cor) l = [cor];
+    const kg = (x) => Number(x.estoque_kg) || 0, mnk = (x) => Number(x.estoque_minimo_kg) || 0;
+    if (/\b(acaband\w*|minimo|falt\w*|baix[oa])\b/.test(nn)) l = l.filter((x) => mnk(x) > 0 && kg(x) < mnk(x));
+    if (!l.length) return fim(ehCola ? '🧴 Nenhuma cola encontrada com esse filtro.' : '🎨 Nenhuma tinta encontrada com esse filtro' + (/\b(acaband|minimo|falt|baix)/.test(nn) ? ' (nenhuma abaixo do mínimo)' : '') + '.', { origem: 'direto:tintas' });
+    l.sort((a, b) => kg(a) - kg(b));
+    return fim((ehCola ? '🧴 Colas' : '🎨 Tintas') + ' no estoque: ' + l.length + ' · ' + N(l.reduce((s, x) => s + kg(x), 1e-9), 1) + ' kg\n' + l.map((x) => '• ' + (x.descricao || x.cor || x.codigo || '—') + (x.codigo && x.descricao ? ' (' + x.codigo + ')' : '') + (x.fornecedor ? ' · ' + x.fornecedor : '') + ' · ' + N(kg(x), 1) + ' kg' + (mnk(x) ? ' · mínimo ' + N(mnk(x), 1) + ' kg' + (kg(x) < mnk(x) ? ' ⚠️ abaixo' : '') : '')).join('\n'), { origem: 'direto:tintas', acoes: [{ tipo: 'abrir_tela', pagina: 'outros_estoques' }] });
+  }
+  // resumo da semana / do mês (período)
+  if (/\b(resumo|balanco|como foi|como foram|relatorio geral)\b/.test(nn) && /\b(semana|mes|ontem)\b/.test(nn) && !/\b(produc\w*)\b/.test(nn)) {
+    const per = _jvPeriodoTxt(nn, c.hoje) || { de: _jlSomaDias(c.hoje, -6), ate: c.hoje, rot: 'nos últimos 7 dias' };
+    const ofs = (await _jlOfs()).filter((o) => !o.deleted_at); const dentro = (d) => d && d >= per.de && d <= per.ate;
+    const lanc = ofs.filter((o) => !/cancel/i.test(String(o.status || '')) && dentro(locDia(o.created_at)));
+    const conc = ofs.filter((o) => /conclu/i.test(String(o.status || '')) && o.data_conclusao && dentro(locDia(o.data_conclusao)));
+    const canc = ofs.filter((o) => /cancel/i.test(String(o.status || '')) && dentro(locDia(o.updated_at || o.created_at)));
+    const ab = ofs.filter((o) => !/conclu|cancel/i.test(String(o.status || ''))); const atr = ab.filter((o) => { const e = String(o.data_entrega || o.ent || '').slice(0, 10); return e && e < c.hoje; });
+    const per2 = (await _jvTodas('caixas_perdidas', 'qtd_perdida,data,created_at')).filter((x) => dentro(String(x.data || locDia(x.created_at)).slice(0, 10)));
+    const cx = (l, f) => N(l.reduce((s, o) => s + (Number(f ? f(o) : (o.qtd || o.quantidade)) || 0), 0));
+    return fim('📊 Resumo ' + (per.rot || ('de ' + dt(per.de) + ' a ' + dt(per.ate))) + ' (' + dt(per.de) + ' a ' + dt(per.ate) + '):\n• OFs lançadas · ' + lanc.length + ' · ' + cx(lanc) + ' cx\n• OFs concluídas · ' + conc.length + ' · ' + cx(conc, (o) => o.qtd_produzida || o.qtd || o.quantidade) + ' cx\n• Perdas · ' + cx(per2, (x) => x.qtd_perdida) + ' cx em ' + per2.length + ' registros\n• Hoje: ' + ab.length + ' OFs em aberto · ' + atr.length + ' atrasadas', { origem: 'direto:resumo_periodo' });
+  }
   // 08/12: entradas/saídas de RETALHOS por período (separado das chapas inteiras)
   const ehMov = /\b(entr(?:ou|aram|ada|adas|ar)|sai(?:u|ram|da|das|r)|said\w*|entrad\w*|moviment\w*|baixa\w*|consum\w*|usamos|usou|usaram|lancad\w*)\b/.test(nn);
   const ehAcaoEst = /\b(lanc[ae]|registr[ae]|cadastr[ae]|tir[ae]|coloc[ae]|adicion[ae]|(?:da|dar|de|faz|fazer|faca)\s+(?:a\s+)?(?:baixa|entrada|saida))\b/.test(nn) || /\b\d+\s+(pecas?|retalhos?|chapas?|unidades?)\b/.test(nn);
@@ -37588,8 +37736,12 @@ async function _jvRotaDireta(perg, nn, c, fim) {
   // 08/12: perdas de caixas por período (tabela caixas_perdidas)
   if (/\bperdas?\b/.test(nn) && !/\b(registr\w*|lanc\w*|anot\w*|marc\w*|teve perda\w* na of|da of|na of)\b/.test(nn) && !/\b(of|ofs)\s*\d/.test(nn) && !/\b(financeir\w*|dinheiro|reais|prejuizo)\b/.test(nn)) {
     const per = _jvPeriodoTxt(nn, c.hoje) || { de: mesIni, ate: c.hoje, rot: 'neste mês' };
-    const l = (await _jvTodas('caixas_perdidas', '*')).filter((x) => { const d = String(x.data || x.created_at || '').slice(0, 10); return d >= per.de && d <= per.ate; });
-    const qp = (x) => Number(x.qtd_perdida ?? x.quantidade_perdida ?? x.qtd ?? x.quantidade ?? 0) || 0;
+    let l = (await _jvTodas('caixas_perdidas', '*')).filter((x) => { const d = String(x.data || locDia(x.created_at) || '').slice(0, 10); return d >= per.de && d <= per.ate; });
+    let filtroP = '';
+    if (temMaqFrase) { const { m } = await maqCad(); if (m) { l = l.filter((x) => _jlNorm(x.maquina || x.maquina_perda || '') === _jlNorm(m.nome) || String(x.maquina_id || '') === String(m.id)); filtroP = ' na ' + m.nome; } }
+    { const mc = nn.match(/\b(?:do|da)\s+cliente\s+([a-z0-9 ]{3,40})$/); if (mc) { const alvo = mc[1].trim(); l = l.filter((x) => _jlNorm(x.cliente || '').includes(alvo)); filtroP += ' do cliente ' + alvo.toUpperCase(); } }
+    per.rot = (filtroP ? filtroP.trim() + ' ' : '') + (per.rot || ('de ' + dt(per.de) + ' a ' + dt(per.ate)));
+    const qp =(x) => Number(x.qtd_perdida ?? x.quantidade_perdida ?? x.qtd ?? x.quantidade ?? 0) || 0;
     const tot = l.reduce((s, x) => s + qp(x), 0);
     if (!l.length) return fim('✅ Nenhuma perda registrada ' + (per.rot || ('de ' + dt(per.de) + ' a ' + dt(per.ate))) + '.', { origem: 'direto:perdas' });
     const g = (k) => { const o = {}; l.forEach((x) => { const v = String(k(x) || '—').trim() || '—'; o[v] = (o[v] || 0) + qp(x); }); return Object.entries(o).sort((a, b) => b[1] - a[1]); };
