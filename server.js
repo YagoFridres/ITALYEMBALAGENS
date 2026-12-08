@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261208151756';
-const SW_RUNTIME_VERSION = '20261208151756';
+const PATCH_RUNTIME_VERSION = '20261208152422';
+const SW_RUNTIME_VERSION = '20261208152422';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36730,17 +36730,22 @@ async function _jvMovChapas(a, c) {
   const de = a.de || _jlSomaDias(c.hoje, -30), ate = a.ate || c.hoje; let all = [];
   for (let p = 0; p < 20; p++) { const { data, error } = await supabase.from('chapas_estoque_movimentos_v2').select('chapa_id,tipo,delta,origem,obs,usuario,nf,reverted,created_at').gte('created_at', de + 'T00:00:00').lte('created_at', ate + 'T23:59:59').order('created_at', { ascending: false }).range(p * 1000, p * 1000 + 999); if (error) throw error; all.push(...(data || [])); if (!data || data.length < 1000) break; }
   all = all.filter((m) => !m.reverted);
-  const est = new Map((await _jlTabela('chapas_estoque_v2', 'id,tamanho,fornecedor,nomenclatura')).map((x) => [x.id, x]));
-  const med = (m) => { const e = est.get(m.chapa_id) || {}; return (e.tamanho || '?') + (e.fornecedor ? ' ' + e.fornecedor : ''); };
-  let l = all; if (a.medida) { const [x, y] = String(a.medida).split(/[x×*]/).map((v) => v.trim()); l = l.filter((m) => { const t = _jvNorm((est.get(m.chapa_id) || {}).tamanho).replace(/\s/g, ''); return t.includes(x + 'x' + y) || t.includes(y + 'x' + x); }); }
+  const est = new Map((await _jlTabela('chapas_estoque_v2', 'id,tamanho,fornecedor,nomenclatura,categoria')).map((x) => [x.id, x]));
+  const med = (m) => { const e = est.get(m.chapa_id) || {}; return (e.tamanho || '?') + (e.nomenclatura ? ' ' + e.nomenclatura : '') + (e.fornecedor ? ' ' + e.fornecedor : ''); };
+  let l = all;
+  // 08/12: separa chapas inteiras de retalhos (antes somava tudo junto)
+  if (a.ret === true) l = l.filter((m) => /^retalho/i.test(String((est.get(m.chapa_id) || {}).categoria || '')));
+  else if (a.ret !== 'todos') l = l.filter((m) => !/^retalho/i.test(String((est.get(m.chapa_id) || {}).categoria || ''))); if (a.medida) { const [x, y] = String(a.medida).split(/[x×*]/).map((v) => v.trim()); l = l.filter((m) => { const t = _jvNorm((est.get(m.chapa_id) || {}).tamanho).replace(/\s/g, ''); return t.includes(x + 'x' + y) || t.includes(y + 'x' + x); }); }
   const ent = l.filter((m) => Number(m.delta) > 0), sai = l.filter((m) => Number(m.delta) < 0);
   const soma = (z) => z.reduce((s, m) => s + Math.abs(Number(m.delta) || 0), 0);
   const porOrig = {}; l.forEach((m) => { const k = (Number(m.delta) > 0 ? 'entrada' : 'saída') + ' · ' + (m.origem || m.tipo || 'manual'); porOrig[k] = (porOrig[k] || 0) + Math.abs(Number(m.delta) || 0); });
   const topSai = {}; sai.forEach((m) => { const k = med(m); topSai[k] = (topSai[k] || 0) + Math.abs(Number(m.delta) || 0); });
   return { de, ate, entradas: soma(ent), n_entradas: ent.length, saidas: soma(sai), n_saidas: sai.length, por_origem: porOrig, mais_usadas: Object.entries(topSai).sort((x, y) => y[1] - x[1]).slice(0, 5), ultimas: l.slice(0, 8).map((m) => ({ data: String(m.created_at).slice(0, 10), tipo: Number(m.delta) > 0 ? 'entrada' : 'saída', qtd: Math.abs(Number(m.delta) || 0), chapa: med(m), origem: m.origem || m.tipo, obs: m.obs ? String(m.obs).slice(0, 60) : undefined, usuario: m.usuario || undefined })) };
 }
-function _jvTxtMov(r, filtro) {
-  let t = `🔁 Movimentação de chapas${filtro ? ' ' + filtro : ''} de ${_jlData(r.de)} a ${_jlData(r.ate)}:\n• Entradas · ${_jlN(r.entradas)} chapas (${_jlN(r.n_entradas)} lançamentos)\n• Saídas · ${_jlN(r.saidas)} chapas (${_jlN(r.n_saidas)} lançamentos)\n• Saldo do período · ${r.entradas - r.saidas >= 0 ? '+' : ''}${_jlN(r.entradas - r.saidas)}`;
+function _jvTxtMov(r, filtro, ret) {
+  const u = ret ? 'peças' : 'chapas';
+  let t = `🔁 Movimentação de ${ret ? 'retalhos' : 'chapas (sem retalhos)'}${filtro ? ' ' + filtro : ''} de ${_jlData(r.de)} a ${_jlData(r.ate)}:\n• Entradas · ${_jlN(r.entradas)} ${u} (${_jlN(r.n_entradas)} lançamentos)\n• Saídas · ${_jlN(r.saidas)} ${u} (${_jlN(r.n_saidas)} lançamentos)\n• Saldo do período · ${r.entradas - r.saidas >= 0 ? '+' : ''}${_jlN(r.entradas - r.saidas)}`;
+  if (!r.n_entradas && !r.n_saidas) return `🔁 Nenhuma entrada ou saída de ${ret ? 'retalhos' : 'chapas'}${filtro ? ' ' + filtro : ''} de ${_jlData(r.de)} a ${_jlData(r.ate)}.`;
   if (r.mais_usadas.length) t += '\n📉 Medidas que mais saíram: ' + r.mais_usadas.map(([k, v]) => k + ' (' + _jlN(v) + ')').join(' · ');
   const po = Object.entries(r.por_origem); if (po.length) t += '\n🧭 Por origem: ' + po.sort((x, y) => y[1] - x[1]).slice(0, 6).map(([k, v]) => k + ' ' + _jlN(v)).join(' · ');
   if (r.ultimas.length) t += '\n🕘 Últimas:\n' + r.ultimas.map((m) => `• ${_jlData(m.data)} · ${m.tipo} de ${_jlN(m.qtd)} · ${m.chapa}${m.origem ? ' · ' + m.origem : ''}${m.usuario ? ' · ' + m.usuario : ''}${m.obs ? ' · ' + m.obs : ''}`).join('\n');
@@ -37517,6 +37522,78 @@ async function _jvRotaDireta(perg, nn, c, fim) {
   const R = (v) => 'R$ ' + (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const mesIni = c.hoje.slice(0, 8) + '01';
   const periodo = () => /\bhoje\b/.test(nn) ? [c.hoje, 'hoje'] : /\bsemana\b/.test(nn) ? [_jlSomaDias(c.hoje, -7), 'nos últimos 7 dias'] : /\bano\b/.test(nn) ? [c.hoje.slice(0, 5) + '01-01', 'neste ano'] : [mesIni, 'neste mês'];
+  // 08/12: entradas/saídas de RETALHOS por período (separado das chapas inteiras)
+  const ehMov = /\b(entr(?:ou|aram|ada|adas|ar)|sai(?:u|ram|da|das|r)|said\w*|entrad\w*|moviment\w*|baixa\w*|consum\w*|usamos|usou|usaram|lancad\w*)\b/.test(nn);
+  if (/\bretalh/.test(nn) && ehMov && !/\b(lanc[ae]|da entrada|de entrada|dar entrada|da saida|dar saida|registr[ae])\b/.test(nn)) {
+    const per = _jvPeriodoTxt(nn, c.hoje); const mm = nn.match(/\b(\d{2,4})\s*(?:x|por)\s*(\d{2,4})\b/);
+    const a = { de: per ? per.de : undefined, ate: per ? per.ate : undefined, ret: true }; if (mm) a.medida = mm[1] + 'x' + mm[2];
+    const r = await _jvMovChapas(a, c); c.usadas.push('movimentos_retalhos');
+    return fim(_jvTxtMov(r, a.medida ? 'da ' + a.medida : '', true), { origem: 'direto:mov_retalhos', acoes: [{ tipo: 'abrir_tela', pagina: 'estoque' }] });
+  }
+  // 08/12: retalhos por medida / por fornecedor / por papel (lista do que existe de verdade)
+  if (/\bretalh/.test(nn) && !ehMov && !/\b(lanc[ae]|cadastr\w*|cria\w*|valor unitario)\b/.test(nn)) {
+    const todos = (await _jvTodas('chapas_estoque_v2', '*')).filter((x) => !x.deleted_at && /^retalho/i.test(String(x.categoria || '')));
+    const q = (x) => Math.trunc(Number(x.quantidade_atual != null ? x.quantidade_atual : x.quantidade) || 0);
+    const fornecs = [...new Set(todos.map((x) => String(x.fornecedor || '').trim()).filter(Boolean))];
+    const mm = nn.match(/\b(\d{2,4})\s*(?:x|por)\s*(\d{2,4})\b/);
+    let forn = fornecs.find((f) => new RegExp('\\b' + _jlNorm(f).replace(/[^a-z0-9 ]/g, '') + '\\b').test(nn)) || null;
+    const fPed = nn.match(/\bfornecedor\s+([a-z0-9]+)/); const fornPedido = !forn && fPed && !/^(e|de|da|do)$/.test(fPed[1]) ? fPed[1] : null;
+    const papeis = [...new Set(todos.map((x) => String(x.nomenclatura || '').toUpperCase().trim()).filter(Boolean))];
+    const pap = papeis.find((p) => p.length >= 3 && new RegExp('\\b' + _jlNorm(p).replace(/[^a-z0-9]/g, '') + '\\b').test(nn.replace(/\s+(?=\d)/g, ''))) || null;
+    if (mm || forn || fornPedido || pap) {
+      if (fornPedido) return fim('✂️ Não há retalho do fornecedor "' + fornPedido.toUpperCase() + '" no sistema. Fornecedores com retalho cadastrado: ' + fornecs.join(', ') + '.', { origem: 'direto:retalhos_filtro' });
+      let l = todos;
+      if (mm) l = l.filter((x) => { const t = _jlNorm(x.tamanho || '').replace(/\s/g, ''); return t.includes(mm[1] + 'x' + mm[2]) || t.includes(mm[2] + 'x' + mm[1]); });
+      if (forn) l = l.filter((x) => String(x.fornecedor || '').trim() === forn);
+      if (pap) l = l.filter((x) => String(x.nomenclatura || '').toUpperCase().trim() === pap);
+      const com = l.filter((x) => q(x) > 0).sort((a, b) => q(b) - q(a));
+      const filtro = [mm ? mm[1] + 'x' + mm[2] : '', pap || '', forn ? 'da ' + forn : ''].filter(Boolean).join(' ');
+      if (!com.length) {
+        const zer = l.filter((x) => q(x) <= 0).sort((a, b) => String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || '')));
+        return fim('✂️ Não tem retalho ' + filtro + ' com saldo no estoque agora.' + (zer.length ? ' (Já existiu: ' + zer.slice(0, 3).map((x) => (x.nomenclatura || '') + ' ' + (x.tamanho || '') + ' · ' + (x.fornecedor || '') + ' · zerado').join('; ') + ')' : ''), { origem: 'direto:retalhos_filtro', acoes: [{ tipo: 'abrir_tela', pagina: 'estoque' }] });
+      }
+      const tot = com.reduce((s, x) => s + q(x), 0);
+      return fim('✂️ Retalhos ' + filtro + ': ' + N(tot) + ' peças em ' + com.length + ' tamanho' + (com.length > 1 ? 's' : '') + '\n' + com.slice(0, 60).map((x) => '• ' + (x.tamanho || '—') + ' · ' + (x.nomenclatura || '—') + ' · ' + (x.fornecedor || '—') + ' · ' + N(q(x)) + ' peças' + (x.empresa_vinculada ? ' · ' + x.empresa_vinculada : '')).join('\n') + (com.length > 60 ? '\n… e mais ' + (com.length - 60) : ''), { origem: 'direto:retalhos_filtro', acoes: [{ tipo: 'abrir_tela', pagina: 'estoque' }] });
+    }
+  }
+  // 08/12: chapas acabando / abaixo do mínimo / zeradas (só chapas inteiras)
+  if (/\b(chapas?|estoque|papel\w*)\b/.test(nn) && !/\bretalh/.test(nn) && /\b(acaband\w*|acabou|acabaram|abaixo do minimo|estoque minimo|minimo|critic\w*|zerad\w*|em falta|faltando|sem estoque|sem saldo|pouc[ao]s?|baixo|baixos|repor|precis\w* comprar)\b/.test(nn) && !ehMov && !/\b(of|ofs|tinta\w*|cola\w*)\b/.test(nn) && !/\b\d{2,4}\s*x\s*\d{2,4}\b/.test(nn)) {
+    const l = (await _jvTodas('chapas_estoque_v2', '*')).filter((x) => !x.deleted_at && !/^retalho/i.test(String(x.categoria || '')));
+    const q = (x) => Math.trunc(Number(x.quantidade_atual != null ? x.quantidade_atual : x.quantidade) || 0), mn = (x) => Number(x.estoque_minimo) || 0;
+    const nome = (x) => (x.tamanho || '—') + ' · ' + (x.nomenclatura || '—') + ' · ' + (x.fornecedor || '—') + (x.categoria ? ' · ' + x.categoria : '');
+    if (/\b(zerad\w*|acabou|acabaram|sem estoque|sem saldo|em falta)\b/.test(nn)) {
+      const z = l.filter((x) => q(x) <= 0 && mn(x) > 0);
+      if (!z.length) return fim('📦 Nenhuma chapa com estoque mínimo cadastrado está zerada.', { origem: 'direto:chapas_zeradas' });
+      return fim('📦 Chapas zeradas (que têm estoque mínimo cadastrado): ' + z.length + '\n' + z.slice(0, 80).map((x) => '• ' + nome(x) + ' · 0 · mínimo ' + N(mn(x))).join('\n') + (z.length > 80 ? '\n… e mais ' + (z.length - 80) : ''), { origem: 'direto:chapas_zeradas', acoes: [{ tipo: 'abrir_tela', pagina: 'estoque' }] });
+    }
+    const b = l.filter((x) => mn(x) > 0 && q(x) > 0 && q(x) < mn(x)).sort((a, b2) => q(a) / mn(a) - q(b2) / mn(b2));
+    const z = l.filter((x) => q(x) <= 0 && mn(x) > 0).length;
+    if (!b.length) return fim('📦 Nenhuma chapa com saldo está abaixo do estoque mínimo.' + (z ? ' (' + z + ' estão zeradas — pergunte "chapas zeradas".)' : ''), { origem: 'direto:chapas_minimo' });
+    return fim('⚠️ Chapas abaixo do estoque mínimo (com saldo): ' + b.length + ' — da mais crítica para a menos\n' + b.slice(0, 80).map((x) => '• ' + nome(x) + ' · tem ' + N(q(x)) + ' · mínimo ' + N(mn(x))).join('\n') + (b.length > 80 ? '\n… e mais ' + (b.length - 80) : '') + (z ? '\nAlém disso, ' + z + ' estão zeradas (pergunte "chapas zeradas").' : ''), { origem: 'direto:chapas_minimo', acoes: [{ tipo: 'abrir_tela', pagina: 'estoque' }] });
+  }
+  // 08/12: perdas de caixas por período (tabela caixas_perdidas)
+  if (/\bperdas?\b/.test(nn) && !/\b(registr\w*|lanc\w*|anot\w*|marc\w*|teve perda\w* na of|da of|na of)\b/.test(nn) && !/\b(of|ofs)\s*\d/.test(nn) && !/\b(financeir\w*|dinheiro|reais|prejuizo)\b/.test(nn)) {
+    const per = _jvPeriodoTxt(nn, c.hoje) || { de: mesIni, ate: c.hoje, rot: 'neste mês' };
+    const l = (await _jvTodas('caixas_perdidas', '*')).filter((x) => { const d = String(x.data || x.created_at || '').slice(0, 10); return d >= per.de && d <= per.ate; });
+    const qp = (x) => Number(x.qtd_perdida ?? x.quantidade_perdida ?? x.qtd ?? x.quantidade ?? 0) || 0;
+    const tot = l.reduce((s, x) => s + qp(x), 0);
+    if (!l.length) return fim('✅ Nenhuma perda registrada ' + (per.rot || ('de ' + dt(per.de) + ' a ' + dt(per.ate))) + '.', { origem: 'direto:perdas' });
+    const g = (k) => { const o = {}; l.forEach((x) => { const v = String(k(x) || '—').trim() || '—'; o[v] = (o[v] || 0) + qp(x); }); return Object.entries(o).sort((a, b) => b[1] - a[1]); };
+    const ult = l.slice().sort((a, b) => String(b.data || b.created_at).localeCompare(String(a.data || a.created_at)));
+    return fim('⚠️ Perdas ' + (per.rot || ('de ' + dt(per.de) + ' a ' + dt(per.ate))) + ': ' + N(tot) + ' caixas em ' + l.length + ' registro' + (l.length > 1 ? 's' : '')
+      + '\n🏭 Por máquina: ' + g((x) => x.maquina || x.maquina_perda).map(([k, v]) => k + ' ' + N(v)).join(' · ')
+      + '\n👥 Por cliente: ' + g((x) => x.cliente).slice(0, 8).map(([k, v]) => k + ' ' + N(v)).join(' · ')
+      + '\n🕘 Registros:\n' + ult.slice(0, 40).map((x) => '• ' + dt(x.data || x.created_at) + (x.of_numero ? ' · OF ' + x.of_numero : '') + ' · ' + (x.maquina || x.maquina_perda || '—') + ' · ' + N(qp(x)) + ' cx' + (x.cliente ? ' · ' + x.cliente : '') + (x.obs ? ' · ' + String(x.obs).slice(0, 50) : '')).join('\n') + (ult.length > 40 ? '\n… e mais ' + (ult.length - 40) : ''), { origem: 'direto:perdas' });
+  }
+  // 08/12: "relatório de produção" responde com os números (sem IA)
+  if (/\brelatorio\w*\b/.test(nn) && /\bproduc\w*|produzi\w*\b/.test(nn)) {
+    const per = _jvPeriodoTxt(nn, c.hoje) || { de: mesIni, ate: c.hoje, rot: 'neste mês' };
+    const f = _jvLerFiltros(nn, c.hoje); const a = { de: per.de, ate: per.ate, maquina: f.maquina || null, empresa: f.empresa, cliente: f.cliente, mais: true };
+    c.usadas.push('producao'); const r = await _jvProducao(a, c.hoje);
+    let t = _jvTxtProducao(r, a, per.rot);
+    if (!a.maquina && r.ranking_maquinas && r.ranking_maquinas.length && !/Máquinas \(/.test(t)) t += '\n' + r.ranking_maquinas.map((x, i) => (i + 1) + '. ' + x.maquina + ' · ' + N(x.caixas) + ' caixas · ' + x.ofs + ' OFs').join('\n');
+    return fim(t, { origem: 'direto:relatorio_producao', acoes: [{ tipo: 'abrir_tela', pagina: 'ofmaq' }] });
+  }
   // estoque de um papel/medida
   let m = nn.match(/\b(?:estoque|saldo|tem|temos|quanto tem|quantas chapas?)\b.*?\b([a-z]{2,}\d{1,4}[a-z]?|\d{3,4}\s*x\s*\d{3,4})\b/);
   if (m && /\b(estoque|saldo|chapa|chapas|temos|tem)\b/.test(nn) && !/\b(of|ofs|ordem)\b/.test(nn)) { const r = await _jvRodar('estoque_chapas', { medida: m[1].replace(/\s+/g, '') }, c); if (r && r.texto) return fim(r.texto, { origem: 'direto:estoque_chapas' }); }
