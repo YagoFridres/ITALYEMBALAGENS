@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261208152541';
-const SW_RUNTIME_VERSION = '20261208152541';
+const PATCH_RUNTIME_VERSION = '20261208152816';
+const SW_RUNTIME_VERSION = '20261208152816';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36702,7 +36702,7 @@ async function _jvEstoqueResumo(a, c) {
   if (a.empresa) l = l.filter((x) => _jvMatchTexto([x.empresa, x.empresa_vinculada, x.emp_id], a.empresa));
   const q = (x) => Number(x.quantidade_atual ?? x.quantidade) || 0;
   const r = { chapas: 0, m2: 0, itens: l.length, por_fornecedor: {}, por_papel: {}, abaixo_minimo: 0 };
-  l.forEach((x) => { const n = q(x), ar = _jvAreaChapa(x) * n; r.chapas += n; r.m2 += ar; const f = x.fornecedor || '—'; r.por_fornecedor[f] = r.por_fornecedor[f] || { chapas: 0, m2: 0 }; r.por_fornecedor[f].chapas += n; r.por_fornecedor[f].m2 += ar; const p = x.nomenclatura || '—'; r.por_papel[p] = (r.por_papel[p] || 0) + n; if (Number(x.estoque_minimo) > 0 && n < Number(x.estoque_minimo) && !/^retalho/i.test(String(x.categoria || ''))) r.abaixo_minimo++; });
+  l.forEach((x) => { const n = q(x), ar = _jvAreaChapa(x) * n; r.chapas += n; r.m2 += ar; const f = x.fornecedor || '—'; r.por_fornecedor[f] = r.por_fornecedor[f] || { chapas: 0, m2: 0 }; r.por_fornecedor[f].chapas += n; r.por_fornecedor[f].m2 += ar; const p = x.nomenclatura || '—'; r.por_papel[p] = (r.por_papel[p] || 0) + n; if (n < (Number(x.estoque_minimo) || 200) && !/^retalho/i.test(String(x.categoria || ''))) r.abaixo_minimo++; });
   r.maiores = l.slice().sort((x, y) => q(y) - q(x)).slice(0, 5).map((x) => ({ medida: x.tamanho, papel: x.nomenclatura, fornecedor: x.fornecedor, chapas: q(x) }));
   r.maiores_m2 = undefined; const m2Bruto = r.m2; r.m2 = Math.round(r.m2); Object.values(r.por_fornecedor).forEach((v) => { v.m2 = Math.round(v.m2); });
   if (a.valor || c.fin) {
@@ -37560,12 +37560,12 @@ async function _jvRotaDireta(perg, nn, c, fim) {
   // 08/12: chapas acabando / abaixo do mínimo / zeradas (só chapas inteiras)
   if (/\b(chapas?|estoque|papel\w*)\b/.test(nn) && !/\bretalh/.test(nn) && /\b(acaband\w*|acabou|acabaram|abaixo do minimo|estoque minimo|minimo|critic\w*|zerad\w*|em falta|faltando|sem estoque|sem saldo|pouc[ao]s?|baixo|baixos|repor|precis\w* comprar)\b/.test(nn) && !ehMov && !/\b(of|ofs|tinta\w*|cola\w*)\b/.test(nn) && !/\b\d{2,4}\s*x\s*\d{2,4}\b/.test(nn)) {
     const l = (await _jvTodas('chapas_estoque_v2', '*')).filter((x) => !x.deleted_at && !/^retalho/i.test(String(x.categoria || '')));
-    const q = (x) => Math.trunc(Number(x.quantidade_atual != null ? x.quantidade_atual : x.quantidade) || 0), mn = (x) => Number(x.estoque_minimo) || 0;
+    const q = (x) => Math.trunc(Number(x.quantidade_atual != null ? x.quantidade_atual : x.quantidade) || 0), mn = (x) => Number(x.estoque_minimo) || 200; // mesmo padrão da tela (sem mínimo cadastrado = 200)
     const nome = (x) => (x.tamanho || '—') + ' · ' + (x.nomenclatura || '—') + ' · ' + (x.fornecedor || '—') + (x.categoria ? ' · ' + x.categoria : '');
     if (/\b(zerad\w*|acabou|acabaram|sem estoque|sem saldo|em falta)\b/.test(nn)) {
       const z = l.filter((x) => q(x) <= 0 && mn(x) > 0);
-      if (!z.length) return fim('📦 Nenhuma chapa com estoque mínimo cadastrado está zerada.', { origem: 'direto:chapas_zeradas' });
-      return fim('📦 Chapas zeradas (que têm estoque mínimo cadastrado): ' + z.length + '\n' + z.slice(0, 80).map((x) => '• ' + nome(x) + ' · 0 · mínimo ' + N(mn(x))).join('\n') + (z.length > 80 ? '\n… e mais ' + (z.length - 80) : ''), { origem: 'direto:chapas_zeradas', acoes: [{ tipo: 'abrir_tela', pagina: 'estoque' }] });
+      if (!z.length) return fim('📦 Nenhuma chapa cadastrada está zerada.', { origem: 'direto:chapas_zeradas' });
+      return fim('📦 Chapas cadastradas que estão zeradas: ' + z.length + '\n' + z.slice(0, 80).map((x) => '• ' + nome(x) + ' · 0 · mínimo ' + N(mn(x))).join('\n') + (z.length > 80 ? '\n… e mais ' + (z.length - 80) : ''), { origem: 'direto:chapas_zeradas', acoes: [{ tipo: 'abrir_tela', pagina: 'estoque' }] });
     }
     const b = l.filter((x) => mn(x) > 0 && q(x) > 0 && q(x) < mn(x)).sort((a, b2) => q(a) / mn(a) - q(b2) / mn(b2));
     const z = l.filter((x) => q(x) <= 0 && mn(x) > 0).length;
