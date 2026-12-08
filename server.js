@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261208152816';
-const SW_RUNTIME_VERSION = '20261208152816';
+const PATCH_RUNTIME_VERSION = '20261208154032';
+const SW_RUNTIME_VERSION = '20261208154032';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -35376,6 +35376,11 @@ async function _jvCarregarOfs() {
     if (error) throw error;
     out.push(...(data || [])); if (!data || data.length < 1000) break;
   }
+  // 08/12: nome do cliente SEMPRE do cadastro atual (pelo cli_id), igual à tela — o texto gravado na OF podia estar velho ou vazio
+  try {
+    const cli = new Map(); for (let p = 0; p < 20; p++) { const { data, error } = await supabase.from('clientes').select('id,nome,rs,vendedor_id').range(p * 1000, p * 1000 + 999); if (error) break; (data || []).forEach((c) => cli.set(String(c.id), c)); if (!data || data.length < 1000) break; }
+    out.forEach((o) => { const c = o.cli_id != null ? cli.get(String(o.cli_id)) : null; const nm = (c && (c.nome || c.rs)) || o.clinome || o.cliNome || o.cliente_nome || ''; o.cliNome = String(nm).trim(); o.cliente_nome = o.cliNome; if (!o.vendNome && o.vendnome) o.vendNome = o.vendnome; });
+  } catch (e) { console.warn('[JARVIS] nomes de clientes:', e && e.message); }
   return out;
 }
 function _jvOfCompacta(o, hoje) {
@@ -35574,7 +35579,8 @@ function _jlN(v) { return (Number(v) || 0).toLocaleString('pt-BR'); }
 function _jlSomaDias(iso, d) { const x = new Date(iso + 'T12:00:00'); x.setDate(x.getDate() + d); return x.toISOString().slice(0, 10); }
 let _JL_OFS = null;
 async function _jlOfs() { if (_JL_OFS && Date.now() - _JL_OFS.t < 60000) return _JL_OFS.l; const l = await _jvCarregarOfs(); _JL_OFS = { t: Date.now(), l }; return l; }
-async function _jlTabela(tab, cols) { const { data, error } = await supabase.from(tab).select(cols || '*').limit(5000); if (error) throw error; return (data || []).filter((r) => !r.deleted_at && r.excluido !== true); }
+// 08/12: paginado — o banco devolve no máximo 1000 linhas por vez (antes o Jarvis via só as primeiras 1000)
+async function _jlTabela(tab, cols) { const out = []; for (let p = 0; p < 30; p++) { const { data, error } = await supabase.from(tab).select(cols || '*').range(p * 1000, p * 1000 + 999); if (error) throw error; out.push(...(data || [])); if (!data || data.length < 1000) break; } return out.filter((r) => !r.deleted_at && r.excluido !== true); }
 function _jlLinhaOf(c) { const ab = c.situacao === 'aberta' || c.situacao === 'atrasada'; return `• OF ${c.of} · ${c.cliente || '—'} · ${c.produto || '—'}${c.qtd ? ' · ' + _jlN(c.qtd) + ' cx' : ''}${ab ? (c.passou ? ' · já passou pela ' + (c.maquina || 'máquina') : (c.maquina ? ' · na ' + c.maquina : '')) : ''}${c.status ? ' · ' + c.status : ''} · entrega ${_jlData(c.entrega)}${c.situacao === 'atrasada' ? ' ⚠️ atrasada' : ''}${c.urgente ? ' 🔥' : ''}${c.sem_papel ? ' 🟨 sem papel' : ''}`; }
 function _jlListaOfs(lista, hoje, titulo, max) {
   const ord = lista.slice().sort((x, y) => String(x.data_entrega || x.ent || '9').localeCompare(String(y.data_entrega || y.ent || '9')));
@@ -36394,7 +36400,8 @@ async function _jvSimularFila(a, c) {
 }
 async function _jvClientesSumidos(hoje) {
   const l = (await _jlOfs()).filter((o) => !o.deleted_at), lim = _jlSomaDias(hoje, -365), g = {};
-  l.forEach((o) => { const d = String(o.created_at || o.dia || '').slice(0, 10); if (!d || d < lim) return; const n = String(o.cliNome || o.cliente_nome || '').trim(); if (!n) return; (g[n] = g[n] || new Set()).add(d); });
+  // 08/12: data do PEDIDO (dia) e cliente pelo cadastro (cli_id) — antes usava o texto velho da OF e a data de criação
+  l.forEach((o) => { const d = String(o.dia || o.created_at || '').slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d < lim || d > hoje) return; const n = String(o.cliNome || o.cliente_nome || '').trim(); if (!n) return; (g[n] = g[n] || new Set()).add(d); });
   const out = [];
   Object.keys(g).forEach((n) => { const ds = [...g[n]].sort(); if (ds.length < 4) return; const it = []; for (let i = 1; i < ds.length; i++) it.push((new Date(ds[i]) - new Date(ds[i - 1])) / 864e5); const ult8 = it.slice(-8), med = ult8.reduce((s, x) => s + x, 0) / ult8.length; const dias = Math.round((new Date(hoje) - new Date(ds[ds.length - 1])) / 864e5);
     if (dias > Math.max(20, med * 2)) out.push({ cliente: n, pedidos_12m: ds.length, intervalo_medio_dias: Math.round(med), dias_sem_pedir: dias, ultimo_pedido: ds[ds.length - 1] }); });
