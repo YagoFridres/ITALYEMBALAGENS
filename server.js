@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261208152422';
-const SW_RUNTIME_VERSION = '20261208152422';
+const PATCH_RUNTIME_VERSION = '20261208152541';
+const SW_RUNTIME_VERSION = '20261208152541';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36702,7 +36702,7 @@ async function _jvEstoqueResumo(a, c) {
   if (a.empresa) l = l.filter((x) => _jvMatchTexto([x.empresa, x.empresa_vinculada, x.emp_id], a.empresa));
   const q = (x) => Number(x.quantidade_atual ?? x.quantidade) || 0;
   const r = { chapas: 0, m2: 0, itens: l.length, por_fornecedor: {}, por_papel: {}, abaixo_minimo: 0 };
-  l.forEach((x) => { const n = q(x), ar = _jvAreaChapa(x) * n; r.chapas += n; r.m2 += ar; const f = x.fornecedor || '—'; r.por_fornecedor[f] = r.por_fornecedor[f] || { chapas: 0, m2: 0 }; r.por_fornecedor[f].chapas += n; r.por_fornecedor[f].m2 += ar; const p = x.nomenclatura || '—'; r.por_papel[p] = (r.por_papel[p] || 0) + n; if (Number(x.estoque_minimo) > 0 && n < Number(x.estoque_minimo)) r.abaixo_minimo++; });
+  l.forEach((x) => { const n = q(x), ar = _jvAreaChapa(x) * n; r.chapas += n; r.m2 += ar; const f = x.fornecedor || '—'; r.por_fornecedor[f] = r.por_fornecedor[f] || { chapas: 0, m2: 0 }; r.por_fornecedor[f].chapas += n; r.por_fornecedor[f].m2 += ar; const p = x.nomenclatura || '—'; r.por_papel[p] = (r.por_papel[p] || 0) + n; if (Number(x.estoque_minimo) > 0 && n < Number(x.estoque_minimo) && !/^retalho/i.test(String(x.categoria || ''))) r.abaixo_minimo++; });
   r.maiores = l.slice().sort((x, y) => q(y) - q(x)).slice(0, 5).map((x) => ({ medida: x.tamanho, papel: x.nomenclatura, fornecedor: x.fornecedor, chapas: q(x) }));
   r.maiores_m2 = undefined; const m2Bruto = r.m2; r.m2 = Math.round(r.m2); Object.values(r.por_fornecedor).forEach((v) => { v.m2 = Math.round(v.m2); });
   if (a.valor || c.fin) {
@@ -37524,14 +37524,15 @@ async function _jvRotaDireta(perg, nn, c, fim) {
   const periodo = () => /\bhoje\b/.test(nn) ? [c.hoje, 'hoje'] : /\bsemana\b/.test(nn) ? [_jlSomaDias(c.hoje, -7), 'nos últimos 7 dias'] : /\bano\b/.test(nn) ? [c.hoje.slice(0, 5) + '01-01', 'neste ano'] : [mesIni, 'neste mês'];
   // 08/12: entradas/saídas de RETALHOS por período (separado das chapas inteiras)
   const ehMov = /\b(entr(?:ou|aram|ada|adas|ar)|sai(?:u|ram|da|das|r)|said\w*|entrad\w*|moviment\w*|baixa\w*|consum\w*|usamos|usou|usaram|lancad\w*)\b/.test(nn);
-  if (/\bretalh/.test(nn) && ehMov && !/\b(lanc[ae]|da entrada|de entrada|dar entrada|da saida|dar saida|registr[ae])\b/.test(nn)) {
+  const ehAcaoEst = /\b(lanc[ae]|registr[ae]|cadastr[ae]|tir[ae]|coloc[ae]|adicion[ae]|(?:da|dar|de|faz|fazer|faca)\s+(?:a\s+)?(?:baixa|entrada|saida))\b/.test(nn) || /\b\d+\s+(pecas?|retalhos?|chapas?|unidades?)\b/.test(nn);
+  if (/\bretalh/.test(nn) && ehMov && !ehAcaoEst) {
     const per = _jvPeriodoTxt(nn, c.hoje); const mm = nn.match(/\b(\d{2,4})\s*(?:x|por)\s*(\d{2,4})\b/);
     const a = { de: per ? per.de : undefined, ate: per ? per.ate : undefined, ret: true }; if (mm) a.medida = mm[1] + 'x' + mm[2];
     const r = await _jvMovChapas(a, c); c.usadas.push('movimentos_retalhos');
     return fim(_jvTxtMov(r, a.medida ? 'da ' + a.medida : '', true), { origem: 'direto:mov_retalhos', acoes: [{ tipo: 'abrir_tela', pagina: 'estoque' }] });
   }
   // 08/12: retalhos por medida / por fornecedor / por papel (lista do que existe de verdade)
-  if (/\bretalh/.test(nn) && !ehMov && !/\b(lanc[ae]|cadastr\w*|cria\w*|valor unitario)\b/.test(nn)) {
+  if (/\bretalh/.test(nn) && !ehMov && !ehAcaoEst && !/\b(lanc[ae]|cadastr\w*|cria\w*|valor unitario)\b/.test(nn)) {
     const todos = (await _jvTodas('chapas_estoque_v2', '*')).filter((x) => !x.deleted_at && /^retalho/i.test(String(x.categoria || '')));
     const q = (x) => Math.trunc(Number(x.quantidade_atual != null ? x.quantidade_atual : x.quantidade) || 0);
     const fornecs = [...new Set(todos.map((x) => String(x.fornecedor || '').trim()).filter(Boolean))];
