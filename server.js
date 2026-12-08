@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261208154032';
-const SW_RUNTIME_VERSION = '20261208154032';
+const PATCH_RUNTIME_VERSION = '20261208154239';
+const SW_RUNTIME_VERSION = '20261208154239';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -36401,7 +36401,7 @@ async function _jvSimularFila(a, c) {
 async function _jvClientesSumidos(hoje) {
   const l = (await _jlOfs()).filter((o) => !o.deleted_at), lim = _jlSomaDias(hoje, -365), g = {};
   // 08/12: data do PEDIDO (dia) e cliente pelo cadastro (cli_id) — antes usava o texto velho da OF e a data de criação
-  l.forEach((o) => { const d = String(o.dia || o.created_at || '').slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d < lim || d > hoje) return; const n = String(o.cliNome || o.cliente_nome || '').trim(); if (!n) return; (g[n] = g[n] || new Set()).add(d); });
+  l.forEach((o) => { if (/cancel/i.test(String(o.status || ''))) return; const d = String(o.dia || o.created_at || '').slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d < lim || d > hoje) return; const n = String(o.cliNome || o.cliente_nome || '').trim(); if (!n) return; (g[n] = g[n] || new Set()).add(d); });
   const out = [];
   Object.keys(g).forEach((n) => { const ds = [...g[n]].sort(); if (ds.length < 4) return; const it = []; for (let i = 1; i < ds.length; i++) it.push((new Date(ds[i]) - new Date(ds[i - 1])) / 864e5); const ult8 = it.slice(-8), med = ult8.reduce((s, x) => s + x, 0) / ult8.length; const dias = Math.round((new Date(hoje) - new Date(ds[ds.length - 1])) / 864e5);
     if (dias > Math.max(20, med * 2)) out.push({ cliente: n, pedidos_12m: ds.length, intervalo_medio_dias: Math.round(med), dias_sem_pedir: dias, ultimo_pedido: ds[ds.length - 1] }); });
@@ -36802,8 +36802,14 @@ function _jvTxtOrc(r, a) {
     + '\nMais recentes:\n' + r.lista.slice(0, 6).map((x) => `• Nº ${x.numero || '—'} · ${x.cliente || '—'}${x.nome && x.nome !== x.medidas ? ' · ' + x.nome : ''} · ${_jlData(x.data)} · ${x.status || '—'}${x.quantidade ? ' · ' + _jlN(x.quantidade) + ' cx' : ''}${x.medidas ? ' · ' + x.medidas : ''}${x.onda ? ' · onda ' + x.onda : ''} · ${_jlRs(x.valor)}`).join('\n');
 }
 // cliente: OFs por situação (aberta / atrasada / concluída / cancelada)
+// 08/12: OFs de UM cliente — nome exato do cadastro primeiro (não mistura clientes de nome parecido); aproximado só se não achar
+async function _jvOfsDoCliente(cliente) {
+  const all = await _jlOfs(), alvo = _jlNorm(cliente || '');
+  const ex = all.filter((o) => _jlNorm(o.cliNome || o.cliente_nome || '') === alvo);
+  return ex.length ? ex : all.filter((o) => _jvMatchTexto([o.cliNome, o.cliente_nome], cliente));
+}
 async function _jvOfsCliente(cliente, c) {
-  const l = (await _jlOfs()).filter((o) => _jvMatchTexto([o.cliNome, o.cliente_nome], cliente)); const hoje = c.hoje, cont = { aberta: 0, atrasada: 0, concluida: 0, cancelada: 0 };
+  const l = await _jvOfsDoCliente(cliente); const hoje = c.hoje, cont = { aberta: 0, atrasada: 0, concluida: 0, cancelada: 0 };
   l.forEach((o) => { cont[_jvSituacao(o, hoje)]++; });
   return { cliente, total: l.length, ...cont, abertas: l.filter((o) => ['aberta', 'atrasada'].includes(_jvSituacao(o, hoje))).sort((x, y) => String(x.data_entrega || x.ent || '9').localeCompare(String(y.data_entrega || y.ent || '9'))).slice(0, 40).map((o) => _jvOfCompacta(o, hoje)), ultima_concluida: (() => { const z = l.filter((o) => _jvSituacao(o, hoje) === 'concluida').sort((x, y) => String(y.data_conclusao || '').localeCompare(String(x.data_conclusao || '')))[0]; return z ? { of: z.of || z.numero, data: String(z.data_conclusao || '').slice(0, 10), produto: z.descricao } : null; })() };
 }
@@ -37963,7 +37969,7 @@ async function _jarvisCerebro({ pergunta, historico, user, fin, contexto, semIA 
     const r = await _jvOfsCliente(f0.cliente, c); c.usadas.push('ofs_do_cliente'); ctx.cliente = f0.cliente; ctx.tema = 'ofs'; ctx.f = { situacao: 'aberta', cliente: f0.cliente };
     // 08/12: mostra TODAS as OFs do cliente, cada uma no seu balão (em aberto → concluídas → canceladas)
     {
-      let todas = (await _jlOfs()).filter((o) => _jvMatchTexto([o.cliNome, o.cliente_nome], f0.cliente)), sit = (o) => _jvSituacao(o, hoje);
+      let todas = await _jvOfsDoCliente(f0.cliente), sit = (o) => _jvSituacao(o, hoje);
       // situação pedida ("só as concluídas", "em aberto", "atrasadas", "canceladas", "em produção", "urgentes")
       const pedeSit = /\bem producao\b|\bproduzindo\b/.test(nn) ? 'producao' : /\batrasad/.test(nn) ? 'atrasada' : /\bconclu|\bfinalizad|\bfeitas\b|\bprontas\b/.test(nn) ? 'concluida' : /\bcancelad/.test(nn) ? 'cancelada' : /\burgent/.test(nn) ? 'urgente' : /\b(em aberto|abertas?|pendentes?|a fazer|faltam)\b/.test(nn) ? 'aberta' : (f0.situacao || null);
       if (pedeSit) {
