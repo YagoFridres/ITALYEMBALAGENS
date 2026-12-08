@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261208155336';
-const SW_RUNTIME_VERSION = '20261208155336';
+const PATCH_RUNTIME_VERSION = '20261208155756';
+const SW_RUNTIME_VERSION = '20261208155756';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -37564,6 +37564,94 @@ async function _jvRotaSumidos(perg, nn, c, fim) {
   return fim('🔔 Clientes frequentes sumidos: ' + l.length + ' (do que está há mais tempo sem pedir para o mais recente)\n' + l.map((x) => '• ' + x.cliente + ' · ' + x.dias_sem_pedir + ' dias sem pedir · costuma pedir a cada ~' + x.intervalo_medio_dias + ' dias · ' + x.pedidos_12m + ' pedidos no ano · último ' + dt(x.ultimo_pedido)).join('\n')
     + '\nRegra: pediu 4 vezes ou mais nos últimos 12 meses e está há mais que o dobro do seu intervalo normal (e mais de 20 dias) sem pedir. Dados das OFs do sistema.', { origem: 'clientes_sumidos' });
 }
+// 08/12: AÇÕES EXTRAS — cancelar/excluir OF, compra chegou, cadastrar cliente, trocar vendedor, tinta entrada/saída, nova amostra.
+// Sempre devolve PROPOSTA (atual × novo) e só grava depois do "sim" do usuário, pelos mesmos endpoints das telas.
+async function _jvCliPorTexto(txt) {
+  const l = await _jvTodas('clientes', 'id,nome,vendedor_id,rep,cidade,ativo'); const a = _jlNorm(txt || '').trim(); if (!a) return null;
+  let r = l.filter((c) => _jlNorm(c.nome || '') === a); if (r.length) return r[0];
+  r = l.filter((c) => _jlNorm(c.nome || '').startsWith(a + ' ')); if (r.length === 1) return r[0];
+  try { const rv = await _jvResolverCliente(txt, { min: 0.6 }); if (rv && rv.nome) return l.find((c) => c.nome === rv.nome) || null; } catch (_) {}
+  return null;
+}
+async function _jvRotaAcoesExtras(perg, nn, c, fim) {
+  if (/\?\s*$/.test(String(perg).trim()) || /^(como|quando|onde|por que|porque|qual|quais|quant\w*|pode|posso|da pra|tem como)\b/.test(nn)) return null;
+  const dt = (d) => String(d || '').slice(0, 10).split('-').reverse().join('/'), N = (v, d) => (Number(v) || 0).toLocaleString('pt-BR', { maximumFractionDigits: d || 0 });
+  const ofPorNum = async (num) => (await _jlOfs()).filter((o) => !o.deleted_at && String(o.of || o.numero) === String(num));
+  const resumoOf = (o) => 'OF ' + (o.of || o.numero) + ' · ' + (o.cliNome || '—') + ' · ' + String(o.descricao || o.produto || '—').slice(0, 40) + ' · ' + N(o.qtd || o.quantidade) + ' cx · ' + (o.status || '—') + ' · entrega ' + dt(o.data_entrega || o.ent);
+  // cancelar / excluir OF
+  const mc = nn.match(/\b(cancel[ae]r?|exclu[ia]r?|apag[ae]r?|delet[ae]r?|remov[ae]r?)\b.{0,20}?\b(?:a\s+)?(?:of|ordem)\s*(?:n\w*\s*)?(\d{2,6})\b/);
+  if (mc) {
+    const l = await ofPorNum(mc[2]); if (!l.length) return fim('Não achei a OF ' + mc[2] + ' (ou ela já foi excluída).');
+    if (l.length > 1) return fim('Tem ' + l.length + ' OFs com o número ' + mc[2] + ' (empresas diferentes):\n' + l.map((o) => '• ' + resumoOf(o) + ' · ' + (o.emp_id || '')).join('\n') + '\nDiga qual (ex.: "cancela a OF ' + mc[2] + ' da Cartoeste") ou faça pela tela.');
+    const o = l[0], cancela = /^cancel/.test(mc[1]);
+    if (cancela && /cancel/i.test(String(o.status || ''))) return fim('A OF ' + mc[2] + ' já está cancelada.');
+    const acao = { tipo: 'api_passos', recarregar: 'ofs', passos: [cancela ? { metodo: 'PATCH', url: '/api/ofs/' + encodeURIComponent(o.id), patch: { status: 'Cancelada', _force_status: '1' }, rotulo: 'OF ' + mc[2] + ' cancelada' } : { metodo: 'DELETE', url: '/api/ofs/' + encodeURIComponent(o.id), patch: {}, rotulo: 'OF ' + mc[2] + ' excluída (vai para a lixeira, dá para restaurar)' }], conferir: { url: '/api/ofs/' + encodeURIComponent(o.id), campo: 'status' } };
+    return fim((cancela ? '⚠️ Cancelar' : '🗑️ Excluir') + ' esta OF?\n• ' + resumoOf(o) + '\n• Status: ' + (o.status || '—') + ' → ' + (cancela ? 'Cancelada' : 'excluída (lixeira)') + (cancela ? '\n⚠️ Igual à tela: cancelar também remove as comissões, passagens por máquina e perdas ligadas a ela.' : '') + '\nConfirma? (sim / não)', { acao, origem: 'acao:of_' + (cancela ? 'cancelar' : 'excluir') });
+  }
+  // compra de papelão chegou / recebida / cancelada / a caminho
+  const mcp = nn.match(/\b(?:compra|cmp)\s*(?:n\w*\s*|-\s*)?(\d{1,5})\b/);
+  if (mcp && /\b(cheg\w*|recebi\w*|receb[ae]\w*|entreg\w*|conclu\w*|cancel\w*|a caminho|saiu|despach\w*|marc\w*)\b/.test(nn) && !/\b(previsao|quando)\b/.test(nn)) {
+    const cps = (await _jvTodas('compras_chapas', 'id,numero_compra,fornecedor,status,data_compra,previsao_chegada,data_chegada')).filter((x) => Number(x.numero_compra) === Number(mcp[1]) || String(x.numero_compra) === mcp[1]);
+    if (!cps.length) return fim('Não achei a compra CMP-' + String(mcp[1]).padStart(3, '0') + ' no sistema.');
+    const cp = cps[0], st = /cancel/.test(nn) ? 'cancelada' : /\b(a caminho|saiu|despach\w*)\b/.test(nn) ? 'a_caminho' : 'concluida';
+    const nomeSt = { concluida: 'Recebida (concluída)', cancelada: 'Cancelada', a_caminho: 'A caminho', pedido_feito: 'Pedido feito' };
+    if (cp.status === st) return fim('A compra CMP-' + String(cp.numero_compra).padStart(3, '0') + ' já está como "' + nomeSt[st] + '".');
+    const acao = { tipo: 'api_passos', passos: [{ metodo: 'PATCH', url: '/api/compras-chapas/' + encodeURIComponent(cp.id) + '/status', patch: Object.assign({ status: st }, st === 'concluida' ? { data_chegada: c.hoje } : {}), rotulo: 'Compra CMP-' + String(cp.numero_compra).padStart(3, '0') + ' → ' + nomeSt[st] }] };
+    return fim('🛒 Confere antes de eu gravar:\n• CMP-' + String(cp.numero_compra).padStart(3, '0') + ' · ' + (cp.fornecedor || '—') + ' · comprada ' + dt(cp.data_compra) + '\n• Status: ' + (nomeSt[cp.status] || cp.status || '—') + ' → ' + nomeSt[st] + (st === 'concluida' ? '\n• Data de chegada: ' + dt(c.hoje) + '\nℹ️ Isso só marca a compra como recebida — a entrada das chapas no estoque continua pela tela (ou me peça "dá entrada de …").' : '') + '\nConfirma? (sim / não)', { acao, origem: 'acao:compra_status' });
+  }
+  // cadastrar cliente
+  const mcl = perg.match(/\b(?:cadastr[ae]r?|cri[ae]r?|adiciona[r]?|inclu[ia]r?)\s+(?:um\s+|o\s+|a\s+)?(?:novo\s+)?cliente\s+(.+)$/i);
+  if (mcl) {
+    let resto = mcl[1].trim(), cidade = null, cnpj = null;
+    const mcn = resto.match(/\b(?:cnpj|cpf)?\s*(\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}|\d{3}\.?\d{3}\.?\d{3}-?\d{2})\b/); if (mcn) { cnpj = mcn[1]; resto = resto.replace(mcn[0], ' '); }
+    const mci = resto.match(/\s+(?:de|em|da cidade de)\s+([A-Za-zÀ-ú ]{3,40}?)(?:\s*[-\/]\s*([A-Za-z]{2}))?\s*$/); if (mci) { cidade = mci[1].trim(); resto = resto.slice(0, mci.index); }
+    const nome = resto.replace(/^(chamado|com o nome|nome)\s+/i, '').replace(/[,.;]+$/, '').trim();
+    if (nome.length < 3) return fim('Qual o nome do cliente? Ex.: "cadastra o cliente Padaria Boa Massa de Maravilha".');
+    const ja = (await _jvTodas('clientes', 'id,nome,cidade')).filter((x) => _jlNorm(x.nome || '') === _jlNorm(nome));
+    if (ja.length) return fim('Já existe cliente com esse nome: ' + ja.map((x) => x.nome + (x.cidade ? ' (' + x.cidade + ')' : '')).join('; ') + '. Não vou duplicar.');
+    const patch = { nome: nome.toUpperCase(), cidade: cidade || undefined, cnpj: cnpj || undefined };
+    const acao = { tipo: 'api_passos', recarregar: 'clientes', passos: [{ metodo: 'POST', url: '/api/clientes', patch, rotulo: 'Cliente ' + patch.nome + ' cadastrado' }] };
+    return fim('👥 Confere o cadastro antes de eu gravar:\n• Nome · ' + patch.nome + '\n• Cidade · ' + (cidade || '— (não informada)') + '\n• CNPJ/CPF · ' + (cnpj || '— (não informado)') + '\nOs outros dados (telefone, endereço, vendedor…) você completa na ficha do cliente.\nConfirma? (sim / não)', { acao, origem: 'acao:cliente_novo' });
+  }
+  // trocar vendedor do cliente
+  const mvd = nn.match(/\b(?:mud\w*|troc\w*|coloc\w*|pass\w*|defin\w*|alter\w*)\s+(?:o\s+)?vendedor\s+(?:d[oa]s?\s+)?(?:cliente\s+)?(.+?)\s+(?:para|pra|pro|como)\s+(?:o\s+|a\s+)?([a-z]{3,})\s*$/);
+  if (mvd) {
+    const cli = await _jvCliPorTexto(mvd[1]); if (!cli) return fim('Não achei o cliente "' + mvd[1] + '" no cadastro.');
+    const vs = await _jvTodas('vendedores', '*'); const v = vs.find((x) => _jlNorm(x.nome || '').split(' ').includes(mvd[2]) || _jlNorm(x.nome || '').startsWith(mvd[2]));
+    if (!v) return fim('Não achei vendedor "' + mvd[2] + '". Vendedores: ' + vs.map((x) => x.nome).join(', ') + '.');
+    const atual = vs.find((x) => String(x.id) === String(cli.vendedor_id)); if (atual && atual.id === v.id) return fim(cli.nome + ' já é do vendedor ' + v.nome + '.');
+    const acao = { tipo: 'api_passos', recarregar: 'clientes', passos: [{ metodo: 'PATCH', url: '/api/clientes/' + encodeURIComponent(cli.id), patch: { vendedor_id: v.id }, rotulo: 'Vendedor de ' + cli.nome + ' → ' + v.nome }] };
+    return fim('🧑‍💼 Confere antes de eu gravar:\n• Cliente · ' + cli.nome + '\n• Vendedor: ' + (atual ? atual.nome : (cli.rep || 'sem vendedor')) + ' → ' + v.nome + '\nConfirma? (sim / não)', { acao, origem: 'acao:cliente_vendedor' });
+  }
+  // tinta / cola: entrada ou saída em kg
+  const mt = nn.match(/\b(entrada|saida|baixa|tir\w*|us\w*|gast\w*|consum\w*|chegou|chegaram|compr\w*|acert\w*)\b.*?\b(\d+(?:[.,]\d+)?)\s*(?:kg|quilos?|kilos?)\b.*?\b(tinta|cola)\s*(.*)$/) || nn.match(/\b(\d+(?:[.,]\d+)?)\s*(?:kg|quilos?|kilos?)\s+(?:de\s+)?(tinta|cola)\s*(.*?)\s+(entrou|chegou|chegaram|saiu|usad\w*|gast\w*)\b/);
+  if (mt && /\b(tinta|cola)\b/.test(nn)) {
+    let op, q, tipoT, desc; if (/^\d/.test(mt[1])) { q = mt[1]; tipoT = mt[2]; desc = mt[3]; op = mt[4]; } else { op = mt[1]; q = mt[2]; tipoT = mt[3]; desc = mt[4]; }
+    q = Number(String(q).replace(',', '.')); const ent = /\b(entrada|chegou|chegaram|compr|entrou)/.test(op);
+    desc = String(desc || '').replace(/\b(de|da|do|no|na|estoque|kg)\b/g, ' ').replace(/\s+/g, ' ').trim();
+    let l = (await _jvTodas('tintas_estoque', '*')).filter((x) => x.ativo !== false && (tipoT === 'cola' ? /cola/i.test(String(x.tipo || x.descricao || '')) : !/cola/i.test(String(x.tipo || ''))));
+    if (desc) { const ws = desc.split(' ').filter((w) => w.length >= 3); l = l.filter((x) => ws.every((w) => _jlNorm([x.cor, x.descricao, x.codigo, x.fornecedor].filter(Boolean).join(' ')).includes(w))); }
+    if (!l.length) return fim('Não achei ' + tipoT + (desc ? ' "' + desc + '"' : '') + ' no estoque. Pergunte "estoque de ' + tipoT + '" para ver as que existem.');
+    if (l.length > 1) return fim('Achei ' + l.length + ' ' + tipoT + 's — diga qual:\n' + l.slice(0, 12).map((x) => '• ' + (x.descricao || x.cor || x.codigo) + (x.codigo ? ' (' + x.codigo + ')' : '') + ' · ' + N(x.estoque_kg, 1) + ' kg').join('\n'));
+    const t = l[0], atual = Number(t.estoque_kg) || 0, novo = ent ? atual + q : atual - q;
+    if (!ent && q > atual) return fim('⚠️ ' + (t.descricao || t.cor) + ' tem só ' + N(atual, 1) + ' kg — não dá para tirar ' + N(q, 1) + ' kg.');
+    const acao = { tipo: 'api_passos', passos: [{ metodo: 'POST', url: '/api/tintas/' + encodeURIComponent(t.id) + '/movimento', patch: { tipo: ent ? 'entrada' : 'saida', qtd_kg: q, obs: (ent ? 'Entrada' : 'Saída') + ' pelo Jarvis' }, rotulo: (ent ? 'Entrada' : 'Saída') + ' de ' + N(q, 1) + ' kg em ' + (t.descricao || t.cor) + ': ' + N(atual, 1) + ' → ' + N(novo, 1) + ' kg' }] };
+    return fim('🎨 Confere antes de eu gravar:\n• ' + (ent ? '➕ Entrada' : '➖ Saída') + ' de ' + N(q, 1) + ' kg em ' + (t.descricao || t.cor) + (t.codigo ? ' (' + t.codigo + ')' : '') + '\n• Saldo: ' + N(atual, 1) + ' → ' + N(novo, 1) + ' kg\nConfirma? (sim / não)', { acao, origem: 'acao:tinta_mov' });
+  }
+  // nova amostra
+  const mam = perg.match(/\b(?:cadastr[ae]r?|cri[ae]r?|lanc[ae]r?|registr[ae]r?|fa[zç][ae]?r?|abr[ae]r?|nova)\s+(?:uma\s+)?(?:nova\s+)?amostra\s+(?:para|pra|pro|do|da|de)\s+(?:o\s+|a\s+)?(?:cliente\s+)?(.+)$/i);
+  if (mam) {
+    let resto = mam[1].trim(), prod = '', ent = null;
+    const mp = resto.match(/\s+(?:de|do produto|produto|com)\s+(.+?)(?=\s+(?:para|pra|entrega)\s+(?:o\s+)?dia|\s*$)/i);
+    const md = resto.match(/\b(?:para|pra|entrega)\s+(?:o\s+)?dia\s+(\d{1,2}(?:\/\d{1,2}(?:\/\d{2,4})?)?)/i); if (md) { ent = _jvDataFalada('dia ' + md[1], c.hoje); if (/^\d{1,2}$/.test(md[1])) { const d = Number(md[1]); const h = new Date(c.hoje + 'T12:00:00'); let y = h.getFullYear(), m = h.getMonth(); if (d < h.getDate()) m++; const x = new Date(y, m, d, 12); ent = x.toISOString().slice(0, 10); } resto = resto.slice(0, md.index).trim(); }
+    if (mp) { prod = mp[1].trim(); resto = resto.slice(0, resto.indexOf(mp[0]) >= 0 ? resto.indexOf(mp[0]) : resto.length).trim(); }
+    const cli = await _jvCliPorTexto(resto); if (!cli) return fim('Não achei o cliente "' + resto + '" no cadastro. Diga o nome como está no sistema.');
+    const patch = { cliente_id: cli.id, cliente_nome: cli.nome, produto: prod, status: 'Pendente', data_pedido: c.hoje, data_entrega: ent || null };
+    const acao = { tipo: 'api_passos', passos: [{ metodo: 'POST', url: '/api/amostras', patch, rotulo: 'Amostra para ' + cli.nome + ' cadastrada' }] };
+    return fim('🧪 Confere antes de eu gravar:\n• Cliente · ' + cli.nome + '\n• Produto · ' + (prod || '— (não informado)') + '\n• Pedido · ' + dt(c.hoje) + '\n• Entrega · ' + (ent ? dt(ent) : '— (não informada)') + '\nConfirma? (sim / não)', { acao, origem: 'acao:amostra_nova' });
+  }
+  return null;
+}
 // 08/12: ROTEADOR DIRETO — perguntas comuns respondidas só com consultas ao banco (sem IA, custo zero, sem chance de inventar)
 async function _jvTodas(tab, sel) { const out = []; for (let p = 0; p < 20; p++) { const r = await supabase.from(tab).select(sel || '*').range(p * 1000, p * 1000 + 999); if (r.error) throw r.error; out.push(...(r.data || [])); if (!r.data || r.data.length < 1000) break; } return out; }
 async function _jvRotaDireta(perg, nn, c, fim) {
@@ -38017,6 +38105,7 @@ async function _jarvisCerebro({ pergunta, historico, user, fin, contexto, semIA 
   // 07/12: PCP (máquina / dia / entrega / urgência / sequência das OFs) — regra antes de qualquer IA
   try { const rfd = await _jvRotaFechamento(perg, _jlNorm(perg), c, fim); if (rfd) return rfd; } catch (e) { console.warn('[JARVIS-FECHAMENTO]', e && e.message); }
   try { const rsu = await _jvRotaSumidos(perg, _jlNorm(perg), c, fim); if (rsu) return rsu; } catch (e) { console.warn('[JARVIS-SUMIDOS]', e && e.message); }
+  try { const rax = await _jvRotaAcoesExtras(perg, _jlNorm(perg), c, fim); if (rax) return rax; } catch (e) { console.warn('[JARVIS-ACOES]', e && e.message); }
   try { const rdi = await _jvRotaDireta(perg, _jlNorm(perg), c, fim); if (rdi) return rdi; } catch (e) { console.warn('[JARVIS-DIRETO]', e && e.message); }
   try { const rch = await _jvRotaChapas(perg, _jlNorm(perg), ctx, c, fim); if (rch) return rch; } catch (e) { console.warn('[JARVIS-CHAPAS]', e && e.message); }
   try { const rp = await _jvRotaPcp(perg, _jlNorm(perg), ctx, c, fim); if (rp) return rp; } catch (e) { console.warn('[JARVIS-PCP]', e && e.message); }

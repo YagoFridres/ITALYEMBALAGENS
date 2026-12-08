@@ -89001,6 +89001,7 @@ window.__perTxt = function (p) {
     if (a.tipo === 'concluir_of') { return enviar('concluir a OF ' + a.of, { reenvio: true }); }
     if (a.tipo === 'pcp_of') return pcpExecutar(a);
     if (a.tipo === 'chapa_estoque_of') return chapaExecutar(a);
+    if (a.tipo === 'api_passos') return apiPassosExecutar(a);
     if (a.tipo === 'fila_maq_of') return pcpMostrarFila(a);
     if (a.tipo === 'alterar_of') {
       ativ('Alterando a OF ' + a.of + ': ' + a.rotulo + ' → ' + a.para, 'run');
@@ -89153,6 +89154,28 @@ window.__perTxt = function (p) {
   }
   document.addEventListener('change', function (e) { var t = e.target; if (t && t.matches && t.matches('[data-foto-in]')) { var f = t.files && t.files[0]; t.value = ''; fotoLer(f); } });
   // 07/12: estoque de chapas pelo Jarvis (criar chapa/retalho, entrada, saída) — mesmos endpoints da tela
+  // 08/12: ações genéricas do Jarvis (cancelar/excluir OF, compra recebida, cliente novo, vendedor, tinta, amostra) — mesmos endpoints das telas
+  function apiPassosExecutar(a) {
+    var feitos = [], i = 0;
+    ativ('Gravando no sistema', 'run');
+    function prox() {
+      if (i >= (a.passos || []).length) return Promise.resolve();
+      var p = a.passos[i++], met = p.metodo || 'POST', op = { method: met }; if (met !== 'GET' && met !== 'DELETE') op.body = Object.assign({}, p.patch || {});
+      return window.apiFetch(p.url, op).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok || (j && j.ok === false)) throw new Error((j && (j.error || j.erro)) || ('erro ' + r.status));
+        feitos.push(p.rotulo);
+      }); }).then(prox);
+    }
+    return prox().then(function () {
+      if (!a.conferir || !a.conferir.url || S.teste) return '';
+      return window.apiFetch(a.conferir.url).then(function (r) { return r.json(); }).then(function (j) { var d = (j && (j.data || j.of || j)) || {}; return d.deleted_at ? 'Conferi: está na lixeira.' : (a.conferir.campo && d[a.conferir.campo] != null ? 'Conferi no sistema: ' + a.conferir.campo + ' = ' + d[a.conferir.campo] : ''); }).catch(function () { return ''; });
+    }).then(function (conf) {
+      try { if (a.recarregar === 'ofs' && typeof window.carregarOFs === 'function') window.carregarOFs({ forcar: true }); } catch (_) {}
+      try { if (a.recarregar === 'clientes' && typeof window.carregarClientes === 'function') window.carregarClientes(); } catch (_) {}
+      ativ('Gravado', 'ok');
+      narrar('✅ Pronto, fiz e salvei para você:\n• ' + feitos.join('\n• ') + (conf ? '\n🔎 ' + conf : ''));
+    }).catch(function (e) { narrar('⚠️ Não gravei: ' + (e && e.message || e) + '.' + (feitos.length ? ' (antes disso já tinha feito: ' + feitos.join('; ') + ')' : '')); });
+  }
   function chapaExecutar(a) {
     var feitos = [], i = 0, ids = [];
     ativ('Estoque de chapas: gravando', 'run');
