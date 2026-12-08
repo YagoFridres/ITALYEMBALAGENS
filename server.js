@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261208144435';
-const SW_RUNTIME_VERSION = '20261208144435';
+const PATCH_RUNTIME_VERSION = '20261208145504';
+const SW_RUNTIME_VERSION = '20261208145504';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -37793,6 +37793,21 @@ async function _jarvisCerebro({ pergunta, historico, user, fin, contexto, semIA 
   // 05/12: "quantas OFs tem a Ripke?" sem dizer a situação → separa em aberto / atrasadas / concluídas / canceladas
   if (falaOf && f0.cliente && !f0.situacao && !f0.de && !(segue && ctx.tema === 'ofs')) {
     const r = await _jvOfsCliente(f0.cliente, c); c.usadas.push('ofs_do_cliente'); ctx.cliente = f0.cliente; ctx.tema = 'ofs'; ctx.f = { situacao: 'aberta', cliente: f0.cliente };
+    // 08/12: mostra TODAS as OFs do cliente, cada uma no seu balão (em aberto → concluídas → canceladas)
+    {
+      const todas = (await _jlOfs()).filter((o) => _jvMatchTexto([o.cliNome, o.cliente_nome], f0.cliente)), sit = (o) => _jvSituacao(o, hoje);
+      const ent = (o) => String(o.data_entrega || o.ent || '').slice(0, 10), dt = (d) => String(d || '').slice(0, 10).split('-').reverse().join('/');
+      const ordem = { atrasada: 0, aberta: 1, concluida: 2, cancelada: 3 };
+      todas.sort((a, b) => (ordem[sit(a)] - ordem[sit(b)]) || (sit(a) === 'concluida' ? String(b.data_conclusao || '').localeCompare(String(a.data_conclusao || '')) : ent(a).localeCompare(ent(b))) || (Number(b.of || b.numero) - Number(a.of || a.numero)));
+      const rot = { atrasada: '⚠️ atrasada', aberta: 'em aberto', concluida: '✅ concluída', cancelada: '✖ cancelada' };
+      const MAX = 300;
+      const linhas = todas.slice(0, MAX).map((o) => {
+        const s = sit(o), q = Number(o.qtd || o.quantidade) || 0, mq = _jvPcpMaqDaOf(o);
+        return '• OF ' + (o.of || o.numero) + ' · ' + String(o.descricao || o.produto || o.nome_produto || '—').slice(0, 40) + ' · ' + q.toLocaleString('pt-BR') + ' cx · ' + rot[s]
+          + (s === 'concluida' ? (o.data_conclusao ? ' em ' + dt(o.data_conclusao) : '') : (s !== 'cancelada' ? (mq ? ' · na ' + mq : '') + (ent(o) ? ' · entrega ' + dt(ent(o)) : '') + (_jvPcpUrg(o) ? ' · 🔥 urgente' : '') : ''));
+      });
+      return fim(`📋 ${f0.cliente}: ${_jlN(r.total)} OF${r.total === 1 ? '' : 's'} no total — ${_jlN(r.aberta + r.atrasada)} em aberto${r.atrasada ? ' (' + _jlN(r.atrasada) + ' atrasada' + (r.atrasada > 1 ? 's' : '') + ')' : ''} · ${_jlN(r.concluida)} concluída${r.concluida === 1 ? '' : 's'} · ${_jlN(r.cancelada)} cancelada${r.cancelada === 1 ? '' : 's'}\n` + linhas.join('\n') + (todas.length > MAX ? `\n(Mostrando as ${MAX} primeiras de ${todas.length}. Para filtrar: "OFs concluídas da ${f0.cliente} em 2026".)` : '') + '\n💬 Pode pedir: "só as em aberto", "só as concluídas", ou "me fala da OF …".', { acoes: [{ tipo: 'abrir_tela', pagina: 'pcp', buscar: f0.cliente }] });
+    }
     return fim(`📋 OFs do cliente ${f0.cliente}: ${_jlN(r.total)} no total\n• Em aberto · ${_jlN(r.aberta + r.atrasada)}${r.atrasada ? ' (' + _jlN(r.atrasada) + ' atrasadas)' : ''}\n• Concluídas · ${_jlN(r.concluida)}${r.ultima_concluida ? ' (última: OF ' + r.ultima_concluida.of + ' em ' + _jlData(r.ultima_concluida.data) + ')' : ''}\n• Canceladas · ${_jlN(r.cancelada)}` + (r.abertas.length ? '\nEm aberto:\n' + r.abertas.map(_jlLinhaOf).join('\n') : '') + '\n💬 Pode pedir: "só as concluídas", "e as canceladas?", ou "me fala da OF …".', { acoes: [{ tipo: 'abrir_tela', pagina: 'pcp', buscar: f0.cliente }] });
   }
   if ((falaOf || (segue && ctx.tema === 'ofs') || (ehComp && ctx.tema === 'ofs')) && !/\b(como|onde|lanco|lancar|imprimir|ficha)\b/.test(nn)) {
