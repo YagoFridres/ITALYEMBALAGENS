@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261209153533';
-const SW_RUNTIME_VERSION = '20261209153533';
+const PATCH_RUNTIME_VERSION = '20261209172611';
+const SW_RUNTIME_VERSION = '20261209172611';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -45628,7 +45628,7 @@ app.post('/api/operador/iniciar', authMiddleware, async (req, res) => {
       if (eAm) throw eAm;
       if (!am) return res.status(404).json({ ok: false, error: 'Amostra não encontrada' });
       const rotulo = 'Amostra ' + String(am.numero_amostra || am.numero || amId.slice(0, 6)).trim() + ((am.cliente_nome || am.cliente) ? ' · ' + String(am.cliente_nome || am.cliente).slice(0, 40) : '');
-      const rowA = { of_id: chave, of_numero: rotulo, maquina: maqA, operador: _opNome(req), inicio: new Date().toISOString(), status: 'aberta', status_anterior: am.status || null };
+      const rowA = { of_id: chave, of_numero: rotulo, maquina: maqA, operador: String(b.operador || '').trim().slice(0, 120) || _opNome(req), inicio: new Date().toISOString(), status: 'aberta', status_anterior: am.status || null };
       const { data: sA, error: eSA } = await supabase.from('producao_sessoes').insert([rowA]).select('*').single();
       if (eSA) throw eSA;
       const upA = await supabase.from('amostras').update({ status: 'Em Produção', updated_at: new Date().toISOString() }).eq('id', amId);
@@ -45642,7 +45642,7 @@ app.post('/api/operador/iniciar', authMiddleware, async (req, res) => {
     const { data: of, error: eOf } = await supabase.from('ofs').select('id,numero,of,status').eq('id', ofId).maybeSingle();
     if (eOf) throw eOf;
     if (!of) return res.status(404).json({ ok: false, error: 'OF não encontrada' });
-    const row = { of_id: ofId, of_numero: String(of.numero || of.of || ''), maquina, operador: _opNome(req), inicio: new Date().toISOString(), status: 'aberta', status_anterior: of.status || null };
+    const row = { of_id: ofId, of_numero: String(of.numero || of.of || ''), maquina, operador: String(b.operador || '').trim().slice(0, 120) || _opNome(req), inicio: new Date().toISOString(), status: 'aberta', status_anterior: of.status || null };
     const { data, error } = await supabase.from('producao_sessoes').insert([row]).select('*').single();
     if (error) throw error;
     let up = await supabase.from('ofs').update({ status: 'Em produção', updated_at: new Date().toISOString() }).eq('id', ofId);
@@ -45707,7 +45707,7 @@ app.post('/api/operador/finalizar', authMiddleware, async (req, res) => {
     const minutos = Math.max(1, Math.round(((fim - new Date(s.inicio)) / 1000 - _pzSeg) / 60)); // 08/12: desconta as pausas
     const qtd = Math.max(0, Math.trunc(Number(b.quantidade) || 0));
     const { data: fechada, error: eu } = await supabase.from('producao_sessoes')
-      .update({ status: 'finalizada', fim: fim.toISOString(), minutos, quantidade: qtd || null, operador_fim: _opNome(req) })
+      .update({ status: 'finalizada', fim: fim.toISOString(), minutos, quantidade: qtd || null, operador_fim: String(b.operador || '').trim().slice(0, 120) || _opNome(req) })
       .eq('id', id).select('*').single();
     if (eu) throw eu;
     try { if (_pz) await _opPausaGravar(id, null); } catch (_) {}
@@ -45721,8 +45721,14 @@ app.post('/api/operador/finalizar', authMiddleware, async (req, res) => {
     try {
       let maqId = 'virtual-maquina-' + String(s.maquina).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
       try { const { data: mr } = await supabase.from('maquinas').select('id,nome,col'); const achou = (mr || []).find((m) => String(m.nome || m.col || '').trim().toLowerCase() === String(s.maquina).trim().toLowerCase()); if (achou) maqId = String(achou.id); } catch (_) {}
-      const tr = { maquina_id: maqId, maquina_nome: s.maquina, tempo_minutos: minutos, of_id: s.of_id, quantidade: qtd || null, producao_min: minutos,
-        velocidade_cxh: qtd ? Math.round(qtd / (minutos / 60)) : null, data: fim.toISOString().slice(0, 10), obs: 'Modo operador · OF ' + (s.of_numero || '') + ' · ' + (s.operador || '') };
+      // 09/12: guarda cliente, produto, tipo de caixa, início, fim e operadores junto do tempo
+      let ofI = {}; try { const { data: oi } = await supabase.from('ofs').select('*').eq('id', s.of_id).maybeSingle(); ofI = oi || {}; } catch (_) {}
+      let cliN = ofI.clinome || ofI.cliente_nome || ''; try { const cid = ofI.cli_id || ofI.cliente_id; if (cid) { const { data: cl } = await supabase.from('clientes').select('nome').eq('id', cid).maybeSingle(); if (cl && cl.nome) cliN = cl.nome; } } catch (_) {}
+      const hhmm = (d) => new Date(d).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
+      const tipoI = String(ofI.tipo_caixa || '').trim(), prodI = String(ofI.descricao || ofI.produto || '').trim();
+      const tr = { maquina_id: maqId, maquina_nome: s.maquina, tempo_minutos: minutos, of_id: s.of_id, quantidade: qtd || null, producao_min: minutos, tipo_caixa: tipoI || prodI || null,
+        velocidade_cxh: qtd ? Math.round(qtd / (minutos / 60)) : null, data: new Date(fim.getTime() - 3 * 3600e3).toISOString().slice(0, 10),
+        obs: ['Modo operador · OF ' + (s.of_numero || ''), cliN ? 'Cliente: ' + cliN : '', prodI ? 'Produto: ' + prodI : '', 'Início: ' + hhmm(s.inicio), 'Fim: ' + hhmm(fim), _pzSeg > 59 ? 'Pausas: ' + Math.round(_pzSeg / 60) + ' min' : '', s.operador ? 'Operadores (' + s.operador + ')' : ''].filter(Boolean).join(' · ') };
       let r = await supabase.from('tempos_reais').insert([tr]);
       if (r.error) { delete tr.maquina_id; r = await supabase.from('tempos_reais').insert([tr]); }
       if (r.error) console.warn('[OPERADOR] tempos_reais:', r.error.message);
@@ -45745,6 +45751,14 @@ app.get('/api/operador/historico', authMiddleware, async (req, res) => {
       // 09/12: período pela DATA do registro (anotações antigas entram no dia em que foram feitas, não no dia em que foram digitadas)
       const todos = await _jvTodas('tempos_reais', '*');
       manuais = todos.filter((t) => !/^Modo operador/i.test(String(t.obs || ''))).filter((t) => { const d = String(t.data || t.created_at || '').slice(0, 10); return (!de || d >= de) && (!ate || d <= ate); });
+    } catch (_) {}
+    // 09/12: cliente, produto e tipo de caixa de cada sessão (pela OF)
+    try {
+      const ids = Array.from(new Set((data || []).map((x) => String(x.of_id || '')).filter((x) => x && !x.startsWith('amostra:'))));
+      const mp = new Map(); for (let i = 0; i < ids.length; i += 200) { const { data: os } = await supabase.from('ofs').select('*').in('id', ids.slice(i, i + 200)); (os || []).forEach((o) => mp.set(String(o.id), o)); }
+      const cids = Array.from(new Set(Array.from(mp.values()).map((o) => o.cli_id || o.cliente_id).filter(Boolean).map(String)));
+      const cn = new Map(); for (let i = 0; i < cids.length; i += 200) { const { data: cs } = await supabase.from('clientes').select('id,nome').in('id', cids.slice(i, i + 200)); (cs || []).forEach((c) => cn.set(String(c.id), c.nome)); }
+      (data || []).forEach((x) => { const o = mp.get(String(x.of_id || '')); if (!o) return; x.cliente_nome = cn.get(String(o.cli_id || o.cliente_id || '')) || o.clinome || o.cliente_nome || ''; x.produto = o.descricao || o.produto || ''; x.tipo_caixa = o.tipo_caixa || ''; });
     } catch (_) {}
     return ok(res, { sessoes: data || [], manuais });
   } catch (e) { return err(res, e); }
