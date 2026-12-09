@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261209180219';
-const SW_RUNTIME_VERSION = '20261209180219';
+const PATCH_RUNTIME_VERSION = '20261209180428';
+const SW_RUNTIME_VERSION = '20261209180428';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -37770,9 +37770,9 @@ async function _jvTemposResp(perg, nn, c, ehEncaixe) {
   const maqsAlvo = maqs.length ? maqs : ['IMP 01', 'IMP 02', 'IMP 03', 'IMP 04', 'IMP 05', 'Riscador', 'CORTE VINCO ROTATIVA'];
   if (produto) {
     L.push('⏱ ' + produto + (qtdDada ? ' · ' + N(qtdDada) + ' cx' : ''));
-    const gs = (D.produtos || []).filter((g) => _jvNorm(g.produto) === _jvNorm(produto) && (!maqs.length || maqs.some((m) => _prodNorm(m) === _prodNorm(g.maquina)))).sort((a, b) => b.media_cx_hora - a.media_cx_hora);
+    const gs = (D.produtos || []).filter((g) => _jvNorm(g.produto) === _jvNorm(produto) && g.media_cx_hora > 0 && (!maqs.length || maqs.some((m) => _prodNorm(m) === _prodNorm(g.maquina)))).sort((a, b) => b.media_cx_hora - a.media_cx_hora);
     gs.forEach((g) => L.push('• ' + g.maquina + ': ' + N(g.media_cx_hora) + ' cx/h, ~' + hm(g.media_minutos) + ' por pedido (' + g.producoes + '×)' + (qtdDada ? ' → ' + N(qtdDada) + ' cx ≈ ' + hm(qtdDada / g.media_cx_hora * 60) : '')));
-    if (gs.length > 1) L.push('🏁 Mais rápido na ' + gs[0].maquina + '.');
+    const impsP = gs.filter((g) => /^IMP\b/i.test(g.maquina)); if (impsP.length > 1) L.push('🏁 Entre as impressoras, mais rápido na ' + impsP[0].maquina + '.');
     return L.join('\n');
   }
   if (cli) {
@@ -37784,7 +37784,8 @@ async function _jvTemposResp(perg, nn, c, ehEncaixe) {
     const gl = Object.values(grp).sort((a, b) => a.tp.localeCompare(b.tp) || (b.cx / (b.min || 1)) - (a.cx / (a.min || 1)));
     if (gl.length) { L.push('Medições dele:'); gl.forEach((g) => { const cxh = g.min ? Math.round(g.cx / (g.min / 60)) : 0; L.push('• ' + g.tp.toLowerCase() + ' na ' + g.m + ': ' + (cxh ? N(cxh) + ' cx/h' : '—') + (g.su.length ? ' + setup ~' + hm(med(g.su)) : '') + ' (' + g.n + '×)' + (qtdDada && cxh ? ' → ' + N(qtdDada) + ' cx ≈ ' + hm((g.su.length ? med(g.su) : 0) + qtdDada / cxh * 60) : '')); }); }
     // previsão pelos pedidos típicos dele (tipos mais comuns)
-    const porTipo = {}; ofsCli.slice(-200).forEach((o) => { const tp = tipoDe(o); if (!tp || (tipo && tp !== tipo)) return; (porTipo[tp] = porTipo[tp] || []).push(o); });
+    const canon = new Set((D.tipos || []).map((t) => t.tipo).concat(['8 TAMPAS', '4 TAMPAS', 'ENVOLTORIA', 'BOTINHA', 'TIRAS', 'PIZZA', 'TAMPA E FUNDO', '5 PAINEL', '3 PAINEL', 'TABULEIRO', 'CANUDO', 'CALCEIRA', 'SALGADO', 'CAIXAO', 'CAIXA CELULAR']));
+    const porTipo = {}; ofsCli.slice(-200).forEach((o) => { const tp = tipoDe(o); if (!tp || !canon.has(tp) || (tipo && tp !== tipo)) return; (porTipo[tp] = porTipo[tp] || []).push(o); });
     const tops = Object.entries(porTipo).sort((a, b) => b[1].length - a[1].length).slice(0, 4);
     if (tops.length) {
       L.push((gl.length ? '\n' : '') + 'Previsão dos pedidos típicos dele:');
@@ -37795,10 +37796,11 @@ async function _jvTemposResp(perg, nn, c, ehEncaixe) {
   }
   if (tipo) {
     L.push('⏱ ' + tipo.toLowerCase() + (qtdDada ? ' · ' + N(qtdDada) + ' cx' : '') + ' — média medida por máquina:');
-    const ts = (D.tipos || []).filter((t) => t.tipo === tipo && (!maqs.length || maqs.some((m) => _prodNorm(m) === _prodNorm(t.maquina)))).sort((a, b) => b.cxh - a.cxh);
-    ts.forEach((t) => L.push('• ' + t.maquina + ': ' + N(t.cxh) + ' cx/h + setup ~' + hm(t.setup_med) + ' (' + t.amostras + ' medições)' + (qtdDada && t.cxh ? ' → ≈ ' + hm(t.setup_med + qtdDada / t.cxh * 60) : '')));
+    const tempoT = (t) => (t.setup_med || 0) + (qtdDada || 1000) / t.cxh * 60; // compara pelo tempo total (setup + passagem)
+    const ts = (D.tipos || []).filter((t) => t.tipo === tipo && t.cxh > 0 && (!maqs.length || maqs.some((m) => _prodNorm(m) === _prodNorm(t.maquina)))).sort((a, b) => tempoT(a) - tempoT(b));
+    ts.forEach((t) => L.push('• ' + t.maquina + ': ' + N(t.cxh) + ' cx/h + setup ~' + hm(t.setup_med) + ' (' + t.amostras + ' medições)' + (qtdDada ? ' → ≈ ' + hm(tempoT(t)) : '')));
     if (!ts.length) { L.push('Ainda sem medição desse tipo' + (maqs.length ? ' na ' + maqs.join('/') : '') + '. Pelo cadastro da máquina:'); maqsAlvo.slice(0, 5).forEach((m) => { const x = linhaPrev(m, { tipo, qtd: qtdDada }); if (x) L.push(x); }); }
-    else if (ts.length > 1) L.push('🏁 Mais rápido na ' + ts[0].maquina + '.');
+    else { const imps = ts.filter((t) => /^IMP\b/i.test(t.maquina)); if (imps.length > 1) L.push('🏁 Entre as impressoras, mais rápido na ' + imps[0].maquina + (qtdDada ? '' : ' (pensando em ~1.000 cx)') + '.'); }
     return L.join('\n');
   }
   if (maqs.length) {
