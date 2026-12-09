@@ -73581,7 +73581,8 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
   // 09/12: operadores de cada máquina (configuração "op_operadores_maquina"); o operador marca quem está trabalhando
   function opNomes(m) { var c = E.opCfg || {}, k = Object.keys(c).find(function (x) { return norm(x) === norm(m); }); return k && Array.isArray(c[k]) ? c[k] : []; }
   function opSel(m) { var t = opNomes(m), v = null; try { v = JSON.parse(localStorage.getItem('ds_op_sel_' + norm(m)) || 'null'); } catch (_) {} if (!Array.isArray(v)) return t.slice(); return t.filter(function (x) { return v.indexOf(x) >= 0; }); }
-  function opQuem(m) { return opSel(m).join(', '); }
+  // 09/12: os nomes são só para uso interno — não aparecem para o operador; vão gravados sozinhos com o tempo
+  function opQuem(m) { return opNomes(m).join(', '); }
   function opChips(m) { var t = opNomes(m); if (!t.length) return ''; var s = opSel(m); return '<div class="op-quem"><span>Operadores:</span>' + t.map(function (x) { return '<button type="button" class="op-chip' + (s.indexOf(x) >= 0 ? ' on' : '') + '" data-o="opchip" data-n="' + esc(x) + '">' + (s.indexOf(x) >= 0 ? '✓ ' : '') + esc(x) + '</button>'; }).join('') + '</div>'; }
   function tipoOp(o) { var t = ''; try { t = (typeof window.dsTipoEstimado === 'function' && window.dsTipoEstimado(o)) || ''; } catch (_) {} return String(t || (o && o.tipo_caixa) || '').trim(); }
   function linhaTP(o) { var t = tipoOp(o), p = prodOf(o); return '<div class="op-tp">' + (t ? '<span><small>Tipo</small><b>' + esc(t) + '</b></span>' : '') + (p ? '<span><small>Produto</small><b>' + esc(p) + '</b></span>' : '') + '</div>'; }
@@ -73612,7 +73613,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
         + (atual ? '<div class="op-cli">' + esc(cliOf(atual)) + '</div>' + linhaTP(atual) + '<div class="op-prod"><b>' + qtdOf(atual).toLocaleString('pt-BR') + ' caixas</b></div>' : '')
         + '<div class="op-relogio' + (pausada(s) ? ' op-rel-pausa' : '') + '" data-relogio="' + esc(s.id) + '">' + decorrido(s) + '</div>'
         + (pausada(s) ? '<div class="op-pausa-av">⏸ Pausada · ' + esc(s.pausa.motivo || 'Pausa') + ' desde ' + new Date(s.pausa.pausada_desde).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + ' — o tempo está parado</div>' : '')
-        + '<div class="op-info">Iniciada por ' + esc(s.operador || '') + ' às ' + new Date(s.inicio).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + (atual ? ' · previsto ' + fmtMin(minutosPrevistos(atual, m)) : '') + (s.pausa && Number(s.pausa.pausado_seg) > 59 ? ' · pausas: ' + fmtMin(Math.round(Number(s.pausa.pausado_seg) / 60)) : '') + '</div>'
+        + '<div class="op-info">Iniciada às ' + new Date(s.inicio).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + (atual ? ' · previsto ' + fmtMin(minutosPrevistos(atual, m)) : '') + (s.pausa && Number(s.pausa.pausado_seg) > 59 ? ' · pausas: ' + fmtMin(Math.round(Number(s.pausa.pausado_seg) / 60)) : '') + '</div>'
         + '<div class="op-botoes">' + (pausada(s)
           ? '<button type="button" class="op-btn op-fin op-cont" data-o="retomar" data-s="' + esc(s.id) + '">▶ Continuar OF</button>'
           : '<button type="button" class="op-btn op-fin" data-o="finalizar" data-s="' + esc(s.id) + '">Finalizar OF</button><button type="button" class="op-btn op-pau" data-o="pausar" data-s="' + esc(s.id) + '">⏸ Pausar</button>')
@@ -73626,7 +73627,6 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
           + '<div class="op-botoes"><button type="button" class="op-btn op-fin op-ini-prox" data-o="iniciar" data-id="' + esc(px.id) + '">▶ Iniciar OF ' + esc(numOf(px)) + '</button></div><div class="op-info">ou escolha outra OF na lista abaixo</div></section>';
       })();
     op.innerHTML = '<div class="op-caixa"><header class="op-head"><div><h1>' + esc(m) + '</h1><p>Modo Operador</p></div><div class="op-head-b"><button type="button" class="op-fechar" data-o="trocar">Trocar máquina</button><button type="button" class="op-fechar" data-o="sair">Sair</button></div></header>'
-      + (s ? '' : opChips(m))
       + bloco
       + '<label class="op-busca"><span>🔎</span><input type="search" data-op-busca placeholder="Buscar OF, cliente ou produto…" value="' + esc(E.opBusca || '') + '" autocomplete="off">' + (bq ? '<button type="button" class="op-fechar" data-o="limparbusca">Limpar</button>' : '') + '</label>'
       + '<h2 class="op-h2">' + (bq ? 'Encontradas nesta máquina' : (E.opTodos ? 'Fila completa' : 'Para fazer hoje · ' + fmtData(alvoOp))) + ' <small>' + fila.length + ' OFs</small> <button type="button" class="op-fechar" data-o="optodos" style="margin-left:8px;font-size:13px">' + (E.opTodos ? 'Só hoje' : 'Ver próximos dias' + (restam ? ' (+' + restam + ')' : '')) + '</button></h2><ol class="op-fila">'
