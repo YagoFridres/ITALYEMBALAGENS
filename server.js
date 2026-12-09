@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261209085920';
-const SW_RUNTIME_VERSION = '20261209085920';
+const PATCH_RUNTIME_VERSION = '20261209112032';
+const SW_RUNTIME_VERSION = '20261209112032';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -45742,10 +45742,9 @@ app.get('/api/operador/historico', authMiddleware, async (req, res) => {
     if (error) throw error;
     let manuais = [];
     try {
-      let q2 = supabase.from('tempos_reais').select('*').order('created_at', { ascending: false }).limit(1000);
-      if (de) q2 = q2.gte('created_at', de + 'T00:00:00');
-      if (ate) q2 = q2.lte('created_at', ate + 'T23:59:59');
-      const r2 = await q2; manuais = (r2.data || []).filter((t) => !/^Modo operador/i.test(String(t.obs || '')));
+      // 09/12: período pela DATA do registro (anotações antigas entram no dia em que foram feitas, não no dia em que foram digitadas)
+      const todos = await _jvTodas('tempos_reais', '*');
+      manuais = todos.filter((t) => !/^Modo operador/i.test(String(t.obs || ''))).filter((t) => { const d = String(t.data || t.created_at || '').slice(0, 10); return (!de || d >= de) && (!ate || d <= ate); });
     } catch (_) {}
     return ok(res, { sessoes: data || [], manuais });
   } catch (e) { return err(res, e); }
@@ -46085,6 +46084,13 @@ app.post('/api/produtos-cadastro/mesclar', authMiddleware, async (req, res) => {
 // Tempos reais de produção por produto e máquina (03/11) — vêm do Modo Operador (producao_sessoes finalizadas).
 // Cada produção: minutos do início ao fim (inclui o acerto/setup) e caixas feitas → caixas/hora.
 // Melhor = maior caixas/hora; pior = menor; média = total de caixas ÷ total de minutos (vale já com 1 produção).
+// 09/12: chave do tipo de caixa para juntar anotações e OFs ("8 tampas", "8 TAMPAS", "Botinha/8 tampas"…)
+function _tempoTipoChave(s) {
+  s = String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim(); if (!s) return '';
+  const R = [[/TAMPA E FUNDO/, 'TAMPA E FUNDO'], [/BOTINHA/, 'BOTINHA'], [/8 ?TAMPA/, '8 TAMPAS'], [/4 ?TAMPA/, '4 TAMPAS'], [/ENVOLT/, 'ENVOLTORIA'], [/PIZZA|OITAVAD/, 'PIZZA'], [/5 ?PAIN/, '5 PAINEL'], [/3 ?PAIN/, '3 PAINEL'], [/TIRA|CINTA/, 'TIRAS'], [/TABULEIR/, 'TABULEIRO'], [/CANUDO/, 'CANUDO'], [/CALCEIRA/, 'CALCEIRA'], [/CORTE.*(VINCO|FACA)|CORTE VINCO/, 'CORTE VINCO'], [/SALGAD/, 'SALGADO'], [/CAIXAO/, 'CAIXAO'], [/CELULAR/, 'CAIXA CELULAR']];
+  for (const [re, k] of R) if (re.test(s)) return k;
+  return s.slice(0, 30);
+}
 app.get('/api/produtos-cadastro/tempos', authMiddleware, async (req, res) => {
   try {
     setNoCache(res);
@@ -46126,8 +46132,28 @@ app.get('/api/produtos-cadastro/tempos', authMiddleware, async (req, res) => {
       if (prod) add(grupos, _prodNorm(prod) + '|' + nMaq(s0.maquina), { produto: prod, maquina: String(s0.maquina).trim() }, x, cxh);
     }
     const fecha = (g) => Object.assign(g, { media_cx_hora: g.minutos ? Math.round(g.caixas / (g.minutos / 60)) : 0, media_minutos: g.producoes ? Math.round(g.minutos / g.producoes) : 0 });
+    // 09/12: aprendizado por TIPO DE CAIXA × MÁQUINA a partir dos Tempos Reais (anotações + Modo Operador): setup médio e velocidade de passagem
+    let tipos = [], maqManual = [];
+    try {
+      const trs = await _jvTodas('tempos_reais', '*');
+      const ofIds2 = Array.from(new Set(trs.map((t) => String(t.of_id || '')).filter((x) => x && !x.startsWith('amostra:'))));
+      const ofT = new Map();
+      for (let i = 0; i < ofIds2.length; i += 200) { const { data } = await supabase.from('ofs').select('id,tipo_caixa,descricao').in('id', ofIds2.slice(i, i + 200)); (data || []).forEach((o) => ofT.set(String(o.id), o)); }
+      const med = (a) => { a = a.filter((x) => x > 0).sort((x, y) => x - y); if (!a.length) return null; const m = Math.floor(a.length / 2); return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; };
+      const porMaq = new Map(), porTipo = new Map();
+      const linhas = trs.map((t) => { const o = ofT.get(String(t.of_id || '')) || {}; return { maq: String(t.maquina_nome || '').trim(), tipo: _tempoTipoChave(t.tipo_caixa || o.tipo_caixa || o.descricao || ''), setup: Number(t.setup_min) || 0, prod: Number(t.producao_min) || Number(t.tempo_minutos) || 0, qtd: Number(t.quantidade) || 0, manual: !/^Modo operador/i.test(String(t.obs || '')) }; }).filter((x) => x.maq);
+      linhas.forEach((x) => { const k = nMaq(x.maq); (porMaq.get(k) || porMaq.set(k, []).get(k)).push(x); if (x.tipo) { const k2 = x.tipo + '|' + k; (porTipo.get(k2) || porTipo.set(k2, []).get(k2)).push(x); } });
+      const modelo = (l, setupMaq) => {
+        const setup = med(l.filter((x) => x.manual).map((x) => x.setup)) ?? setupMaq ?? 0;
+        let cx = 0, mn = 0; l.forEach((x) => { if (!(x.qtd > 0) || !(x.prod > 0)) return; const p = x.manual ? x.prod : Math.max(1, x.prod - (setupMaq || setup || 0)); cx += x.qtd; mn += p; });
+        return { amostras: l.length, setup_med: Math.round(setup), cxh: mn ? Math.round(cx / (mn / 60)) : 0 };
+      };
+      porMaq.forEach((l, k) => { maqManual.push(Object.assign({ maquina: l[0].maq }, modelo(l, null))); });
+      const setupDe = {}; maqManual.forEach((m) => { setupDe[nMaq(m.maquina)] = m.setup_med; });
+      porTipo.forEach((l, k) => { const km = k.split('|').slice(1).join('|'); tipos.push(Object.assign({ tipo: l[0].tipo, maquina: l[0].maq }, modelo(l, setupDe[km]))); });
+    } catch (eT) { console.warn('[TEMPOS] modelo por tipo:', eT && eT.message); }
     return res.json({ ok: true, criterio: 'Tempo de cada produção do Modo Operador (do início ao fim, contando o acerto). Média = total de caixas ÷ total de horas.',
-      produtos: Array.from(grupos.values()).map(fecha), maquinas: Array.from(maqs.values()).map(fecha), aliases });
+      produtos: Array.from(grupos.values()).map(fecha), maquinas: Array.from(maqs.values()).map(fecha), aliases, tipos, maquinas_tempos: maqManual });
   } catch (e) { return err(res, e); }
 });
 

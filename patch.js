@@ -73034,7 +73034,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
   function cliOf(o) { return String(o.cliNome || o.cliente || o.cliente_nome || o.clinome || '—'); }
   function prodOf(o) { return String(o.produto || o.prodDesc || o.descricao || ''); }
   function minutosPrevistos(o, maq) {
-    try { var pv0 = typeof window.dsPrevisaoTempo === 'function' ? window.dsPrevisaoTempo(o, maq) : null; if (pv0 && pv0.fonte === 'produto') return pv0.min; } catch (_) {}
+    try { var pv0 = typeof window.dsPrevisaoTempo === 'function' ? window.dsPrevisaoTempo(o, maq) : null; if (pv0 && (pv0.fonte === 'produto' || pv0.fonte === 'tipo')) return pv0.min; } catch (_) {}
     var q = qtdOf(o), v = E.vel[maq];
     if (v && v.amostras >= 2 && v.cx_hora > 0 && q > 0) return Math.max(5, Math.round(q / v.cx_hora * 60));
     try { var d = typeof window.getDadosMaquina === 'function' ? window.getDadosMaquina(maq) : null; var t = typeof window.calcularTempoOf === 'function' ? Number(window.calcularTempoOf(o, d)) : 0; if (t > 0) return Math.round(t); } catch (_) {}
@@ -73227,7 +73227,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
         + '<span class="dom-mais-w"><button type="button" class="dom-btn" data-a="maisferr" aria-haspopup="true">⋯ Mais</button><span class="dom-mais-m" hidden><button type="button" data-a="relatorio">📄 Gerar relatório</button><button type="button" data-a="historico">🕘 Histórico de hoje</button></span></span></div>'
         + '<div class="dom-dias"></div>'
         + '<section class="dom-fila"></section>'
-        + '<footer class="dom-rod"><span>Ocupação = tempo previsto da fila ÷ capacidade da semana (5 dias × 8 h). O tempo previsto usa a velocidade real medida no Modo Operador quando já há medições.</span></footer>';
+        + '<footer class="dom-rod"><span>Ocupação = tempo previsto das OFs de HOJE ÷ capacidade do dia (8 h). "Dias" = a fila toda. O tempo previsto usa os Tempos Reais (setup e velocidade por tipo de caixa em cada máquina) e aprende com cada OF feita no Modo Operador.</span></footer>';
       var inp = raiz.querySelector('.dom-busca input'), tb = null;
       inp.value = E.busca || '';
       inp.addEventListener('input', function () { clearTimeout(tb); tb = setTimeout(function () { E.busca = inp.value; renderFila(grupos()); }, 180); });
@@ -73238,7 +73238,9 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     raiz.querySelector('.dom-resumo').textContent = total + ' OFs na fila · ' + prod + ' em produção agora';
     raiz.querySelector('.dom-maqs').innerHTML = G.ord.map(function (m) {
       var l = G.g[m], min = l.reduce(function (s, o) { return s + minutosPrevistos(o, m); }, 0);
-      var dias = min / CAP_DIA, pct = Math.round(min / (CAP_DIA * 5) * 100);
+      // 09/12: % ocupada = só o que está programado para HOJE ÷ capacidade de um dia (os dias continuam sendo a fila toda)
+      var hj = hojeIso(), minHoje = l.reduce(function (s, o) { var d = ''; try { d = String(diaDe(o) || '').slice(0, 10); } catch (_) {} return d === hj ? s + minutosPrevistos(o, m) : s; }, 0);
+      var dias = min / CAP_DIA, pct = Math.round(minHoje / CAP_DIA * 100);
       var tom = pct > 100 ? 'red' : (pct >= 70 ? 'yellow' : 'green');
       var atr = l.filter(function (o) { var e = entOf(o); return e && e < hojeIso(); }).length;
       var np = l.filter(emProducao).length;
@@ -76024,9 +76026,11 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
   function get(url) { return fetch((window.API_BASE || '') + url, { headers: { Authorization: 'Bearer ' + tk() } }).then(function (r) { return r.json(); }).then(function (j) { return j && j.data !== undefined ? j.data : j; }); }
   function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   function hm(min) { min = Math.round(Number(min) || 0); var h = Math.floor(min / 60), m = min % 60; return h ? h + 'h' + String(m).padStart(2, '0') : m + ' min'; }
-  function dh(s) { try { var d = new Date(s); return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); } catch (_) { return '—'; } }
+  function dh(s) { try { if (/^\d{4}-\d{2}-\d{2}$/.test(String(s || ''))) { var p = String(s).split('-'); return p[2] + '/' + p[1] + '/' + p[0].slice(2); } var d = new Date(s); return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); } catch (_) { return '—'; } }
   function n(v) { return (Number(v) || 0).toLocaleString('pt-BR'); }
-  var E = { dias: 30, maq: '', ses: [], man: [], abertas: [], tm: null };
+  // 09/12: anotações de papel guardam cliente e operador nas observações ("Cliente: X · 2 operadores (Nome)")
+  function campoObs(obs, re) { var m = String(obs || '').match(re); return m ? m[1].trim() : ''; }
+  var E = { dias: 365, maq: '', ses: [], man: [], abertas: [], tm: null };
   function ofDe(id) { var l = window.OFs || []; for (var i = 0; i < l.length; i++) if (String(l[i].id) === String(id)) return l[i]; return null; }
   function carregar() {
     var ate = new Date(), de = new Date(); de.setDate(de.getDate() - E.dias + 1);
@@ -76038,8 +76042,8 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     });
   }
   function linhas() {
-    var l = E.ses.map(function (s) { var o = ofDe(s.of_id); var min = Number(s.minutos) || 0, q = Number(s.quantidade) || 0; return { fonte: 'Modo operador', maq: s.maquina, of: s.of_numero || (o && o.of) || '—', cli: o ? (o.cliNome || o.cliente || '') : '', op: s.operador_fim || s.operador || '', ini: s.inicio, fim: s.fim, min: min, qtd: q, cxh: q && min ? Math.round(q / (min / 60)) : null }; });
-    E.man.forEach(function (t) { var min = Number(t.tempo_minutos || t.total_min || t.producao_min) || ((Number(t.setup_min) || 0) + (Number(t.producao_min) || 0)); var q = Number(t.quantidade || t.qtd) || 0; l.push({ fonte: 'Manual', maq: t.maquina_nome || t.maquina || '—', of: t.of_numero || '—', cli: '', op: '', ini: t.data || t.created_at, fim: null, min: min, qtd: q, cxh: Number(t.velocidade_cxh) || (q && min ? Math.round(q / (min / 60)) : null) }); });
+    var l = E.ses.map(function (s) { var o = ofDe(s.of_id); var min = Number(s.minutos) || 0, q = Number(s.quantidade) || 0; return { fonte: 'Modo operador', maq: s.maquina, of: s.of_numero || (o && o.of) || '—', cli: o ? (o.cliNome || o.cliente || '') : '', op: s.operador_fim || s.operador || '', tipo: o && typeof window.dsTipoEstimado === 'function' ? window.dsTipoEstimado(o) : '', ini: s.inicio, fim: s.fim, min: min, qtd: q, cxh: q && min ? Math.round(q / (min / 60)) : null }; });
+    E.man.forEach(function (t) { var su = Number(t.setup_min) || 0, pr = Number(t.producao_min) || 0; var min = Number(t.tempo_minutos || t.total_min) || (su + pr); var q = Number(t.quantidade || t.qtd) || 0; var o = t.of_id ? ofDe(t.of_id) : null; l.push({ fonte: 'Manual', maq: t.maquina_nome || t.maquina || '—', of: t.of_numero || (o && o.of) || '—', cli: campoObs(t.obs, /Cliente:\s*([^·]+)/) || (o ? (o.cliNome || '') : ''), op: campoObs(t.obs, /operador(?:es)?\s*\(([^)]+)\)/i), tipo: t.tipo_caixa || '', setup: su, prod: pr, ini: t.data || t.created_at, fim: null, min: min, qtd: q, cxh: Number(t.velocidade_cxh) || (q && pr ? Math.round(q / (pr / 60)) : null) }); });
     if (E.maq) l = l.filter(function (x) { return x.maq === E.maq; });
     return l.sort(function (a, b) { return String(b.ini).localeCompare(String(a.ini)); });
   }
@@ -76054,8 +76058,8 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     var por = {}; l.forEach(function (x) { var p = por[x.maq] = por[x.maq] || { n: 0, min: 0, qtd: 0, vel: [] }; p.n++; p.min += x.min; p.qtd += x.qtd; if (x.cxh) p.vel.push(x.cxh); });
     var ks = Object.keys(por).sort();
     r.querySelector('.dtr-maqs').innerHTML = ks.length ? ks.map(function (m) { var p = por[m], v = (p.qtd && p.min) ? Math.round(p.qtd / (p.min / 60)) : null; return '<div class="dtr-mc"><b>' + esc(m) + '</b><div class="dtr-v">' + (v ? n(v) + '<small> cx/h</small>' : '—') + '</div><span>' + p.n + ' OF' + (p.n > 1 ? 's' : '') + ' medida' + (p.n > 1 ? 's' : '') + ' · média ' + hm(p.min / p.n) + ' por OF</span><span>' + n(p.qtd) + ' caixas em ' + hm(p.min) + '</span></div>'; }).join('') : '';
-    r.querySelector('.dtr-lista').innerHTML = l.length ? '<table class="dtr-tab" data-no-mobile-cards="1"><thead><tr><th>Início</th><th>Máquina</th><th>OF</th><th>Cliente</th><th>Operador</th><th class="r">Tempo</th><th class="r">Caixas</th><th class="r">cx/h</th><th>Origem</th></tr></thead><tbody>'
-      + l.map(function (x) { return '<tr><td>' + dh(x.ini) + '</td><td><b>' + esc(x.maq) + '</b></td><td>' + esc(x.of) + '</td><td>' + esc(x.cli || '—') + '</td><td>' + esc(x.op || '—') + '</td><td class="r">' + hm(x.min) + '</td><td class="r">' + (x.qtd ? n(x.qtd) : '—') + '</td><td class="r"><b>' + (x.cxh ? n(x.cxh) : '—') + '</b></td><td><span class="dtr-src' + (x.fonte === 'Manual' ? ' m' : '') + '">' + x.fonte + '</span></td></tr>'; }).join('') + '</tbody></table>'
+    r.querySelector('.dtr-lista').innerHTML = l.length ? '<table class="dtr-tab" data-no-mobile-cards="1"><thead><tr><th>Data</th><th>Máquina</th><th>OF</th><th>Cliente</th><th>Tipo de caixa</th><th>Operador</th><th class="r">Setup</th><th class="r">Produção</th><th class="r">Tempo total</th><th class="r">Caixas</th><th class="r">cx/h</th><th>Origem</th></tr></thead><tbody>'
+      + l.map(function (x) { return '<tr><td>' + dh(x.ini) + '</td><td><b>' + esc(x.maq) + '</b></td><td>' + esc(x.of) + '</td><td>' + esc(x.cli || '—') + '</td><td>' + esc(x.tipo || '—') + '</td><td>' + esc(x.op || '—') + '</td><td class="r">' + (x.setup ? hm(x.setup) : '—') + '</td><td class="r">' + (x.prod ? hm(x.prod) : '—') + '</td><td class="r">' + hm(x.min) + '</td><td class="r">' + (x.qtd ? n(x.qtd) : '—') + '</td><td class="r"><b>' + (x.cxh ? n(x.cxh) : '—') + '</b></td><td><span class="dtr-src' + (x.fonte === 'Manual' ? ' m' : '') + '">' + x.fonte + '</span></td></tr>'; }).join('') + '</tbody></table>'
       : '<div class="dtr-vazio"><b>Ainda não há tempos neste período.</b><span>Eles chegam sozinhos: no OFs por Máquina, abra o <b>Modo Operador</b>, escolha a máquina, toque em <b>Iniciar</b> na OF e depois em <b>Finalizar</b> com a quantidade feita.</span></div>';
     r.__l = l;
   }
@@ -76068,7 +76072,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     p.classList.add('dtr-ativa');
     var r = document.createElement('div'); r.id = 'ds-tr';
     r.innerHTML = '<header class="dtr-head"><div><h1>Tempos Reais</h1><p>Medidos automaticamente pelo Modo Operador (início → fim de cada OF). A velocidade real ajusta a previsão das OFs por Máquina.</p></div>'
-      + '<div class="dtr-f"><select data-f="dias"><option value="7">Últimos 7 dias</option><option value="30" selected>Últimos 30 dias</option><option value="90">Últimos 90 dias</option><option value="365">Último ano</option></select><select data-f="maq"></select><button type="button" data-a="excel">📥 Excel</button><button type="button" class="dtr-pri" data-a="operador">⏱️ Abrir Modo Operador</button></div></header>'
+      + '<div class="dtr-f"><select data-f="dias"><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="90">Últimos 90 dias</option><option value="365" selected>Último ano</option></select><select data-f="maq"></select><button type="button" data-a="excel">📥 Excel</button><button type="button" class="dtr-pri" data-a="operador">⏱️ Abrir Modo Operador</button></div></header>'
       + '<section class="dtr-agora"></section><section class="dtr-maqs"></section><section class="dtr-lista"></section>';
     p.insertBefore(r, p.firstChild);
     r.addEventListener('change', function (e) { var f = e.target.getAttribute('data-f'); if (f === 'dias') { E.dias = Number(e.target.value) || 30; carregar(); } if (f === 'maq') { E.maq = e.target.value; render(); } });
@@ -79352,7 +79356,8 @@ window.__perTxt = function (p) {
       var p = {}, m = {};
       (j.produtos || []).forEach(function (x) { p[norm(x.produto) + '|' + norm(x.maquina)] = x; });
       (j.maquinas || []).forEach(function (x) { m[norm(x.maquina)] = x; });
-      T = { prod: p, maq: m, aliases: j.aliases || {}, t: Date.now(), lista: j.produtos || [] };
+      var tp = {}, mt = {}; (j.tipos || []).forEach(function (x) { tp[norm(x.tipo) + '|' + norm(x.maquina)] = x; }); (j.maquinas_tempos || []).forEach(function (x) { mt[norm(x.maquina)] = x; });
+      T = { prod: p, maq: m, aliases: j.aliases || {}, t: Date.now(), lista: j.produtos || [], tipo: tp, maqT: mt };
     }).catch(function () {});
   }
   setTimeout(carregar, 3500); setInterval(carregar, 5 * 60 * 1000);
@@ -79383,8 +79388,23 @@ window.__perTxt = function (p) {
     var mk = norm(maq); if (!mk) return null;
     var prod = String(of && (of.descricao || of.produto || of.prodDesc) || '').trim();
     if (prod) { var g = T.prod[principal(prod) + '|' + mk]; if (g && g.producoes >= 1 && g.media_cx_hora > 0) return { min: Math.max(1, Math.round(q / g.media_cx_hora * 60)), fonte: 'produto', producoes: g.producoes, cx_hora: g.media_cx_hora }; }
+    // 09/12: aprendizado por TIPO DE CAIXA nessa máquina (Tempos Reais: anotações + Modo Operador) = setup médio + caixas ÷ velocidade de passagem
+    try {
+      var mtq = (T.maqT || {})[mk], tq = window.dsTempoTipoChave ? window.dsTempoTipoChave(typeof window.dsTipoEstimado === 'function' ? window.dsTipoEstimado(of) : (of && of.tipo_caixa)) : '';
+      var tt = tq ? (T.tipo || {})[norm(tq) + '|' + mk] : null;
+      if (tt && tt.amostras >= 2 && tt.cxh > 0) return { min: Math.max(1, Math.round((tt.setup_med || (mtq && mtq.setup_med) || 0) + q / tt.cxh * 60)), fonte: 'tipo', producoes: tt.amostras, cx_hora: tt.cxh, setup: tt.setup_med, tipo: tq };
+      if (tt && tt.amostras === 1 && tt.cxh > 0 && mtq && mtq.cxh > 0) { var cx1 = Math.round((tt.cxh + mtq.cxh) / 2); return { min: Math.max(1, Math.round((tt.setup_med || mtq.setup_med || 0) + q / cx1 * 60)), fonte: 'tipo', producoes: 1, cx_hora: cx1, setup: tt.setup_med || mtq.setup_med, tipo: tq }; }
+      var m0 = T.maq[mk]; if (m0 && m0.producoes >= 2 && m0.media_cx_hora > 0) return { min: Math.max(1, Math.round(q / m0.media_cx_hora * 60)), fonte: 'maquina', producoes: m0.producoes, cx_hora: m0.media_cx_hora };
+      if (mtq && mtq.amostras >= 3 && mtq.cxh > 0) return { min: Math.max(1, Math.round((mtq.setup_med || 0) + q / mtq.cxh * 60)), fonte: 'maquina_tempos', producoes: mtq.amostras, cx_hora: mtq.cxh, setup: mtq.setup_med };
+    } catch (_) {}
     var m = T.maq[mk]; if (m && m.producoes >= 2 && m.media_cx_hora > 0) return { min: Math.max(1, Math.round(q / m.media_cx_hora * 60)), fonte: 'maquina', producoes: m.producoes, cx_hora: m.media_cx_hora };
     return null;
+  };
+  window.dsTempoTipoChave = function (s) {
+    s = norm(s); if (!s) return '';
+    var R = [[/TAMPA E FUNDO/, 'TAMPA E FUNDO'], [/BOTINHA/, 'BOTINHA'], [/8 ?TAMPA/, '8 TAMPAS'], [/4 ?TAMPA/, '4 TAMPAS'], [/ENVOLT/, 'ENVOLTORIA'], [/PIZZA|OITAVAD/, 'PIZZA'], [/5 ?PAIN/, '5 PAINEL'], [/3 ?PAIN/, '3 PAINEL'], [/TIRA|CINTA/, 'TIRAS'], [/TABULEIR/, 'TABULEIRO'], [/CANUDO/, 'CANUDO'], [/CALCEIRA/, 'CALCEIRA'], [/CORTE.*(VINCO|FACA)|CORTE VINCO/, 'CORTE VINCO'], [/SALGAD/, 'SALGADO'], [/CAIXAO/, 'CAIXAO'], [/CELULAR/, 'CAIXA CELULAR']];
+    for (var i = 0; i < R.length; i++) if (R[i][0].test(s)) return R[i][1];
+    return s.slice(0, 30);
   };
   // a conta de tempo usada no sistema todo passa a olhar o tempo real primeiro
   function instalar() {
