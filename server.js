@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261209173739';
-const SW_RUNTIME_VERSION = '20261209173739';
+const PATCH_RUNTIME_VERSION = '20261209174305';
+const SW_RUNTIME_VERSION = '20261209174305';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -46165,6 +46165,22 @@ app.get('/api/produtos-cadastro/tempos', authMiddleware, async (req, res) => {
       add(maqs, nMaq(s0.maquina), { maquina: String(s0.maquina).trim() }, x, cxh);
       if (prod) add(grupos, _prodNorm(prod) + '|' + nMaq(s0.maquina), { produto: prod, maquina: String(s0.maquina).trim() }, x, cxh);
     }
+    // 09/12: as anotações (Tempos Reais manuais) também entram na média de cada PRODUTO em cada máquina (setup + produção)
+    try {
+      const trsM = (await _jvTodas('tempos_reais', '*')).filter((t) => !/^Modo operador/i.test(String(t.obs || '')));
+      const idsM = Array.from(new Set(trsM.map((t) => String(t.of_id || '')).filter((x) => x && !x.startsWith('amostra:') && !ofMap.has(x))));
+      for (let i = 0; i < idsM.length; i += 200) { const { data } = await supabase.from('ofs').select('id,descricao,cliente_nome,clinome').in('id', idsM.slice(i, i + 200)); (data || []).forEach((o) => ofMap.set(String(o.id), o)); }
+      for (const t of trsM) {
+        const min = (Number(t.setup_min) || 0) + (Number(t.producao_min) || 0) || Number(t.tempo_minutos) || 0, qtd = Math.trunc(Number(t.quantidade) || 0);
+        const maq = String(t.maquina_nome || '').trim(); if (!(min > 0) || !(qtd > 0) || !maq) continue;
+        const o = ofMap.get(String(t.of_id || '')) || {}; const mo = String(t.obs || '').match(/Produto:\s*([^·]+)/i);
+        const prod = _prodNomePrincipal(aliasMap, String(o.descricao || (mo ? mo[1] : '') || '').trim());
+        const x = { min, qtd, of: null, data: String(t.data || t.created_at || '').slice(0, 10) };
+        const cxh = qtd / (min / 60);
+        add(maqs, nMaq(maq), { maquina: maq }, x, cxh);
+        if (prod) add(grupos, _prodNorm(prod) + '|' + nMaq(maq), { produto: prod, maquina: maq }, x, cxh);
+      }
+    } catch (eM) { console.warn('[TEMPOS] anotações por produto:', eM && eM.message); }
     const fecha = (g) => Object.assign(g, { media_cx_hora: g.minutos ? Math.round(g.caixas / (g.minutos / 60)) : 0, media_minutos: g.producoes ? Math.round(g.minutos / g.producoes) : 0 });
     // 09/12: aprendizado por TIPO DE CAIXA × MÁQUINA a partir dos Tempos Reais (anotações + Modo Operador): setup médio e velocidade de passagem
     let tipos = [], maqManual = [];
