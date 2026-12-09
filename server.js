@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261209172735';
-const SW_RUNTIME_VERSION = '20261209172735';
+const PATCH_RUNTIME_VERSION = '20261209172932';
+const SW_RUNTIME_VERSION = '20261209172932';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -31684,7 +31684,8 @@ async function _emailEnviarPdf(conta, b) {
   if (ruins.length) throw falha(400, 'E-mail inválido: ' + ruins.join(', '));
   if (para.length + cc.length > 10) throw falha(400, 'Máximo de 10 destinatários.');
   const pdf = String(b.pdf_base64 || '').replace(/^data:application\/pdf;base64,/, '');
-  if (!pdf || pdf.length < 1000) throw falha(400, 'O PDF não foi gerado.');
+  const semAnexo = b.sem_anexo === true;
+  if (!semAnexo && (!pdf || pdf.length < 1000)) throw falha(400, 'O PDF não foi gerado.');
   const nomeArq = (String(b.nome_arquivo || 'documento.pdf').replace(/[^\w.\- ]+/g, '').trim() || 'documento.pdf').replace(/(\.pdf)?$/i, '.pdf');
   const msg = String(b.mensagem || '').slice(0, 10000);
   const htmlMsg = msg.replace(/[&<>]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch])).replace(/\n/g, '<br>');
@@ -31697,7 +31698,7 @@ async function _emailEnviarPdf(conta, b) {
     subject: String(b.assunto || 'Italy Embalagens').slice(0, 200),
     text: msg,
     html: '<div style="font-family:Arial,sans-serif;font-size:14px;color:#0f172a">' + htmlMsg + '</div>',
-    attachments: [{ filename: nomeArq, content: Buffer.from(pdf, 'base64'), contentType: 'application/pdf' }],
+    attachments: semAnexo ? undefined : [{ filename: nomeArq, content: Buffer.from(pdf, 'base64'), contentType: 'application/pdf' }],
     headers: pedeConfirmacao ? { 'Disposition-Notification-To': c.user, 'Return-Receipt-To': c.user, 'X-Confirm-Reading-To': c.user } : undefined,
     date: new Date(),
   };
@@ -31734,6 +31735,25 @@ app.post('/api/compras-chapas/:id/enviar-email', authMiddleware, async (req, res
       }
     } catch (_) {}
     return ok(res, r);
+  } catch (e) { return res.status(e.status || 500).json({ ok: false, error: String(e.message || e) }); }
+});
+// 09/12: cancelar compra de papelão — avisa o fornecedor por e-mail (sem anexo) e marca a compra como cancelada
+app.post('/api/compras-chapas/:id/cancelar-email', authMiddleware, async (req, res) => {
+  try {
+    const id = _comprasChapasStr(req.params.id);
+    const { data: atual, error: e0 } = await supabase.from('compras_chapas').select('id,status,status_historico').eq('id', id).maybeSingle();
+    if (e0) throw e0;
+    if (!atual) return res.status(404).json({ ok: false, error: 'Compra não encontrada' });
+    if (/cancel/i.test(String(atual.status || ''))) return res.status(400).json({ ok: false, error: 'Esta compra já está cancelada' });
+    const r = await _emailEnviarPdf('compras', Object.assign({}, req.body || {}, { sem_anexo: true, pdf_base64: '' }));
+    const agora = new Date().toISOString(), quem = _comprasChapasUser(req);
+    const hist = Array.isArray(atual.status_historico) ? atual.status_historico : [];
+    hist.push({ em: agora, por: quem, status: atual.status || null, email: true, nota: 'E-mail de CANCELAMENTO enviado para ' + r.para.concat(r.cc).join(', ') });
+    hist.push({ em: agora, por: quem, status: 'cancelada', nota: 'Cancelada: erro em medida ou informação da compra (fornecedor avisado por e-mail)' });
+    const up = await _comprasChapasUpdateCompat('compras_chapas', id, { status: 'cancelada', data_chegada: null, atualizado_em: agora, atualizado_por: quem, status_historico: hist }, '*');
+    if (up.error) return res.status(500).json({ ok: false, error: 'O e-mail foi enviado, mas não consegui marcar a compra como cancelada: ' + up.error.message, data: r });
+    try { _FF3_CACHE && _FF3_CACHE.clear && _FF3_CACHE.clear(); } catch (_) {}
+    return ok(res, Object.assign({}, r, { cancelada: true }));
   } catch (e) { return res.status(e.status || 500).json({ ok: false, error: String(e.message || e) }); }
 });
 app.post('/api/orcamentos/:id/enviar-email', authMiddleware, async (req, res) => {

@@ -76415,9 +76415,16 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       + '<label class="dcs-cheg"' + (k === 'concluida' ? '' : ' hidden') + '>Data que chegou<input type="date" class="dcs-in" value="' + esc(String(c.data_chegada || new Date().toISOString()).slice(0, 10)) + '"></label>'
       + '<label>Observação (opcional)<input class="dcs-in dcs-nota" placeholder="Ex.: transportadora confirmou"></label>'
       + historico(c)
-      + '<footer><button type="button" class="dcs-btn" data-fechar>Cancelar</button><button type="button" class="dcs-btn dcs-pri" data-salvar>Salvar</button></footer>');
+      + '<footer>' + (k !== 'cancelada' ? '<button type="button" class="dcs-btn" data-cancelar-compra style="margin-right:auto;border-color:#ef4444;color:#ef4444">✖ Cancelar compra e avisar fornecedor</button>' : '') + '<button type="button" class="dcs-btn" data-fechar>Fechar</button><button type="button" class="dcs-btn dcs-pri" data-salvar>Salvar</button></footer>');
     var sel = k;
     ov.addEventListener('click', function (e) {
+      // 09/12: cancelar a compra mandando e-mail ao fornecedor (erro em medida/informação; será reenviada com outro número)
+      if (e.target.closest('[data-cancelar-compra]')) {
+        ov.remove();
+        if (typeof window.dsCancelarCompraEmail !== 'function') { try { window.toast('Tela de e-mail ainda carregando, tente de novo', 'var(--yellow)'); } catch (_) {} return; }
+        window.dsCancelarCompraEmail(id, function () { c.status = 'cancelada'; c.data_chegada = null; decorar(); try { if (typeof window.carregarCompras === 'function') window.carregarCompras(); } catch (_) {} });
+        return;
+      }
       var o = e.target.closest('.dcs-op');
       if (o) { sel = o.getAttribute('data-k'); ov.querySelectorAll('.dcs-op').forEach(function (b) { b.classList.toggle('on', b === o); }); ov.querySelector('.dcs-prev').hidden = sel !== 'a_caminho'; ov.querySelector('.dcs-cheg').hidden = sel !== 'concluida'; if (sel === 'a_caminho') ov.querySelector('.dcs-prev input').focus(); return; }
       if (!e.target.closest('[data-salvar]')) return;
@@ -77854,7 +77861,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       + '<label class="dsce-ck" data-salvarwrap hidden><input type="checkbox" data-salvar-parte checked> <span>Salvar os e-mails novos no cadastro deste ' + esc(o.rotulo.toLowerCase()) + '</span></label>'
       + '<label>Assunto<input data-assunto value="' + esc(o.assunto) + '"></label>'
       + '<label>Mensagem<textarea data-msg>' + esc(o.mensagem.replace('{{NOME}}', cfg.nome || 'Italy Embalagens')) + '</textarea></label>'
-      + '<div class="dsce-anexo">📎 <span>' + esc(o.arquivo) + '</span><button type="button" class="dsce-btn sm" data-ver>Ver PDF</button></div>'
+      + (o.semPdf ? (o.aviso || '') : '<div class="dsce-anexo">📎 <span>' + esc(o.arquivo) + '</span><button type="button" class="dsce-btn sm" data-ver>Ver PDF</button></div>')
       + '<label class="dsce-ck"><input type="checkbox" data-copia checked> <span>Mandar uma cópia para o nosso e-mail</span></label>'
       + '<div class="dsce-msg"></div>',
       '<button type="button" class="dsce-btn" data-f>Cancelar</button><button type="button" class="dsce-btn pri" data-enviar>📧 Enviar</button>');
@@ -77935,7 +77942,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       else if (e.key === 'Escape' && !sug.hidden) { e.stopPropagation(); sug.hidden = true; }
     });
     ov.querySelector('[data-addbtn]').onclick = adicionar;
-    ov.querySelector('[data-ver]').onclick = async function () {
+    if (ov.querySelector('[data-ver]')) ov.querySelector('[data-ver]').onclick = async function () {
       var b = this; b.disabled = true; b.textContent = 'Gerando…';
       try { var b64 = await gerarPdf(await (function () { window.__dsCmpEmailsEnvio = o.conta === 'compras' ? para.slice() : null; try { return o.htmlFn(); } finally { window.__dsCmpEmailsEnvio = null; } })(), o.pdfOpts); var bin = atob(b64), u8 = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); var url = URL.createObjectURL(new Blob([u8], { type: 'application/pdf' })); var w = window.open(url, '_blank'); if (!w) { var a = document.createElement('a'); a.href = url; a.download = o.arquivo; a.click(); } }
       catch (e) { msg(ov, String(e && e.message || e)); }
@@ -77946,9 +77953,10 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       if (novo.value.trim()) adicionar();
       if (!configurado) return msg(ov, cfg.pode_editar ? 'Configure primeiro o e-mail de envio (botão ⚙ Configurar).' : 'O e-mail de envio ainda não foi configurado. Peça para um administrador configurar.');
       if (!para.length) return msg(ov, 'Escolha pelo menos um destinatário.');
-      bt.disabled = true; bt.textContent = 'Gerando PDF…';
+      if (o.confirmar && !window.confirm(o.confirmar)) return;
+      bt.disabled = true; bt.textContent = o.semPdf ? 'Enviando…' : 'Gerando PDF…';
       try {
-        var b64 = await gerarPdf(await (function () { window.__dsCmpEmailsEnvio = o.conta === 'compras' ? para.slice() : null; try { return o.htmlFn(); } finally { window.__dsCmpEmailsEnvio = null; } })(), o.pdfOpts);
+        var b64 = o.semPdf ? '' : await gerarPdf(await (function () { window.__dsCmpEmailsEnvio = o.conta === 'compras' ? para.slice() : null; try { return o.htmlFn(); } finally { window.__dsCmpEmailsEnvio = null; } })(), o.pdfOpts);
         bt.textContent = 'Enviando…';
         var resEnv = await o.enviar({ para: para, assunto: ov.querySelector('[data-assunto]').value, mensagem: ov.querySelector('[data-msg]').value, pdf_base64: b64, nome_arquivo: o.arquivo, copia_para_mim: ov.querySelector('[data-copia]').checked });
         var dEnv = (resEnv && (resEnv.data || resEnv)) || {};
@@ -77958,7 +77966,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
           try { await o.salvarEmails(fSel, todos); fSel.email = todos; } catch (_) {}
         }
         ov.fechar();
-        var okm = modal('E-mail enviado ✓', '<div style="font-size:15px;line-height:1.5">' + o.descricaoOk + ' foi enviado com o PDF para:<br><b>' + esc(para.join(', ')) + '</b>'
+        var okm = modal('E-mail enviado ✓', '<div style="font-size:15px;line-height:1.5">' + o.descricaoOk + (o.semPdf ? ' foi enviado para:<br><b>' : ' foi enviado com o PDF para:<br><b>') + esc(para.join(', ')) + '</b>'
           + (dEnv.salvo_em_enviados ? '<br><span style="color:var(--green)">📁 Cópia salva em Itens Enviados.</span>' : (dEnv.erro_enviados ? '<br><span style="color:#f59e0b">⚠️ Enviado, mas não consegui salvar a cópia em Itens Enviados.</span>' : ''))
           + (dEnv.pediu_confirmacao ? '<br><span style="color:var(--text2)">📨 Foi pedida a confirmação de recebimento ao destinatário.</span>' : '') + '</div>', '<button type="button" class="dsce-btn pri" data-f>OK</button>');
         setTimeout(function () { var b = okm.querySelector('footer [data-f]'); if (b) b.focus(); }, 30);
@@ -77989,6 +77997,29 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     });
   }
   window.dsEnviarCompraEmail = abrirEnvio;
+  // 09/12: cancelar a compra de papelão avisando o fornecedor por e-mail (compra com erro; será reenviada com outro número)
+  async function abrirCancelarCompra(id, aoFim) {
+    var compra;
+    try { compra = await api('/api/compras-chapas/' + encodeURIComponent(id)); } catch (e) { alert('Não consegui abrir a compra: ' + (e && e.message || e)); return; }
+    if (/cancel/i.test(String(compra.status || ''))) { alert('Esta compra já está cancelada.'); return; }
+    var forns = [];
+    try { var fr = await api('/api/fornecedores'); forns = (Array.isArray(fr) ? fr : (fr && (fr.data || fr.fornecedores)) || []).filter(function (f) { return f && f.nome; }); } catch (_) {}
+    forns.sort(function (a, b) { return String(a.nome).localeCompare(String(b.nome), 'pt-BR'); });
+    var numero = window._compraPapelaoNumeroLabel ? window._compraPapelaoNumeroLabel(compra.numero_compra || '') : String(compra.numero_compra || '');
+    return abrirEnvioGen({
+      conta: 'compras', titulo: 'Cancelar compra Nº ' + numero, rotulo: 'Fornecedor', semPdf: true,
+      aviso: '<div class="dsce-anexo" style="border-color:#ef4444;color:#ef4444">⚠️ Ao enviar, a compra Nº ' + esc(numero) + ' fica com status <b>Cancelada</b> no sistema.</div>',
+      confirmar: 'Enviar o aviso ao fornecedor e CANCELAR a compra Nº ' + numero + '?',
+      partes: forns, sel: acharParte(forns, String(compra.fornecedor || '').trim(), compra.fornecedor_id),
+      assunto: 'CANCELAMENTO do pedido de compra Nº ' + numero + ' — Italy Embalagens',
+      mensagem: 'Olá!\n\nPedimos, por gentileza, que o nosso pedido de compra Nº ' + numero + ' seja CANCELADO/DESCONSIDERADO, pois houve um erro em uma medida ou informação colocada na compra.\n\nEm breve enviaremos novamente a compra, com outro número e com os dados corretos.\n\nPor favor, confirme o recebimento deste e-mail.\n\nAtenciosamente,\nSidnei Santos\nItaly Embalagens — Compras',
+      arquivo: '',
+      enviar: function (body) { return api('/api/compras-chapas/' + encodeURIComponent(compra.id) + '/cancelar-email', { method: 'POST', body: body }).then(function (r) { try { aoFim && aoFim(); } catch (_) {} try { window.dispatchEvent(new CustomEvent('ds-compra-cancelada', { detail: { id: compra.id } })); } catch (_) {} return r; }); },
+      salvarEmails: function (f, emails) { return api('/api/fornecedores/' + encodeURIComponent(f.id), { method: 'PUT', body: { email: emails } }); },
+      descricaoOk: 'O aviso de cancelamento da compra Nº <b>' + esc(numero) + '</b>'
+    });
+  }
+  window.dsCancelarCompraEmail = abrirCancelarCompra;
 
   async function abrirEnvioOrc(id) {
     if (!window.dsOrc || !window.dsOrc.htmlId) { alert('Orçamentos ainda carregando, tente de novo.'); return; }
