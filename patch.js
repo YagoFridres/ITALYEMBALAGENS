@@ -73609,7 +73609,14 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
           ? '<button type="button" class="op-btn op-fin op-cont" data-o="retomar" data-s="' + esc(s.id) + '">▶ Continuar OF</button>'
           : '<button type="button" class="op-btn op-fin" data-o="finalizar" data-s="' + esc(s.id) + '">Finalizar OF</button><button type="button" class="op-btn op-pau" data-o="pausar" data-s="' + esc(s.id) + '">⏸ Pausar</button>')
         + '<button type="button" class="op-btn op-sec" data-o="cancelar" data-s="' + esc(s.id) + '">Cancelar início</button></div></section>'
-      : '<section class="op-atual op-livre"><span class="op-rot">Máquina livre</span><div class="op-info">Toque em <b>Iniciar</b> na próxima OF da fila.</div></section>';
+      : (function () {
+        // 09/12: depois de finalizar, a PRÓXIMA da fila já aparece com um botão grande para começar — ou ele escolhe outra na lista
+        var px = bq ? null : fila[0];
+        var fim = E.opUltFin && Date.now() - E.opUltFin.t < 10 * 60000 ? '<div class="op-ok-fin">✅ OF ' + esc(E.opUltFin.of) + ' finalizada · tempo salvo (' + esc(E.opUltFin.tempo || '') + ')</div>' : '';
+        if (!px) return '<section class="op-atual op-livre">' + fim + '<span class="op-rot">Máquina livre</span><div class="op-info">Toque em <b>Iniciar</b> numa OF da fila.</div></section>';
+        return '<section class="op-atual op-livre op-prox-box">' + fim + '<span class="op-rot">Próxima da fila</span><div class="op-of">OF ' + esc(numOf(px)) + (urg(px) ? ' <span class="dom-tag t-red">Urgente</span>' : '') + '</div><div class="op-cli">' + esc(cliOf(px)) + '</div><div class="op-prod">' + esc(prodOf(px)) + ' · <b>' + qtdOf(px).toLocaleString('pt-BR') + ' caixas</b> · previsto ' + fmtMin(minutosPrevistos(px, m)) + '</div>'
+          + '<div class="op-botoes"><button type="button" class="op-btn op-fin op-ini-prox" data-o="iniciar" data-id="' + esc(px.id) + '">▶ Iniciar OF ' + esc(numOf(px)) + '</button></div><div class="op-info">ou escolha outra OF na lista abaixo</div></section>';
+      })();
     op.innerHTML = '<div class="op-caixa"><header class="op-head"><div><h1>' + esc(m) + '</h1><p>Modo Operador</p></div><div class="op-head-b"><button type="button" class="op-fechar" data-o="trocar">Trocar máquina</button><button type="button" class="op-fechar" data-o="sair">Sair</button></div></header>'
       + bloco
       + '<label class="op-busca"><span>🔎</span><input type="search" data-op-busca placeholder="Buscar OF, cliente ou produto…" value="' + esc(E.opBusca || '') + '" autocomplete="off">' + (bq ? '<button type="button" class="op-fechar" data-o="limparbusca">Limpar</button>' : '') + '</label>'
@@ -73634,6 +73641,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     + '#ds-ofmaq .dom-chip.prod.pausa{background:#f59e0b!important;color:#111!important;border-color:#f59e0b!important}'
     + '@media (min-width:761px){#ds-ofmaq .dom-tabela.sem-img tr>*:nth-child(2),#ds-ofmaq .dom-tabela.sem-faca tr>*:nth-child(12),#ds-ofmaq .dom-tabela.sem-papel tr>*:nth-child(13){display:none}}';
     document.head.appendChild(st); })();
+  (function () { if (document.getElementById('op-prox-css')) return; var st = document.createElement('style'); st.id = 'op-prox-css'; st.textContent = '.op-ok-fin{background:rgba(34,197,94,.15);color:#22c55e;border:1px solid rgba(34,197,94,.4);border-radius:10px;padding:8px 12px;font-weight:700;margin-bottom:10px}.op-prox-box .op-ini-prox{font-size:20px;padding:16px 24px;min-width:260px}'; document.head.appendChild(st); })();
   (function () { if (document.getElementById('op-puxa-css')) return; var st = document.createElement('style'); st.id = 'op-puxa-css'; st.textContent = '.op-outras li{flex-wrap:wrap}.op-outras .op-puxa{white-space:normal;line-height:1.2;max-width:240px}.op-puxa-obs{color:var(--text3,#8b8b92);font-size:12px}@media(max-width:640px){.op-outras .op-puxa{max-width:none;width:100%}}'; document.head.appendChild(st); })();
   function cliqueOp(ev) {
     var b = ev.target.closest('[data-o]'); if (!b) return;
@@ -73738,6 +73746,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
         })
         .then(function () {
           E.sessoes = E.sessoes.filter(function (z) { return z.id !== sid; });
+          E.opUltFin = { of: s.of_numero, tempo: decorrido(s), t: Date.now() }; E.opBusca = '';
           dlg.remove(); toast('OF ' + s.of_numero + ' finalizada em ' + s.maquina + (s.__prox ? ' · foi para ' + s.__prox : ' · última etapa concluída'));
           return recarregarOfs().then(function () { return carregarApoio(true); });
         })
