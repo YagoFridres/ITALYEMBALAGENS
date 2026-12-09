@@ -76130,7 +76130,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
         : '<div class="dtr-vazio"><b>Nenhum produto com tempo medido' + (E.busca ? ' com “' + esc(E.busca) + '”' : '') + '.</b><span>Cada OF finalizada no Modo Operador salva o tempo no produto dela.</span></div>';
     } else if (E.aba === 'sug') {
       box.innerHTML = sg.length ? '<div class="dtr-sugs">' + sg.map(function (x, i) { var o = x.o, s = x.s; return '<div class="dtr-sug"><div><b>OF ' + esc(o.of || o.numero || '') + '</b> · ' + esc(o.cliNome || o.cliente || '') + '<small>' + esc(o.descricao || o.produto || '') + ' · ' + n(o.quantidade || o.qtd) + ' caixas · está na <b>' + esc(s.de) + '</b></small><p>' + esc(s.texto) + '</p></div><button type="button" class="dtr-pri dtr-mov" data-mov="' + i + '">Mover para a ' + esc(s.para) + '</button></div>'; }).join('') + '</div>'
-        : '<div class="dtr-vazio"><b>Nenhuma sugestão agora.</b><span>Quando um produto (ou tipo de caixa) já tiver passado em duas impressoras e uma for bem mais rápida (15%+), a OF aberta dele aparece aqui com a sugestão de máquina.</span></div>';
+        : '<div class="dtr-vazio"><b>Nenhuma sugestão agora.</b><span>Quando um mesmo produto já tiver passado em duas impressoras e uma for bem mais rápida (15%+), a OF aberta dele aparece aqui com a sugestão de máquina.</span></div>';
     } else {
       box.innerHTML = l.length ? '<table class="dtr-tab" data-no-mobile-cards="1"><thead><tr><th>Quando</th><th>Máquina</th><th>OF · Cliente</th><th>Produto</th><th>Operadores</th><th class="r">Caixas</th><th class="r">Tempo</th><th class="r">cx/h</th></tr></thead><tbody>'
         + l.map(function (x) { return '<tr><td>' + dh(x.ini) + (x.fim ? '–' + new Date(x.fim).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '') + (x.fonte === 'Manual' ? ' <span class="dtr-src m" title="Anotação de papel">📝</span>' : '') + '</td><td><b>' + esc(x.maq) + '</b></td><td><b>' + esc(x.of) + '</b><small>' + esc(x.cli || '—') + '</small></td><td>' + esc(x.prodN || '—') + (x.tipo ? '<small>' + esc(x.tipo) + '</small>' : '') + '</td><td>' + esc(x.op || '—') + '</td><td class="r">' + (x.qtd ? n(x.qtd) : '—') + '</td><td class="r"><b>' + hm(x.min) + '</b>' + (x.setup ? '<small>setup ' + hm(x.setup) + '</small>' : '') + '</td><td class="r"><b>' + (x.cxh ? n(x.cxh) : '—') + '</b></td></tr>'; }).join('') + '</tbody></table>'
@@ -79540,16 +79540,14 @@ window.__perTxt = function (p) {
       var prod = String(of && (of.descricao || of.produto || of.prodDesc) || '').trim(), pk = prod ? principal(prod) : '';
       var cand = [], base = 'produto';
       if (pk) (T.lista || []).forEach(function (x) { if (norm(x.produto) === pk && familia(x.maquina) === fam && x.media_cx_hora > 0) cand.push({ maq: x.maquina, cxh: x.media_cx_hora, n: x.producoes }); });
-      if (cand.length < 2) {
-        var tq = window.dsTempoTipoChave(typeof window.dsTipoEstimado === 'function' ? window.dsTipoEstimado(of) : (of && of.tipo_caixa)); cand = []; base = 'tipo';
-        if (tq) Object.keys(T.tipo || {}).forEach(function (k) { var x = T.tipo[k]; if (norm(x.tipo) === norm(tq) && familia(x.maquina) === fam && x.cxh > 0 && x.amostras >= 2) cand.push({ maq: x.maquina, cxh: x.cxh, n: x.amostras, setup: x.setup_med, tipo: tq }); });
-      }
+      // só o MESMO produto (o tipo de caixa sozinho é genérico demais: tamanho e cores mudam qual máquina serve)
+      if (cand.length < 2) return null;
       var atual = cand.filter(function (c) { return norm(c.maq) === mk; })[0]; if (!atual) return null;
       var melhor = cand.slice().sort(function (a, b) { return b.cxh - a.cxh; })[0];
       if (!melhor || norm(melhor.maq) === mk || melhor.cxh < atual.cxh * 1.15) return null;
       var minA = q ? Math.round(q / atual.cxh * 60) : 0, minB = q ? Math.round(q / melhor.cxh * 60) : 0;
       return { de: atual.maq, para: melhor.maq, base: base, tipo: atual.tipo || '', cxh_de: atual.cxh, cxh_para: melhor.cxh, n_de: atual.n, n_para: melhor.n, min_de: minA, min_para: minB, ganho_min: minA - minB, todas: cand,
-        texto: (base === 'produto' ? 'Este produto' : 'Este tipo de caixa (' + atual.tipo + ')') + ' já passou na ' + cand.map(function (c) { return c.maq + ' (' + N(c.cxh) + ' cx/h)'; }).join(' e na ') + '. Na ' + melhor.maq + ' foi mais rápido' + (minA ? ' — economiza ~' + fmtMin(minA - minB) : '') + '. Que tal alocar na ' + melhor.maq + '?' };
+        texto: 'Este produto já passou na ' + cand.map(function (c) { return c.maq + ' (' + N(c.cxh) + ' cx/h)'; }).join(' e na ') + '. Na ' + melhor.maq + ' foi mais rápido' + (minA ? ' — economiza ~' + fmtMin(minA - minB) : '') + '. Que tal alocar na ' + melhor.maq + '?' };
     } catch (_) { return null; }
   };
   // mover a OF de máquina (com confirmação de quem clicou) — mesma troca que o PCP faz no OFs por Máquina
