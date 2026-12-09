@@ -73296,7 +73296,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
         + '<td class="dom-c-ent' + (atras ? ' t-red' : '') + '">' + fmtData(e) + '</td>'
         + '<td class="dom-c-cli"><span>' + esc(cliOf(o)) + '</span>' + rotTx + '</td>'
         + '<td class="dom-c-st">' + st + '</td>'
-        + '<td class="dom-c-prod">' + esc(prodOf(o)) + (function () { if (emProducao(o) || typeof window.dsSugestaoMaquina !== 'function') return ''; var sg = window.dsSugestaoMaquina(o, m); return sg ? '<small class="dom-sug" data-sug-of="' + esc(o.id) + '" data-sug-para="' + esc(sg.para) + '" data-sug-de="' + esc(m) + '" title="' + esc(sg.texto) + '">💡 mais rápido na ' + esc(sg.para) + '</small>' : ''; })() + '</td>'
+        + '<td class="dom-c-prod">' + esc(prodOf(o)) + (function () { if (emProducao(o) || typeof window.dsSugestaoMaquina !== 'function') return ''; var sg = window.dsSugestaoMaquina(o, m); return sg && sg.base === 'produto' ? '<small class="dom-sug" data-sug-of="' + esc(o.id) + '" data-sug-para="' + esc(sg.para) + '" data-sug-de="' + esc(m) + '" title="' + esc(sg.texto) + '">💡 mais rápido na ' + esc(sg.para) + '</small>' : ''; })() + '</td>'
         + '<td class="dom-c-num">' + qtdOf(o).toLocaleString('pt-BR') + '</td>'
         + '<td class="dom-c-txt">' + (txt(tam) || '—') + '</td>'
         + '<td class="dom-c-txt">' + (cores || '—') + '</td>'
@@ -76077,6 +76077,14 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       E.man = (r[0] && r[0].manuais) || [];
       E.abertas = Array.isArray(r[1]) ? r[1] : [];
       render();
+      // 09/12: para quem abre direto nesta tela, as OFs e os tempos ainda não estavam carregados → sem sugestões
+      if (!E.prep) {
+        E.prep = true; var pr = [];
+        try { if (window.dsTemposRecarregar) pr.push(Promise.resolve(window.dsTemposRecarregar())); } catch (_) {}
+        var lo = []; try { lo = (typeof OFs !== 'undefined' && Array.isArray(OFs)) ? OFs : (window.OFs || []); } catch (_) {}
+        try { if (!lo.length && typeof window.carregarOFs === 'function') pr.push(Promise.resolve(window.carregarOFs({ forcar: true }))); } catch (_) {}
+        Promise.all(pr.map(function (p) { return p.catch(function () {}); })).then(render);
+      }
     });
   }
   function linhas() {
@@ -76122,14 +76130,17 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     var TT = window.dsTemposLista ? window.dsTemposLista() : {}, mt = TT.maqT || {};
     r.querySelector('.dtr-maqs').innerHTML = ks.length ? ks.map(function (m) { var p = por[m], v = (p.qtd && p.min) ? Math.round(p.qtd / (p.min / 60)) : null, su = mt[nz(m).toUpperCase()] || mt[String(m).normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim()]; return '<button type="button" class="dtr-mc' + (E.maq === m ? ' on' : '') + '" data-maqc="' + esc(m) + '"><b>' + esc(m) + '</b><div class="dtr-v">' + (v ? n(v) + '<small> cx/h</small>' : '—') + '</div><span>' + p.n + ' medição' + (p.n > 1 ? 'ões' : '') + (su && su.setup_med ? ' · setup ~' + hm(su.setup_med) : '') + '</span></button>'; }).join('') : '';
     var sg = sugestoes(); r.__sg = sg;
-    r.querySelectorAll('.dtr-tabs [data-tab]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-tab') === E.aba); if (b.getAttribute('data-tab') === 'sug') b.innerHTML = '💡 Sugestões de máquina' + (sg.length ? ' <i>' + sg.length + '</i>' : ''); });
+    r.querySelectorAll('.dtr-tabs [data-tab]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-tab') === E.aba); if (b.getAttribute('data-tab') === 'sug') { var nP = sg.filter(function (x) { return x.s.base === 'produto'; }).length; b.innerHTML = '💡 Sugestões de máquina' + (nP ? ' <i>' + nP + '</i>' : ''); } });
     var box = r.querySelector('.dtr-lista');
     if (E.aba === 'prod') {
       var pp = porProduto();
       box.innerHTML = pp.length ? '<table class="dtr-tab dtr-pp" data-no-mobile-cards="1"><thead><tr><th>Produto</th><th>Média por máquina <small>(caixas/hora, do início ao fim · nº de vezes)</small></th></tr></thead><tbody>' + pp.map(function (g) { return '<tr><td><b>' + esc(g.p) + '</b><small>' + g.n + ' medição' + (g.n > 1 ? 'ões' : '') + '</small></td><td><div class="dtr-chips">' + g.l.map(function (x, i) { return '<span class="dtr-chip' + (i === 0 && g.l.length > 1 ? ' best' : '') + '">' + (i === 0 && g.l.length > 1 ? '🏁 ' : '') + '<b>' + esc(x.maquina) + '</b> ' + n(x.media_cx_hora) + ' cx/h · ' + x.producoes + '× · ~' + hm(x.media_minutos) + '</span>'; }).join('') + '</div></td></tr>'; }).join('') + '</tbody></table>'
         : '<div class="dtr-vazio"><b>Nenhum produto com tempo medido' + (E.busca ? ' com “' + esc(E.busca) + '”' : '') + '.</b><span>Cada OF finalizada no Modo Operador salva o tempo no produto dela.</span></div>';
     } else if (E.aba === 'sug') {
-      box.innerHTML = sg.length ? '<div class="dtr-sugs">' + sg.map(function (x, i) { var o = x.o, s = x.s; return '<div class="dtr-sug"><div><b>OF ' + esc(o.of || o.numero || '') + '</b> · ' + esc(o.cliNome || o.cliente || '') + '<small>' + esc(o.descricao || o.produto || '') + ' · ' + n(o.quantidade || o.qtd) + ' caixas · está na <b>' + esc(s.de) + '</b></small><p>' + esc(s.texto) + '</p></div><button type="button" class="dtr-pri dtr-mov" data-mov="' + i + '">Mover para a ' + esc(s.para) + '</button></div>'; }).join('') + '</div>'
+      var cartao = function (x) { var o = x.o, s = x.s, i = sg.indexOf(x); return '<div class="dtr-sug' + (s.base === 'tipo' ? ' tipo' : '') + '"><div><b>OF ' + esc(o.of || o.numero || '') + '</b> · ' + esc(o.cliNome || o.cliente || '') + '<small>' + esc(o.descricao || o.produto || '') + ' · ' + n(o.quantidade || o.qtd) + ' caixas · está na <b>' + esc(s.de) + '</b></small><p>' + esc(s.texto) + '</p></div><button type="button" class="dtr-pri dtr-mov" data-mov="' + i + '">Mover para a ' + esc(s.para) + '</button></div>'; };
+      var sP = sg.filter(function (x) { return x.s.base === 'produto'; }), sT = sg.filter(function (x) { return x.s.base !== 'produto'; });
+      box.innerHTML = sg.length ? '<div class="dtr-sugs"><h3 class="dtr-sh">📦 Pelo mesmo produto <small>' + sP.length + '</small></h3>' + (sP.length ? sP.map(cartao).join('') : '<div class="dtr-vazio" style="padding:14px">Ainda nenhum produto medido em duas impressoras. Conforme o Modo Operador for usado, as sugestões por produto aparecem aqui primeiro.</div>')
+        + (sT.length ? '<details class="dtr-dt"><summary>🗂 Pelo tipo de caixa <small>(' + sT.length + ' · menos certeza — tamanho e cores podem mudar a máquina ideal)</small></summary>' + sT.map(cartao).join('') + '</details>' : '') + '</div>'
         : '<div class="dtr-vazio"><b>Nenhuma sugestão agora.</b><span>Quando um mesmo produto já tiver passado em duas impressoras e uma for bem mais rápida (15%+), a OF aberta dele aparece aqui com a sugestão de máquina.</span></div>';
     } else {
       box.innerHTML = l.length ? '<table class="dtr-tab" data-no-mobile-cards="1"><thead><tr><th>Quando</th><th>Máquina</th><th>OF · Cliente</th><th>Produto</th><th>Operadores</th><th class="r">Caixas</th><th class="r">Tempo</th><th class="r">cx/h</th></tr></thead><tbody>'
@@ -76190,6 +76201,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       + '.dtr-tabs{display:flex;gap:6px;margin:4px 0 10px;flex-wrap:wrap}.dtr-tabs button{border:1px solid var(--b2);background:var(--surface);color:var(--text2);border-radius:99px;padding:8px 16px;font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}.dtr-tabs button.on{background:var(--accent);border-color:var(--accent);color:#fff}.dtr-tabs i{font-style:normal;background:#f59e0b;color:#111;border-radius:99px;padding:0 7px;margin-left:4px;font-size:12px}'
       + '.dtr-tab td small{display:block;font-size:11.5px;color:var(--text3);margin-top:1px;white-space:normal}.dtr-pp td{white-space:normal;vertical-align:top}.dtr-chips{display:flex;flex-wrap:wrap;gap:6px}.dtr-chip{font-size:12.5px;border:1px solid var(--border);border-radius:99px;padding:3px 10px;background:var(--s2,rgba(148,163,184,.08))}.dtr-chip.best{border-color:#22c55e;color:#4ade80}'
       + '.dtr-sugs{display:flex;flex-direction:column}.dtr-sug{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:12px 14px;border-bottom:1px solid var(--border)}.dtr-sug small{display:block;color:var(--text2);font-size:12.5px;margin-top:2px}.dtr-sug p{margin:6px 0 0;font-size:13.5px;color:#fbbf24}.dtr-mov{height:38px;border-radius:9px;border:0;padding:0 14px;font:inherit;font-weight:700;cursor:pointer;white-space:nowrap}'
+      + '.dtr-sh{font-size:14px;margin:0;padding:12px 14px 4px}.dtr-sh small,.dtr-dt summary small{color:var(--text3);font-weight:500}.dtr-dt summary{cursor:pointer;padding:12px 14px;font-weight:700;font-size:14px;border-top:1px solid var(--border)}.dtr-sug.tipo p{color:var(--text2)}.dtr-sug.tipo .dtr-mov{background:var(--s3)!important;border:1px solid var(--b2)!important;color:var(--text)!important}'
       + '@media (max-width:700px){.dtr-sug{flex-direction:column;align-items:stretch}.dtr-f input[type=search]{flex:1 1 100%;min-width:0}}'
       + '.dtr-vazio{padding:30px 20px;text-align:center;display:flex;flex-direction:column;gap:6px;color:var(--text2)}.dtr-vazio b{color:var(--text)}'
       + '@media (max-width:700px){#ds-tr{padding:12px 12px 110px}.dtr-f{width:100%}.dtr-f select,.dtr-f button{flex:1 1 45%}.dtr-tab thead{display:none}.dtr-tab,.dtr-tab tbody{display:block}.dtr-tab tr{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;padding:10px 12px;border-bottom:1px solid var(--border)}.dtr-tab td{border:0;padding:0;white-space:normal}.dtr-tab .r{text-align:left}}';
@@ -77793,6 +77805,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     + '.dsce-ov .dsce-m .dsce-rm{border:0!important;background:#f1f5f9!important;color:#64748b!important;border-radius:999px;width:28px;height:28px;cursor:pointer;font-size:13px;padding:0}.dsce-ov .dsce-m .dsce-rm:hover{background:#fee2e2!important;color:#b91c1c!important}'
     + '.dsce-add{display:flex;gap:6px}.dsce-add input{flex:1}'
     + '.dsce-ck{display:flex!important;grid-template-columns:none!important;align-items:center;gap:8px!important;font-weight:600!important;color:#334155!important;font-size:13px!important}.dsce-ck input{width:auto!important}'
+    + '.dsce-rev{display:flex;flex-direction:column;gap:12px;font-size:14px}.dsce-rev small{display:block;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;opacity:.65;margin-bottom:2px}.dsce-rev pre{white-space:pre-wrap;font:inherit;margin:0;padding:10px 12px;border:1px solid rgba(148,163,184,.35);border-radius:10px;max-height:300px;overflow:auto}.dsce-rev-av{margin:0;color:#dc2626;font-weight:600}'
     + '.dsce-anexo{display:flex;align-items:center;gap:8px;font-size:13px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:10px;padding:9px 12px;font-weight:700}'
     + '.dsce-anexo button{margin-left:auto}'
     + '.dsce-m footer{display:flex;gap:8px;justify-content:flex-end;padding:14px 18px;border-top:1px solid #e2e8f0;position:sticky;bottom:0;background:#fff}'
@@ -77819,6 +77832,15 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     + '@media (max-width:600px){.dsce-ov{padding:0;align-items:stretch}.dsce-m{border-radius:0;max-height:100vh;height:100%}.dsce-m footer{flex-wrap:wrap}.dsce-m footer .dsce-btn{flex:1}}';
   document.head.appendChild(css);
 
+  // 09/12: pergunta com botões próprios (Promise true/false)
+  function perguntar(titulo, corpo, okTxt) {
+    return new Promise(function (res) {
+      var feito = false, fim = function (v) { if (feito) return; feito = true; res(v); };
+      var m = modal(titulo, corpo, '<button type="button" class="dsce-btn" data-f>Voltar</button><button type="button" class="dsce-btn pri" data-sim style="background:#dc2626;border-color:#dc2626">' + esc(okTxt || 'Confirmar') + '</button>');
+      m.addEventListener('click', function (e) { if (e.target.closest('[data-sim]')) { fim(true); if (m.parentNode) m.parentNode.removeChild(m); } else if (e.target === m || e.target.closest('[data-f]')) fim(false); });
+      new MutationObserver(function (x, obs) { if (!m.parentNode) { obs.disconnect(); fim(false); } }).observe(document.body, { childList: true });
+    });
+  }
   function modal(titulo, corpo, rodape) {
     var ov = document.createElement('div'); ov.className = 'dsce-ov';
     try { var zb = parseFloat(getComputedStyle(document.body).zoom) || 1; if (zb && Math.abs(zb - 1) > 0.01) ov.style.zoom = String(1 / zb); } catch (_) {}
@@ -77934,7 +77956,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       + (o.semPdf ? (o.aviso || '') : '<div class="dsce-anexo">📎 <span>' + esc(o.arquivo) + '</span><button type="button" class="dsce-btn sm" data-ver>Ver PDF</button></div>')
       + '<label class="dsce-ck"><input type="checkbox" data-copia checked> <span>Mandar uma cópia para o nosso e-mail</span></label>'
       + '<div class="dsce-msg"></div>',
-      '<button type="button" class="dsce-btn" data-f>Cancelar</button><button type="button" class="dsce-btn pri" data-enviar>📧 Enviar</button>');
+      '<button type="button" class="dsce-btn" data-f>' + (o.semPdf ? 'Voltar' : 'Cancelar') + '</button><button type="button" class="dsce-btn pri" data-enviar' + (o.semPdf ? ' style="background:#dc2626;border-color:#dc2626"' : '') + '>' + esc(o.botaoEnviar || '📧 Enviar') + '</button>');
     var chips = ov.querySelector('[data-chips]'), novo = ov.querySelector('[data-novo]'), inParte = ov.querySelector('[data-parte]');
     function pintarDe() {
       var de = ov.querySelector('[data-de]');
@@ -78023,7 +78045,11 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       if (novo.value.trim()) adicionar();
       if (!configurado) return msg(ov, cfg.pode_editar ? 'Configure primeiro o e-mail de envio (botão ⚙ Configurar).' : 'O e-mail de envio ainda não foi configurado. Peça para um administrador configurar.');
       if (!para.length) return msg(ov, 'Escolha pelo menos um destinatário.');
-      if (o.confirmar && !window.confirm(o.confirmar)) return;
+      // 09/12: revisão final — mostra para quem vai e o texto inteiro antes de enviar
+      if (o.revisar) {
+        var okRev = await perguntar(o.revisar.titulo, '<div class="dsce-rev">' + (o.revisar.aviso || '') + '<div><small>Para</small><b>' + esc(para.join(', ')) + '</b>' + (ov.querySelector('[data-copia]').checked ? '<small style="margin-top:2px">+ cópia para o nosso e-mail</small>' : '') + '</div><div><small>Assunto</small><b>' + esc(ov.querySelector('[data-assunto]').value) + '</b></div><div><small>Mensagem</small><pre>' + esc(ov.querySelector('[data-msg]').value) + '</pre></div></div>', o.revisar.ok);
+        if (!okRev) return;
+      }
       bt.disabled = true; bt.textContent = o.semPdf ? 'Enviando…' : 'Gerando PDF…';
       try {
         var b64 = o.semPdf ? '' : await gerarPdf(await (function () { window.__dsCmpEmailsEnvio = o.conta === 'compras' ? para.slice() : null; try { return o.htmlFn(); } finally { window.__dsCmpEmailsEnvio = null; } })(), o.pdfOpts);
@@ -78040,7 +78066,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
           + (dEnv.salvo_em_enviados ? '<br><span style="color:var(--green)">📁 Cópia salva em Itens Enviados.</span>' : (dEnv.erro_enviados ? '<br><span style="color:#f59e0b">⚠️ Enviado, mas não consegui salvar a cópia em Itens Enviados.</span>' : ''))
           + (dEnv.pediu_confirmacao ? '<br><span style="color:var(--text2)">📨 Foi pedida a confirmação de recebimento ao destinatário.</span>' : '') + '</div>', '<button type="button" class="dsce-btn pri" data-f>OK</button>');
         setTimeout(function () { var b = okm.querySelector('footer [data-f]'); if (b) b.focus(); }, 30);
-      } catch (e) { msg(ov, String(e && e.message || e)); bt.disabled = false; bt.textContent = '📧 Enviar'; }
+      } catch (e) { msg(ov, String(e && e.message || e)); bt.disabled = false; bt.textContent = o.botaoEnviar || '📧 Enviar'; }
     };
     pintarDe(); render();
     return ov;
@@ -78076,10 +78102,13 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     try { var fr = await api('/api/fornecedores'); forns = (Array.isArray(fr) ? fr : (fr && (fr.data || fr.fornecedores)) || []).filter(function (f) { return f && f.nome; }); } catch (_) {}
     forns.sort(function (a, b) { return String(a.nome).localeCompare(String(b.nome), 'pt-BR'); });
     var numero = window._compraPapelaoNumeroLabel ? window._compraPapelaoNumeroLabel(compra.numero_compra || '') : String(compra.numero_compra || '');
+    // 1ª confirmação, logo depois de tocar em "Cancelar compra"
+    var seguir = await perguntar('Cancelar a compra Nº ' + numero + '?', '<div style="font-size:15px;line-height:1.5">Compra <b>Nº ' + esc(numero) + '</b>' + (compra.fornecedor ? ' · fornecedor <b>' + esc(compra.fornecedor) + '</b>' : '') + '.<br>Na próxima tela você confere <b>para quem</b> vai o e-mail e <b>o texto</b> do aviso de cancelamento antes de enviar.</div>', 'Sim, quero cancelar');
+    if (!seguir) return;
     return abrirEnvioGen({
-      conta: 'compras', titulo: 'Cancelar compra Nº ' + numero, rotulo: 'Fornecedor', semPdf: true,
+      conta: 'compras', titulo: 'Cancelar compra Nº ' + numero, rotulo: 'Fornecedor', semPdf: true, botaoEnviar: '✖ Cancelar compra e enviar mensagem',
       aviso: '<div class="dsce-anexo" style="border-color:#ef4444;color:#ef4444">⚠️ Ao enviar, a compra Nº ' + esc(numero) + ' fica com status <b>Cancelada</b> no sistema.</div>',
-      confirmar: 'Enviar o aviso ao fornecedor e CANCELAR a compra Nº ' + numero + '?',
+      revisar: { titulo: 'Confira antes de enviar — compra Nº ' + numero, ok: '✖ Cancelar compra e enviar mensagem', aviso: '<p class="dsce-rev-av">⚠️ A compra Nº <b>' + esc(numero) + '</b> será marcada como <b>Cancelada</b> e esta mensagem será enviada:</p>' },
       partes: forns, sel: acharParte(forns, String(compra.fornecedor || '').trim(), compra.fornecedor_id),
       assunto: 'CANCELAMENTO do pedido de compra Nº ' + numero + ' — Italy Embalagens',
       mensagem: 'Olá!\n\nPedimos, por gentileza, que o nosso pedido de compra Nº ' + numero + ' seja CANCELADO/DESCONSIDERADO, pois houve um erro em uma medida ou informação colocada na compra.\n\nEm breve enviaremos novamente a compra, com outro número e com os dados corretos.\n\nPor favor, confirme o recebimento deste e-mail.\n\nAtenciosamente,\nSidnei Santos\nItaly Embalagens — Compras',
@@ -79480,8 +79509,8 @@ window.__perTxt = function (p) {
   function N(v) { return (Number(v) || 0).toLocaleString('pt-BR'); }
   function carregar() {
     var tk = ''; try { tk = localStorage.getItem('token') || ''; } catch (_) {}
-    if (!tk) return;
-    fetch((window.API_BASE || '') + '/api/produtos-cadastro/tempos', { headers: { Authorization: 'Bearer ' + tk } }).then(function (r) { return r.json(); }).then(function (j) {
+    if (!tk) return Promise.resolve();
+    return fetch((window.API_BASE || '') + '/api/produtos-cadastro/tempos', { headers: { Authorization: 'Bearer ' + tk } }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.ok) return;
       var p = {}, m = {};
       (j.produtos || []).forEach(function (x) { p[norm(x.produto) + '|' + norm(x.maquina)] = x; });
@@ -79540,14 +79569,21 @@ window.__perTxt = function (p) {
       var prod = String(of && (of.descricao || of.produto || of.prodDesc) || '').trim(), pk = prod ? principal(prod) : '';
       var cand = [], base = 'produto';
       if (pk) (T.lista || []).forEach(function (x) { if (norm(x.produto) === pk && familia(x.maquina) === fam && x.media_cx_hora > 0) cand.push({ maq: x.maquina, cxh: x.media_cx_hora, n: x.producoes }); });
-      // só o MESMO produto (o tipo de caixa sozinho é genérico demais: tamanho e cores mudam qual máquina serve)
-      if (cand.length < 2) return null;
+      // principal: o MESMO produto. Sem ele em 2 máquinas, o tipo de caixa entra como sugestão secundária (mais exigente: 3+ medições em cada e 30%+ mais rápido)
+      var minGanho = 1.15;
+      if (cand.length < 2 || !cand.some(function (c) { return norm(c.maq) === mk; })) {
+        var tq = window.dsTempoTipoChave(typeof window.dsTipoEstimado === 'function' ? window.dsTipoEstimado(of) : (of && of.tipo_caixa)); cand = []; base = 'tipo'; minGanho = 1.3;
+        if (tq) Object.keys(T.tipo || {}).forEach(function (k) { var x = T.tipo[k]; if (norm(x.tipo) === norm(tq) && familia(x.maquina) === fam && x.cxh > 0 && x.amostras >= 3) cand.push({ maq: x.maquina, cxh: x.cxh, n: x.amostras, tipo: tq }); });
+        if (cand.length < 2) return null;
+      }
       var atual = cand.filter(function (c) { return norm(c.maq) === mk; })[0]; if (!atual) return null;
       var melhor = cand.slice().sort(function (a, b) { return b.cxh - a.cxh; })[0];
-      if (!melhor || norm(melhor.maq) === mk || melhor.cxh < atual.cxh * 1.15) return null;
+      if (!melhor || norm(melhor.maq) === mk || melhor.cxh < atual.cxh * minGanho) return null;
       var minA = q ? Math.round(q / atual.cxh * 60) : 0, minB = q ? Math.round(q / melhor.cxh * 60) : 0;
       return { de: atual.maq, para: melhor.maq, base: base, tipo: atual.tipo || '', cxh_de: atual.cxh, cxh_para: melhor.cxh, n_de: atual.n, n_para: melhor.n, min_de: minA, min_para: minB, ganho_min: minA - minB, todas: cand,
-        texto: 'Este produto já passou na ' + cand.map(function (c) { return c.maq + ' (' + N(c.cxh) + ' cx/h)'; }).join(' e na ') + '. Na ' + melhor.maq + ' foi mais rápido' + (minA ? ' — economiza ~' + fmtMin(minA - minB) : '') + '. Que tal alocar na ' + melhor.maq + '?' };
+        texto: base === 'produto'
+          ? 'Este produto já passou na ' + cand.map(function (c) { return c.maq + ' (' + N(c.cxh) + ' cx/h)'; }).join(' e na ') + '. Na ' + melhor.maq + ' foi mais rápido' + (minA ? ' — economiza ~' + fmtMin(minA - minB) : '') + '. Que tal alocar na ' + melhor.maq + '?'
+          : 'Ainda sem tempo deste produto em duas máquinas. Pelo tipo de caixa (' + atual.tipo + '): na ' + atual.maq + ' a média é ' + N(atual.cxh) + ' cx/h e na ' + melhor.maq + ' é ' + N(melhor.cxh) + ' cx/h' + (minA ? ' (~' + fmtMin(minA - minB) + ' a menos)' : '') + '. Vale conferir se cabe na ' + melhor.maq + '.' };
     } catch (_) { return null; }
   };
   // mover a OF de máquina (com confirmação de quem clicou) — mesma troca que o PCP faz no OFs por Máquina
