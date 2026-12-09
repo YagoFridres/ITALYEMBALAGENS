@@ -77418,6 +77418,39 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     }
     return cl.concat(hl).sort(ordem).filter(un).slice(0, 15);
   }
+  // 09/12: os ITENS A MAIS da OF Rápida também completam sozinhos pelo produto (medidas, valor, máquina e cores), igual ao item principal
+  function ehCampoProd(inp) { return inp && (inp.id === 'of-r-produto' || (inp.classList && inp.classList.contains('item-ref') && inp.closest && inp.closest('.ofr-item-card'))); }
+  function aplicarProd(inp, p) { if (inp && inp.id === 'of-r-produto') return escolher(inp, p); return escolherItem(inp, p); }
+  function escolherItem(inp, p) {
+    p = completarComHist(p);
+    inp.__dsProdAplicado = norm(p.nome); inp.value = p.nome; fecharSug();
+    var row = inp.closest('.ofr-item-card'); if (!row) return;
+    var idx = String(row.getAttribute('data-item-idx') || '');
+    [['.item-dim-larg', p.largura], ['.item-dim-comp', p.comprimento], ['.item-vl-unit', p.valor_unitario]].forEach(function (par) {
+      var el = row.querySelector(par[0]); var v = Number(par[1]) || 0; if (!el || !(v > 0)) return;
+      var cur = String(el.value || '').trim(); if (cur && Number(cur.replace(',', '.')) > 0 && el.__dsProdAuto !== cur) return;
+      var txt = par[0] === '.item-vl-unit' ? String(Math.round(v * 10000) / 10000) : String(v);
+      el.value = txt; el.__dsProdAuto = txt;
+      try { el.dispatchEvent(new Event('input', { bubbles: true })); } catch (_) {}
+    });
+    try { if (typeof window.calcTotalItem === 'function') window.calcTotalItem(row.querySelector('.item-vl-unit')); } catch (_) {}
+    try {
+      var sm = row.querySelector('.item-maquina'), mq = p.maquina || (document.getElementById('of-r-maquina') || {}).value || '';
+      if (sm && mq) { var op = Array.prototype.find.call(sm.options, function (o) { return o.value && (norm(o.value) === norm(mq) || norm(o.textContent) === norm(mq)); }); var curM = String(sm.value || '');
+        if (op && (!curM || sm.__dsProdAuto === curM) && curM !== op.value) { sm.value = op.value; sm.__dsProdAuto = op.value; sm.dispatchEvent(new Event('change', { bubbles: true })); } }
+    } catch (_) {}
+    try {
+      var cs = coresDe(p); if (cs.length && idx !== '') {
+        if (!coresSelecionadasOFRapidaItens || typeof coresSelecionadasOFRapidaItens !== 'object') coresSelecionadasOFRapidaItens = {};
+        var atual = coresSelecionadasOFRapidaItens[idx];
+        if (!Array.isArray(atual) || !atual.length) {
+          var ids = cs.map(function (nm) { var c = coresDisp().find(function (x) { return norm(x.nome) === norm(nm); }); return c && String(c.id); }).filter(Boolean);
+          if (ids.length) { coresSelecionadasOFRapidaItens[idx] = ids; try { renderSeletorCoresItemOFRapida(idx); } catch (_) {} }
+        }
+      }
+    } catch (_) {}
+    row.classList.add('ds-item-auto'); setTimeout(function () { row.classList.remove('ds-item-auto'); }, 1400);
+  }
   function escolher(inp, p) {
     p = completarComHist(p);
     inp.__dsProdAplicado = norm(p.nome);
@@ -77474,12 +77507,12 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     var pai = inp.parentNode; if (getComputedStyle(pai).position === 'static') pai.style.position = 'relative';
     sugBox.style.left = inp.offsetLeft + 'px'; sugBox.style.top = (inp.offsetTop + inp.offsetHeight + 4) + 'px'; sugBox.style.width = inp.offsetWidth + 'px';
     sugBox.innerHTML = (!String(inp.value || '').trim() ? '<div class="dsp-sug-h">Produtos deste cliente</div>' : '') + l.map(function (p, i) { return '<button type="button" data-i="' + i + '"' + (i === 0 ? ' class="on"' : '') + '><b>' + esc(p.nome) + '</b><span>' + esc([medidasTxt(p), medida(p), valorTxt(p), p._ped ? p._ped + ' pedido' + (p._ped > 1 ? 's' : '') + ' deste cliente' : ''].filter(Boolean).join(' · ')) + '</span></button>'; }).join('');
-    sugBox.addEventListener('mousedown', function (e) { var b = e.target.closest('[data-i]'); if (!b) return; e.preventDefault(); escolher(inp, l[+b.getAttribute('data-i')]); });
+    sugBox.addEventListener('mousedown', function (e) { var b = e.target.closest('[data-i]'); if (!b) return; e.preventDefault(); aplicarProd(inp, l[+b.getAttribute('data-i')]); });
     sugBox.__l = l;
     pai.appendChild(sugBox);
   }
   document.addEventListener('input', function (e) {
-    var inp = e.target; if (!inp || inp.id !== 'of-r-produto') return;
+    var inp = e.target; if (!inp || !ehCampoProd(inp)) return;
     if (inp.__dsProdSet) { inp.__dsProdSet = false; return; }
     var digitado = inp.value, apagando = e.inputType && /^delete/.test(e.inputType);
     carregar().then(carregarHist).then(function () {
@@ -77495,23 +77528,23 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     });
   }, true);
   document.addEventListener('keydown', function (e) {
-    var inp = e.target; if (!inp || inp.id !== 'of-r-produto' || !sugBox) return;
+    var inp = e.target; if (!inp || !ehCampoProd(inp) || !sugBox) return;
     var bs = sugBox.querySelectorAll('[data-i]'), at = Array.prototype.findIndex.call(bs, function (b) { return b.classList.contains('on'); });
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); var n = Math.max(0, Math.min(bs.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1))); bs.forEach(function (b, i) { b.classList.toggle('on', i === n); }); return; }
-    if (e.key === 'Enter' || e.key === 'Tab') { var sel = inp.selectionStart !== inp.selectionEnd; if (at >= 0 && (sel || e.key === 'Enter')) { if (e.key === 'Enter') e.preventDefault(); escolher(inp, sugBox.__l[at]); } else fecharSug(); return; }
+    if (e.key === 'Enter' || e.key === 'Tab') { var sel = inp.selectionStart !== inp.selectionEnd; if (at >= 0 && (sel || e.key === 'Enter')) { if (e.key === 'Enter') e.preventDefault(); aplicarProd(inp, sugBox.__l[at]); } else fecharSug(); return; }
     if (e.key === 'Escape') { fecharSug(); try { inp.setSelectionRange(inp.selectionStart, inp.selectionStart); } catch (_) {} }
   }, true);
   document.addEventListener('focusin', function (e) {
-    var inp = e.target; if (!inp || inp.id !== 'of-r-produto' || String(inp.value || '').trim()) return;
+    var inp = e.target; if (!inp || !ehCampoProd(inp) || String(inp.value || '').trim()) return;
     carregar().then(carregarHist).then(function () { if (document.activeElement === inp && !String(inp.value || '').trim()) mostrarSug(inp, achar('')); });
   }, true);
   document.addEventListener('focusout', function (e) {
-    var inp = e.target; if (!inp || inp.id !== 'of-r-produto') return;
+    var inp = e.target; if (!inp || !ehCampoProd(inp)) return;
     setTimeout(fecharSug, 150);
     // digitou o nome inteiro de um produto conhecido sem escolher da lista: preenche igual
     var v = norm(inp.value); if (!v || inp.__dsProdAplicado === v) return;
     var l = achar(inp.value), p = l.find(function (x) { return norm(x.nome) === v; });
-    if (p) setTimeout(function () { if (norm(inp.value) === v) { inp.__dsProdSet = true; escolher(inp, p); } }, 160);
+    if (p) setTimeout(function () { if (norm(inp.value) === v) { inp.__dsProdSet = true; aplicarProd(inp, p); } }, 160);
   }, true);
   // ---------- ligar ----------
   function vigiar() {
@@ -80997,7 +81030,10 @@ window.__perTxt = function (p) {
       var p = plano(o), ent = p.ent || String(o.data_entrega || o.ent || '').slice(0, 10), ab = true;
       if (ent && ent < hoje) return; // atrasadas ficam fora
       var d = ent; if (!d || d < ini || d > fim) return; // 09/11: vale a DATA DE ENTREGA da OF (segunda a sexta), igual à planilha
-      var cid = p.cidade || '', tipo = String((typeof window.dsTipoEstimado === 'function' ? window.dsTipoEstimado(o) : o.tipo_caixa) || '').trim().toUpperCase(), k = norm(cliOf(o)) + '|' + norm(cid) + '|' + norm(tipo);
+      var cid = p.cidade || '', tipo = String((typeof window.dsTipoEstimado === 'function' ? window.dsTipoEstimado(o) : o.tipo_caixa) || '').trim().toUpperCase();
+      // 09/12: só a MÓVEIS RIPKE fica separada por tipo de caixa; a MÓVEIS RUIZ só separa as TIRAS; os outros clientes ficam numa linha só
+      { var nc = norm(cliOf(o)); if (/\bripke\b/.test(nc)) {} else if (/\bmoveis ruiz\b|\bruiz\b/.test(nc)) { var dsc = norm(o.descricao || o.produto || o.prodDesc || ''); tipo = (/TIRA|CINTA/.test(tipo) || /\btiras?\b|\bcintas?\b/.test(dsc)) ? 'TIRAS' : ''; } else tipo = ''; }
+      var k = norm(cliOf(o)) + '|' + norm(cid) + '|' + norm(tipo);
       var dd = dias[d] || (dias[d] = {}), g = dd[k];
       if (!g) g = dd[k] = { cli: cliOf(o), cid: cid, tipo: tipo, pos: posNoDia(cid, d), ofs: [], ents: [], atras: false, fora: !p.noRoteiro };
       g.ofs.push(numOf(o)); (g.ids || (g.ids = [])).push(String(o.id)); if (ent && g.ents.indexOf(ent) < 0) g.ents.push(ent); if (ab && ent && ent < hoje) g.atras = true;
