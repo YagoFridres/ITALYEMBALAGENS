@@ -76392,6 +76392,10 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       var velho = tr.children[1] && tr.children[1].querySelector('.dcs-pill'); if (velho) velho.remove();
       var stOld = tr.children[1] && tr.children[1].querySelector('.cmpx-stack > span'); if (stOld && stOld.style.display !== 'none') stOld.style.display = 'none';
       var txt = i[2] + ' Status: ' + i[1] + (i[0] === 'a_caminho' && c.previsao_chegada ? ' · chega ' + dBR(c.previsao_chegada) : '') + (i[0] === 'concluida' && c.data_chegada ? ' · ' + dBR(c.data_chegada) : '');
+      // 09/12: botão próprio "Cancelar compra" (manda o aviso ao fornecedor por e-mail)
+      var bc = acoes.querySelector('.dcs-cancelar');
+      if (i[0] === 'cancelada') { if (bc) bc.remove(); }
+      else if (!bc) { bc = document.createElement('button'); bc.type = 'button'; bc.className = (b.className || '') + ' dcs-cancelar'; bc.textContent = '✖ Cancelar compra'; bc.title = 'Cancelar esta compra e avisar o fornecedor por e-mail'; bc.style.cssText = 'border-color:#ef4444;color:#ef4444'; bc.setAttribute('data-dcs-cancelar', id); acoes.appendChild(bc); }
       var pill = acoes.querySelector('.dcs-pill');
       if (pill && pill.textContent === txt) return;
       if (!pill) { pill = document.createElement('button'); pill.type = 'button'; pill.className = (b.className || '') + ' dcs-pill dcs-pill-acao'; acoes.insertBefore(pill, b); }
@@ -76415,7 +76419,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       + '<label class="dcs-cheg"' + (k === 'concluida' ? '' : ' hidden') + '>Data que chegou<input type="date" class="dcs-in" value="' + esc(String(c.data_chegada || new Date().toISOString()).slice(0, 10)) + '"></label>'
       + '<label>Observação (opcional)<input class="dcs-in dcs-nota" placeholder="Ex.: transportadora confirmou"></label>'
       + historico(c)
-      + '<footer>' + (k !== 'cancelada' ? '<button type="button" class="dcs-btn" data-cancelar-compra style="margin-right:auto;border-color:#ef4444;color:#ef4444">✖ Cancelar compra e avisar fornecedor</button>' : '') + '<button type="button" class="dcs-btn" data-fechar>Fechar</button><button type="button" class="dcs-btn dcs-pri" data-salvar>Salvar</button></footer>');
+      + '<footer><button type="button" class="dcs-btn" data-fechar>Fechar</button><button type="button" class="dcs-btn dcs-pri" data-salvar>Salvar</button></footer>');
     var sel = k;
     ov.addEventListener('click', function (e) {
       // 09/12: cancelar a compra mandando e-mail ao fornecedor (erro em medida/informação; será reenviada com outro número)
@@ -76480,6 +76484,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     }).catch(function (e) { ov.querySelector('.dcs-vazio').textContent = 'Erro ao carregar: ' + e.message; });
   }
   document.addEventListener('click', function (e) {
+    var bcx = e.target.closest('[data-dcs-cancelar]'); if (bcx) { e.preventDefault(); e.stopPropagation(); var idc = bcx.getAttribute('data-dcs-cancelar'), cc = compraPorId(idc); if (typeof window.dsCancelarCompraEmail === 'function') window.dsCancelarCompraEmail(idc, function () { if (cc) { cc.status = 'cancelada'; cc.data_chegada = null; } decorar(); }); return; }
     var p = e.target.closest('.dcs-pill'); if (p) { e.preventDefault(); e.stopPropagation(); return abrirStatus(p.getAttribute('data-dcs')); }
     var it = e.target.closest('#cmp-body [data-cmpx-toggle-items]'); if (it) { e.preventDefault(); e.stopImmediatePropagation(); return abrirItens(it.getAttribute('data-cmpx-toggle-items')); }
   }, true);
