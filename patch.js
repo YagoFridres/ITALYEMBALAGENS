@@ -73093,7 +73093,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       req('GET', '/api/ofmaq/sequencia').then(function (l) { var s = {}, t = {}; (l || []).forEach(function (x) { (s[x.maquina] = s[x.maquina] || {})[x.of_id] = Number(x.posicao) || 0; (t[x.maquina] = t[x.maquina] || {})[x.of_id] = String(x.updated_at || ''); }); E.seq = s; E.seqT = t; }).catch(function () {}),
       req('GET', '/api/operador/velocidades').then(function (v) { E.vel = v || {}; }).catch(function () {}),
       req('GET', '/api/operador/sessoes').then(function (l) { E.sessoes = l || []; }).catch(function () {}),
-      req('GET', '/api/configuracoes/op_operadores_maquina').then(function (c) { var v = c && c.valor; if (typeof v === 'string') { try { v = JSON.parse(v); } catch (_) { v = null; } } E.opCfg = (v && typeof v === 'object') ? v : {}; }).catch(function () {}),
+      req('GET', '/api/configuracoes/op_operadores_maquina').then(function (c) { var v = c && c.valor !== undefined ? c.valor : c; if (typeof v === 'string') { try { v = JSON.parse(v); } catch (_) { v = null; } } E.opCfg = (v && typeof v === 'object') ? v : {}; }).catch(function () {}),
       carregarAmostras()
     ]);
   }
