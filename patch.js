@@ -76395,7 +76395,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       // 09/12: botão próprio "Cancelar compra" (manda o aviso ao fornecedor por e-mail)
       var bc = acoes.querySelector('.dcs-cancelar');
       if (i[0] === 'cancelada') { if (bc) bc.remove(); }
-      else if (!bc) { bc = document.createElement('button'); bc.type = 'button'; bc.className = (b.className || '') + ' dcs-cancelar'; bc.textContent = '✖ Cancelar compra'; bc.title = 'Cancelar esta compra e avisar o fornecedor por e-mail'; bc.style.cssText = 'border-color:#ef4444;color:#ef4444'; bc.setAttribute('data-dcs-cancelar', id); acoes.appendChild(bc); }
+      else if (!bc) { bc = document.createElement('button'); bc.type = 'button'; bc.className = (b.className || '') + ' dcs-cancelar'; bc.textContent = '✖ Cancelar compra'; bc.title = 'Cancelar esta compra e avisar o fornecedor por e-mail'; bc.style.cssText = 'background:#b45309!important;border-color:#b45309!important;color:#fff!important'; bc.setAttribute('data-dcs-cancelar', id); acoes.appendChild(bc); }
       var pill = acoes.querySelector('.dcs-pill');
       if (pill && pill.textContent === txt) return;
       if (!pill) { pill = document.createElement('button'); pill.type = 'button'; pill.className = (b.className || '') + ' dcs-pill dcs-pill-acao'; acoes.insertBefore(pill, b); }
