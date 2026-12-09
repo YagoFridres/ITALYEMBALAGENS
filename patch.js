@@ -85208,7 +85208,7 @@ window.__perTxt = function (p) {
       var cd = isNaN(dt) ? '#64748b' : COR_DIA[dt.getDay()];
       return '<div class="dps-dia" style="--dc:' + cd + '"><b>' + esc(lb) + '</b><span>' + porDia[d].length + ' passagem(ns) · ' + int(cx) + ' caixas</span></div>'
         + porDia[d].map(function (p) {
-          return '<div class="dps-p" style="--dc:' + (isNaN(dt) ? '#64748b' : COR_DIA[dt.getDay()]) + '"><span class="dps-h">' + esc(p.__q.hora || '—') + '</span><span class="dps-of">#' + esc(pOF(p)) + stOfPass(p) + '</span><span class="dps-cli"><b>' + esc(pCli(p) || '—') + '</b><small>' + esc(pProd(p)) + '</small></span><span class="dps-mq"><i class="dps-mqc" style="--mc:' + corMaq(pMaq(p)) + '">' + esc(pMaq(p)) + '</i></span><span class="dps-q" data-l="Caixas">' + int(pQtd(p)) + '</span><span class="dps-v ds-fin-oculto" data-l="Valor">' + rs(pVal(p)) + '</span></div>';
+          return '<div class="dps-p" style="--dc:' + (isNaN(dt) ? '#64748b' : COR_DIA[dt.getDay()]) + '"><span class="dps-h">' + esc(p.__q.hora || '—') + '</span><span class="dps-of">#' + esc(pOF(p)) + '</span><span class="dps-cli"><b>' + esc(pCli(p) || '—') + '</b><small>' + esc(pProd(p)) + '</small></span><span class="dps-mq"><i class="dps-mqc" style="--mc:' + corMaq(pMaq(p)) + '">' + esc(pMaq(p)) + '</i>' + stOfPass(p) + '</span><span class="dps-q" data-l="Caixas">' + int(pQtd(p)) + '</span><span class="dps-v ds-fin-oculto" data-l="Valor">' + rs(pVal(p)) + '</span></div>';
         }).join('');
     }).join('');
     return '<section class="dps-box"><div class="dps-bh"><h3>O que passou</h3><span class="dps-sub">' + int(l.length) + ' passagem(ns) · ' + int(totCx) + ' caixas · <span class="ds-fin-oculto">' + rs(totV) + '</span></span></div>'
