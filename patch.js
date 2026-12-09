@@ -73249,7 +73249,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
         + '<span class="dom-maq-top"><b>' + esc(m) + '</b>' + (np ? '<span class="dom-prod" title="Em produção agora"></span>' : '') + '</span>'
         + '<span class="dom-maq-num">' + l.length + ' <small>' + (l.length === 1 ? 'OF' : 'OFs') + '</small>' + (atr ? '<em>' + atr + ' atrasada' + (atr > 1 ? 's' : '') + '</em>' : '') + '</span>'
         + '<span class="dom-barra"><i class="t-' + tom + '" style="width:' + Math.min(100, pct) + '%"></i></span>'
-        + '<span class="dom-maq-rod"><span class="t-' + tom + '">' + pct + '% ocupada</span><span>' + (dias < 0.1 ? 'livre' : (dias < 1 ? fmtMin(min) : (dias.toFixed(1).replace('.', ',').replace(',0', '') + ' dia' + (dias >= 2 ? 's' : '')))) + '</span></span>'
+        + '<span class="dom-maq-rod"><span class="t-' + tom + '">' + pct + '% ocupada hoje</span><span>' + (dias < 0.1 ? 'livre' : (dias < 1 ? fmtMin(min) : (dias.toFixed(1).replace('.', ',').replace(',0', '') + ' dia' + (dias >= 2 ? 's' : '')))) + '</span></span>'
         + (vel ? '<span class="dom-maq-rod">' + vel + '</span>' : '')
         + (ehRiscador(m) && (E.amostras || []).length ? '<span class="dom-maq-rod"><span class="dom-am-tag">🧪 ' + E.amostras.length + ' amostra' + (E.amostras.length > 1 ? 's' : '') + '</span></span>' : '')
         + '</button>';
