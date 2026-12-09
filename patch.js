@@ -76069,7 +76069,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
   // 09/12: anotações de papel guardam cliente e operador nas observações ("Cliente: X · 2 operadores (Nome)")
   function campoObs(obs, re) { var m = String(obs || '').match(re); return m ? m[1].trim() : ''; }
   var E = { dias: 365, maq: '', ses: [], man: [], abertas: [], tm: null, aba: 'reg', busca: '' };
-  function ofDe(id) { var l = window.OFs || []; for (var i = 0; i < l.length; i++) if (String(l[i].id) === String(id)) return l[i]; return null; }
+  function ofDe(id) { var l = []; try { l = (typeof OFs !== 'undefined' && Array.isArray(OFs) && OFs.length) ? OFs : (window.OFs || []); } catch (_) { l = window.OFs || []; } for (var i = 0; i < l.length; i++) if (String(l[i].id) === String(id)) return l[i]; return null; }
   function carregar() {
     var ate = new Date(), de = new Date(); de.setDate(de.getDate() - E.dias + 1);
     Promise.all([get('/api/operador/historico?de=' + iso(de) + '&ate=' + iso(ate)).catch(function () { return {}; }), get('/api/operador/sessoes').catch(function () { return []; })]).then(function (r) {
@@ -76096,7 +76096,8 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
   function ofAberta(o) { return o && !o.deleted_at && !/conclu|finaliz|entreg|cancel|exclu|expedi|faturad/i.test(String(o.status || '')); }
   function sugestoes() {
     if (typeof window.dsSugestaoMaquina !== 'function') return [];
-    var out = []; (window.OFs || []).forEach(function (o) { if (!ofAberta(o)) return; var m = maqAtualOf(o); if (!m) return; var s = window.dsSugestaoMaquina(o, m); if (s) out.push({ o: o, s: s }); });
+    var lo = []; try { lo = (typeof OFs !== 'undefined' && Array.isArray(OFs) && OFs.length) ? OFs : (window.OFs || []); } catch (_) { lo = window.OFs || []; }
+    var out = []; lo.forEach(function (o) { if (!ofAberta(o)) return; var m = maqAtualOf(o); if (!m) return; var s = window.dsSugestaoMaquina(o, m); if (s) out.push({ o: o, s: s }); });
     return out.sort(function (a, b) { return (b.s.ganho_min || 0) - (a.s.ganho_min || 0); });
   }
   function porProduto() {
