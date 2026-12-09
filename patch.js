@@ -85172,6 +85172,28 @@ window.__perTxt = function (p) {
   var COR_DIA = ['#64748b', '#3b82f6', '#16a34a', '#ea580c', '#9333ea', '#db2777', '#ca8a04'];
   var COR_MAQ = ['#2563eb', '#16a34a', '#ea580c', '#9333ea', '#db2777', '#0891b2', '#ca8a04', '#dc2626', '#4f46e5', '#059669', '#c026d3', '#0d9488'];
   function corMaq(m) { var k = norm(m), h = 0; for (var i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) >>> 0; var nn = (k.match(/\d+/) || [])[0]; if (nn && /IMP/.test(k)) return COR_MAQ[(Number(nn) - 1 + 12) % 12]; return COR_MAQ[h % COR_MAQ.length]; }
+  // 09/12: situação ATUAL da OF de cada passagem — só passou pela máquina (segue aberta), concluída, despachada ou cancelada
+  var __ofIdx = null, __ofIdxT = 0;
+  function ofDaPass(p) {
+    var lo = []; try { lo = (typeof OFs !== 'undefined' && Array.isArray(OFs) && OFs.length) ? OFs : (window.OFs || []); } catch (_) { lo = window.OFs || []; }
+    if (!__ofIdx || __ofIdxT !== lo.length) { __ofIdx = {}; __ofIdxT = lo.length; lo.forEach(function (o) { __ofIdx['i' + o.id] = o; __ofIdx['n' + String(o.of || o.numero || '')] = o; }); }
+    return __ofIdx['i' + (p.of_id || '')] || __ofIdx['n' + String(pOF(p) || '')] || null;
+  }
+  function stOfPass(p) {
+    var o = ofDaPass(p); if (!o) return '';
+    var s = norm(o.status), k, t;
+    if (o.deleted_at || /cancel|exclu/.test(s)) { k = 'can'; t = 'Cancelada'; }
+    else if (/despach|expedi|entreg|faturad/.test(s)) { k = 'des'; t = 'Despachada'; }
+    else if (/conclu|finaliz|pronta/.test(s)) { k = 'con'; t = 'Concluída'; }
+    else {
+      var fl = o.fluxo_maquinas; if (typeof fl === 'string') { try { fl = JSON.parse(fl); } catch (_) { fl = []; } } fl = Array.isArray(fl) ? fl : [];
+      var nm = function (x) { return norm(x && typeof x === 'object' ? (x.nome || x.maquina || x.name) : x); };
+      var i = Math.trunc(Number(o.maquina_atual_index) || 0), cur = fl[i] ? nm(fl[i]) : '';
+      k = 'pas'; t = (cur && cur !== norm(pMaq(p)) && !o.passou_maquina) ? 'Passou · agora na ' + String(fl[i] && typeof fl[i] === 'object' ? (fl[i].nome || fl[i].maquina) : fl[i]) : 'Só passou · OF aberta';
+    }
+    return '<small class="dps-st dps-st-' + k + '" title="Situação atual da OF: ' + esc(o.status || '') + '">' + esc(t) + '</small>';
+  }
+  (function () { if (document.getElementById('dps-st-css')) return; var st = document.createElement('style'); st.id = 'dps-st-css'; st.textContent = '.dps-mq{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}.dps-st{font-size:11px;font-weight:700;border-radius:99px;padding:1px 8px;white-space:nowrap;border:1px solid}.dps-st-pas{color:#60a5fa;border-color:rgba(96,165,250,.45);background:rgba(96,165,250,.1)}.dps-st-con{color:#4ade80;border-color:rgba(74,222,128,.45);background:rgba(74,222,128,.1)}.dps-st-des{color:#c084fc;border-color:rgba(192,132,252,.45);background:rgba(192,132,252,.1)}.dps-st-can{color:#f87171;border-color:rgba(248,113,113,.45);background:rgba(248,113,113,.1)}'; document.head.appendChild(st); })();
   function htmlLista() {
     if (!S.lista) return '<section class="dps-box"><div class="dps-bh"><h3>O que passou</h3><span class="dps-sub">carregando a lista…</span></div><div class="dps-skel"></div></section>';
     var maqs = ((S.res || {}).rows || []).map(function (x) { return x.maquina; });
@@ -85186,7 +85208,7 @@ window.__perTxt = function (p) {
       var cd = isNaN(dt) ? '#64748b' : COR_DIA[dt.getDay()];
       return '<div class="dps-dia" style="--dc:' + cd + '"><b>' + esc(lb) + '</b><span>' + porDia[d].length + ' passagem(ns) · ' + int(cx) + ' caixas</span></div>'
         + porDia[d].map(function (p) {
-          return '<div class="dps-p" style="--dc:' + (isNaN(dt) ? '#64748b' : COR_DIA[dt.getDay()]) + '"><span class="dps-h">' + esc(p.__q.hora || '—') + '</span><span class="dps-of">#' + esc(pOF(p)) + '</span><span class="dps-cli"><b>' + esc(pCli(p) || '—') + '</b><small>' + esc(pProd(p)) + '</small></span><span class="dps-mq"><i class="dps-mqc" style="--mc:' + corMaq(pMaq(p)) + '">' + esc(pMaq(p)) + '</i></span><span class="dps-q" data-l="Caixas">' + int(pQtd(p)) + '</span><span class="dps-v ds-fin-oculto" data-l="Valor">' + rs(pVal(p)) + '</span></div>';
+          return '<div class="dps-p" style="--dc:' + (isNaN(dt) ? '#64748b' : COR_DIA[dt.getDay()]) + '"><span class="dps-h">' + esc(p.__q.hora || '—') + '</span><span class="dps-of">#' + esc(pOF(p)) + stOfPass(p) + '</span><span class="dps-cli"><b>' + esc(pCli(p) || '—') + '</b><small>' + esc(pProd(p)) + '</small></span><span class="dps-mq"><i class="dps-mqc" style="--mc:' + corMaq(pMaq(p)) + '">' + esc(pMaq(p)) + '</i></span><span class="dps-q" data-l="Caixas">' + int(pQtd(p)) + '</span><span class="dps-v ds-fin-oculto" data-l="Valor">' + rs(pVal(p)) + '</span></div>';
         }).join('');
     }).join('');
     return '<section class="dps-box"><div class="dps-bh"><h3>O que passou</h3><span class="dps-sub">' + int(l.length) + ' passagem(ns) · ' + int(totCx) + ' caixas · <span class="ds-fin-oculto">' + rs(totV) + '</span></span></div>'
