@@ -85176,6 +85176,7 @@ window.__perTxt = function (p) {
   var __ofIdx = null, __ofIdxT = 0;
   function ofDaPass(p) {
     var lo = []; try { lo = (typeof OFs !== 'undefined' && Array.isArray(OFs) && OFs.length) ? OFs : (window.OFs || []); } catch (_) { lo = window.OFs || []; }
+    if (!lo.length && !S.__esperaOfs) { S.__esperaOfs = setInterval(function () { var l2 = []; try { l2 = (typeof OFs !== 'undefined' && Array.isArray(OFs)) ? OFs : (window.OFs || []); } catch (_) {} if (l2.length) { clearInterval(S.__esperaOfs); S.__esperaOfs = null; try { pintar(); } catch (_) {} } }, 1500); }
     if (!__ofIdx || __ofIdxT !== lo.length) { __ofIdx = {}; __ofIdxT = lo.length; lo.forEach(function (o) { __ofIdx['i' + o.id] = o; __ofIdx['n' + String(o.of || o.numero || '')] = o; }); }
     return __ofIdx['i' + (p.of_id || '')] || __ofIdx['n' + String(pOF(p) || '')] || null;
   }
@@ -85184,7 +85185,7 @@ window.__perTxt = function (p) {
     var s = norm(o.status), k, t;
     if (o.deleted_at || /cancel|exclu/.test(s)) { k = 'can'; t = 'Cancelada'; }
     else if (/despach|expedi|entreg|faturad/.test(s)) { k = 'des'; t = 'Despachada'; }
-    else if (/conclu|finaliz|pronta/.test(s)) { k = 'con'; t = 'Concluída'; }
+    else if (/conclu|finaliz|pronta/.test(s)) { k = 'con'; t = 'Concluída / despachada'; }
     else {
       var fl = o.fluxo_maquinas; if (typeof fl === 'string') { try { fl = JSON.parse(fl); } catch (_) { fl = []; } } fl = Array.isArray(fl) ? fl : [];
       var nm = function (x) { return norm(x && typeof x === 'object' ? (x.nome || x.maquina || x.name) : x); };
@@ -88914,6 +88915,8 @@ window.__perTxt = function (p) {
     var n = nrm(q);
     if (/\b(passa|passe|muda|mude|mudar|troca|troque|coloca|coloque|poe|bota|joga|move|mova|transfere|programa|agenda|marca|desmarca|tira|inverte|sobe|desce|adianta|adia|antecipa|lanca|conclui|cancela|exclui|registra|leva|manda|deixa|prioriza|fura|cria|faz|faca)\b/.test(n)) return null;
     if (/\b(em producao|produzindo|rodando agora|pausad\w*|modo operador|parad\w*)\b/.test(n)) return null;
+    // 09/12: tempos de passagem e "dá tempo de encaixar mais pedidos" são respondidos pelo servidor (tempos reais)
+    if (/\b(quanto tempo|quanto demora|demora quanto|quanto leva|leva quanto|tempo medio|tempo de passagem|quantos minutos|quantas horas|velocidade|da tempo|daria tempo|dara tempo|cabe|caberia|cabem|caberiam|encaix\w*)\b/.test(n)) return null;
     var maqs = (api.maquinas() || []).map(function (m) { return typeof m === 'object' ? (m.nome || m.col || '') : String(m); }).filter(Boolean);
     var acha = function (re) { return maqs.filter(function (m) { return re.test(m); })[0] || null; };
     var maq = null, mm = n.match(/\b(?:imp(?:ressora)?|maquina|maq)\s*0?([1-5])\b/);

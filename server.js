@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261209175851';
-const SW_RUNTIME_VERSION = '20261209175851';
+const PATCH_RUNTIME_VERSION = '20261209180219';
+const SW_RUNTIME_VERSION = '20261209180219';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -37713,6 +37713,100 @@ async function _jvRotaAcoesExtras(perg, nn, c, fim) {
 }
 // 08/12: ROTEADOR DIRETO — perguntas comuns respondidas só com consultas ao banco (sem IA, custo zero, sem chance de inventar)
 async function _jvTodas(tab, sel) { const out = []; for (let p = 0; p < 20; p++) { const r = await supabase.from(tab).select(sel || '*').range(p * 1000, p * 1000 + 999); if (r.error) throw r.error; out.push(...(r.data || [])); if (!r.data || r.data.length < 1000) break; } return out; }
+// 09/12: TEMPOS no Jarvis — "quanto tempo leva para passar X (tipo/produto/cliente) na máquina Y" e
+// "se colocarmos mais N pedidos do cliente X na máquina Y no dia Z, dá tempo?" (pela programação atual da máquina, 8 h/dia)
+async function _jvTemposResp(perg, nn, c, ehEncaixe) {
+  const N = (v) => (Number(v) || 0).toLocaleString('pt-BR');
+  const hm = (m) => { m = Math.round(Number(m) || 0); const h = Math.floor(m / 60), r = m % 60; return h ? h + 'h' + String(r).padStart(2, '0') : r + ' min'; };
+  const dt = (d) => String(d || '').slice(0, 10).split('-').reverse().join('/');
+  const D = await _temposDados(); const maqTab = await _jvTodas('maquinas', '*');
+  const maqs = [...new Set(_jvPcpMaquinas(nn).map((x) => x.maq))];
+  // tipo de caixa citado
+  const def = nn.toUpperCase().replace(/\s+/g, ' ').trim().slice(0, 30); let tipo = _tempoTipoChave(nn); if (tipo === def || (tipo === 'CORTE VINCO' && /rotativa|corte\s*(e\s*)?vinco/.test(nn) && !/tipo|caixa/.test(nn))) tipo = '';
+  // produto citado (dos que já têm tempo) e cliente citado
+  let produto = ''; (D.produtos || []).forEach((g) => { const k = _jvNorm(g.produto); if (k.length >= 5 && (' ' + nn + ' ').includes(' ' + k + ' ') && k.length > _jvNorm(produto).length) produto = g.produto; });
+  const tira = (s) => _jvNorm(s).replace(/\b(ltda|me|eireli|epp|s\/?a|sa|ind|industria|comercio|com)\b\.?/g, ' ').replace(/\s+/g, ' ').trim();
+  let cli = null; try { const cls = await _jvTodas('clientes', 'id,nome'); cls.forEach((x) => { const k = tira(x.nome); if (k.length >= 3 && (' ' + nn + ' ').includes(' ' + k + ' ') && (!cli || k.length > tira(cli.nome).length)) cli = x; }); } catch (_) {}
+  const mq = nn.match(/\b(\d[\d.]*)\s*(?:caixas?|cx|unidades|pecas)\b/); const qtdDada = mq ? Number(mq[1].replace(/\./g, '')) : 0;
+  const ofsTodas = await _jlOfs(); const ofsCli = cli ? ofsTodas.filter((o) => !o.deleted_at && _jvNorm(o.cliNome || '') === _jvNorm(cli.nome)) : [];
+  const med = (a) => { a = a.filter((x) => x > 0).sort((x, y) => x - y); if (!a.length) return 0; const m = Math.floor(a.length / 2); return a.length % 2 ? a[m] : Math.round((a[m - 1] + a[m]) / 2); };
+  const tipoDe = (o) => _tempoTipoChave(o.tipo_caixa || o.descricao || o.produto || '');
+  const fonteTxt = (p) => p.fonte === 'produto' ? 'média real deste produto (' + p.n + '×)' : p.fonte === 'tipo' ? 'média do tipo ' + p.tipo + ' nesta máquina (' + p.n + ' medições)' : p.fonte === 'maquina' ? 'média geral da máquina (' + p.n + ' medições)' : 'cadastro da máquina (ainda sem medição)';
+
+  if (ehEncaixe) {
+    const m = maqs[0]; if (!m) return '🤔 Em qual máquina? Ex.: "dá tempo de colocar mais 3 pedidos da ' + (cli ? cli.nome : 'Móveis Ripke') + ' na IMP 03 hoje?"';
+    const s0 = _jvNorm(perg); const dia = _jvDataFalada(s0, c.hoje) || c.hoje;
+    const pal = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10 };
+    const mN = nn.match(/\b(\d{1,2}|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez)\s+(?:novos?\s+|outros?\s+)?(pedidos?|ofs?|ordens|lotes|cargas)\b/); const nPed = mN ? (pal[mN[1]] || Number(mN[1]) || 1) : 1;
+    // pedido "típico" do cliente (mesmo tipo/produto) para a quantidade e o produto
+    let base = ofsCli.filter((o) => (!tipo || tipoDe(o) === tipo) && (!produto || _jvNorm(o.descricao || '') === _jvNorm(produto)));
+    if (!base.length) base = ofsCli;
+    const qtd = qtdDada || med(base.slice(-60).map((o) => Number(o.qtd || o.quantidade) || 0));
+    const freq = {}; base.slice(-60).forEach((o) => { const k = o.descricao || ''; if (k) freq[k] = (freq[k] || 0) + 1; }); const prodTip = produto || (Object.entries(freq).sort((a, b) => b[1] - a[1])[0] || [''])[0];
+    const tipoUso = tipo || (base.length ? tipoDe(base[base.length - 1]) : '');
+    if (!qtd) return '🤔 Quantas caixas tem cada pedido? Não achei pedidos anteriores ' + (cli ? 'da ' + cli.nome : 'desse cliente') + ' para usar de base. Ex.: "...mais 3 pedidos de 500 caixas na ' + m + '".';
+    const ofsAb = (await _jvOfsAbertasPcp()).filter((o) => !(o.passou_maquina === true || o.passou_maquina === 'true'));
+    const usados = async (maq) => { const f = (await _jvFilaMaquina(maq, c.hoje, ofsAb)).filter((x) => x.dia === dia); let min = 0, semBase = 0; const byId = new Map(ofsAb.map((o) => [String(o.id), o])); f.forEach((x) => { const o = byId.get(String(x.id)) || {}; const p = _tempoPrever(D, maqTab, { maquina: maq, produto: o.descricao, tipo: o.tipo_caixa || o.descricao, qtd: x.qtd }); if (p && p.min) min += p.min; else semBase++; }); return { n: f.length, min, semBase }; };
+    const CAP = 480; const u = await usados(m);
+    const pNovo = _tempoPrever(D, maqTab, { maquina: m, produto: prodTip, tipo: tipoUso, qtd });
+    if (!pNovo || !pNovo.min) return '🤔 Ainda não tenho tempo medido nem velocidade cadastrada da ' + m + ' para calcular.';
+    const novo = pNovo.min * nPed, livre = CAP - u.min, sobra = livre - novo;
+    const L = ['⏱ ' + m + ' · ' + dt(dia) + ' (8 h de produção no dia)',
+      '• Já programado: ' + u.n + ' OF' + (u.n === 1 ? '' : 's') + ' ≈ ' + hm(u.min) + (u.semBase ? ' (' + u.semBase + ' sem base de tempo)' : '') + ' → livre ≈ ' + (livre > 0 ? hm(livre) : '0 (já está cheia, passou ' + hm(-livre) + ')'),
+      '• ' + nPed + ' pedido' + (nPed > 1 ? 's' : '') + (cli ? ' da ' + cli.nome : '') + (tipoUso ? ' (' + tipoUso.toLowerCase() + ')' : '') + ' de ~' + N(qtd) + ' cx' + (qtdDada ? '' : ' (quantidade típica dos pedidos dele)') + ' ≈ ' + hm(pNovo.min) + ' cada → ' + hm(novo),
+      '  base: ' + fonteTxt(pNovo)];
+    if (sobra >= 0) L.push('✅ Dá tempo — sobra ≈ ' + hm(sobra) + '.');
+    else { const cabem = Math.max(0, Math.floor(Math.max(0, livre) / pNovo.min)); L.push('❌ Não dá tempo no mesmo dia — faltam ≈ ' + hm(-sobra) + '.' + (cabem ? ' Cabem ' + cabem + ' de ' + nPed + '.' : ''));
+      // outras impressoras com folga
+      if (/^IMP\b/i.test(m)) { const alt = []; for (const m2 of ['IMP 01', 'IMP 02', 'IMP 03', 'IMP 04', 'IMP 05'].filter((x) => x !== m)) { const u2 = await usados(m2); const p2 = _tempoPrever(D, maqTab, { maquina: m2, produto: prodTip, tipo: tipoUso, qtd }); if (!p2 || !p2.min) continue; const sob2 = CAP - u2.min - p2.min * nPed; if (sob2 >= 0) alt.push({ m: m2, sob: sob2, t: p2.min * nPed }); } alt.sort((a, b) => b.sob - a.sob); if (alt.length) L.push('💡 Caberia na ' + alt.slice(0, 2).map((a) => a.m + ' (leva ≈ ' + hm(a.t) + ', sobra ≈ ' + hm(a.sob) + ')').join(' ou na ') + ' — confira se o tamanho/cores servem nela.'); }
+    }
+    L.push('(Estimativa pelos tempos reais medidos; não muda nada na programação.)');
+    return L.join('\n');
+  }
+
+  // ----- quanto tempo leva -----
+  const L = [];
+  const linhaPrev = (m, o) => { const p = _tempoPrever(D, maqTab, Object.assign({ maquina: m }, o)); if (!p) return null; return '• ' + m + ': ' + N(p.cxh) + ' cx/h' + (p.setup ? ' + setup ~' + hm(p.setup) : '') + (p.min ? ' → ' + N(o.qtd) + ' cx ≈ ' + hm(p.min) : '') + ' (' + fonteTxt(p) + ')'; };
+  const maqsAlvo = maqs.length ? maqs : ['IMP 01', 'IMP 02', 'IMP 03', 'IMP 04', 'IMP 05', 'Riscador', 'CORTE VINCO ROTATIVA'];
+  if (produto) {
+    L.push('⏱ ' + produto + (qtdDada ? ' · ' + N(qtdDada) + ' cx' : ''));
+    const gs = (D.produtos || []).filter((g) => _jvNorm(g.produto) === _jvNorm(produto) && (!maqs.length || maqs.some((m) => _prodNorm(m) === _prodNorm(g.maquina)))).sort((a, b) => b.media_cx_hora - a.media_cx_hora);
+    gs.forEach((g) => L.push('• ' + g.maquina + ': ' + N(g.media_cx_hora) + ' cx/h, ~' + hm(g.media_minutos) + ' por pedido (' + g.producoes + '×)' + (qtdDada ? ' → ' + N(qtdDada) + ' cx ≈ ' + hm(qtdDada / g.media_cx_hora * 60) : '')));
+    if (gs.length > 1) L.push('🏁 Mais rápido na ' + gs[0].maquina + '.');
+    return L.join('\n');
+  }
+  if (cli) {
+    // medições deste cliente (anotações + Modo Operador)
+    const trs = await _jvTodas('tempos_reais', '*'); const ofIdx = new Map(ofsTodas.map((o) => [String(o.id), o]));
+    const meus = trs.filter((t) => { const mc = String(t.obs || '').match(/Cliente:\s*([^·]+)/i); const o = ofIdx.get(String(t.of_id || '')); const nome = (mc ? mc[1] : '') || (o && o.cliNome) || ''; return nome && (tira(nome) === tira(cli.nome) || tira(nome).startsWith(tira(cli.nome)) || tira(cli.nome).startsWith(tira(nome))); });
+    const grp = {}; meus.forEach((t) => { const o = ofIdx.get(String(t.of_id || '')) || {}; const tp = _tempoTipoChave(t.tipo_caixa || o.tipo_caixa || o.descricao || '') || '—'; if (tipo && tp !== tipo) return; const m = String(t.maquina_nome || '').trim(); if (!m || (maqs.length && !maqs.some((x) => _prodNorm(x) === _prodNorm(m)))) return; const k = tp + '|' + m; const g = grp[k] = grp[k] || { tp, m, n: 0, cx: 0, min: 0, su: [] }; const pr = Number(t.producao_min) || Number(t.tempo_minutos) || 0, q = Number(t.quantidade) || 0; g.n++; if (q && pr) { g.cx += q; g.min += pr; } if (Number(t.setup_min) > 0) g.su.push(Number(t.setup_min)); });
+    L.push('⏱ ' + cli.nome + (tipo ? ' · ' + tipo.toLowerCase() : ''));
+    const gl = Object.values(grp).sort((a, b) => a.tp.localeCompare(b.tp) || (b.cx / (b.min || 1)) - (a.cx / (a.min || 1)));
+    if (gl.length) { L.push('Medições dele:'); gl.forEach((g) => { const cxh = g.min ? Math.round(g.cx / (g.min / 60)) : 0; L.push('• ' + g.tp.toLowerCase() + ' na ' + g.m + ': ' + (cxh ? N(cxh) + ' cx/h' : '—') + (g.su.length ? ' + setup ~' + hm(med(g.su)) : '') + ' (' + g.n + '×)' + (qtdDada && cxh ? ' → ' + N(qtdDada) + ' cx ≈ ' + hm((g.su.length ? med(g.su) : 0) + qtdDada / cxh * 60) : '')); }); }
+    // previsão pelos pedidos típicos dele (tipos mais comuns)
+    const porTipo = {}; ofsCli.slice(-200).forEach((o) => { const tp = tipoDe(o); if (!tp || (tipo && tp !== tipo)) return; (porTipo[tp] = porTipo[tp] || []).push(o); });
+    const tops = Object.entries(porTipo).sort((a, b) => b[1].length - a[1].length).slice(0, 4);
+    if (tops.length) {
+      L.push((gl.length ? '\n' : '') + 'Previsão dos pedidos típicos dele:');
+      tops.forEach(([tp, l]) => { const q = qtdDada || med(l.map((o) => Number(o.qtd || o.quantidade) || 0)); const ms = [...new Set(l.map((o) => _jvPcpMaqDaOf(o)).filter(Boolean))]; const alvo = maqs.length ? maqs : (ms.length ? ms.slice(0, 3) : ['IMP 02']); L.push('▸ ' + tp.toLowerCase() + ' (' + l.length + ' pedidos, ~' + N(q) + ' cx):'); alvo.forEach((m) => { const x = linhaPrev(m, { tipo: tp, produto: (l[l.length - 1] || {}).descricao, qtd: q }); if (x) L.push('  ' + x); }); });
+    }
+    if (L.length === 1) L.push('Ainda não tenho tempo medido nem pedidos ' + (tipo ? 'de ' + tipo.toLowerCase() + ' ' : '') + 'desse cliente.');
+    return L.join('\n');
+  }
+  if (tipo) {
+    L.push('⏱ ' + tipo.toLowerCase() + (qtdDada ? ' · ' + N(qtdDada) + ' cx' : '') + ' — média medida por máquina:');
+    const ts = (D.tipos || []).filter((t) => t.tipo === tipo && (!maqs.length || maqs.some((m) => _prodNorm(m) === _prodNorm(t.maquina)))).sort((a, b) => b.cxh - a.cxh);
+    ts.forEach((t) => L.push('• ' + t.maquina + ': ' + N(t.cxh) + ' cx/h + setup ~' + hm(t.setup_med) + ' (' + t.amostras + ' medições)' + (qtdDada && t.cxh ? ' → ≈ ' + hm(t.setup_med + qtdDada / t.cxh * 60) : '')));
+    if (!ts.length) { L.push('Ainda sem medição desse tipo' + (maqs.length ? ' na ' + maqs.join('/') : '') + '. Pelo cadastro da máquina:'); maqsAlvo.slice(0, 5).forEach((m) => { const x = linhaPrev(m, { tipo, qtd: qtdDada }); if (x) L.push(x); }); }
+    else if (ts.length > 1) L.push('🏁 Mais rápido na ' + ts[0].maquina + '.');
+    return L.join('\n');
+  }
+  if (maqs.length) {
+    maqs.forEach((m) => { const mt = (D.maquinas_tempos || []).find((x) => _prodNorm(x.maquina) === _prodNorm(m)); L.push('⏱ ' + m + (mt ? ': média ' + N(mt.cxh) + ' cx/h + setup ~' + hm(mt.setup_med) + ' (' + mt.amostras + ' medições)' : ': ainda sem medição')); const ts = (D.tipos || []).filter((t) => _prodNorm(t.maquina) === _prodNorm(m)).sort((a, b) => b.amostras - a.amostras).slice(0, 8); ts.forEach((t) => L.push('• ' + t.tipo.toLowerCase() + ': ' + N(t.cxh) + ' cx/h + setup ~' + hm(t.setup_med) + ' (' + t.amostras + '×)' + (qtdDada ? ' → ' + N(qtdDada) + ' cx ≈ ' + hm(t.setup_med + qtdDada / t.cxh * 60) : ''))); });
+    return L.join('\n');
+  }
+  return null;
+}
 async function _jvRotaDireta(perg, nn, c, fim) {
   const N = (v, d) => (Number(v) || 0).toLocaleString('pt-BR', { maximumFractionDigits: d || 0 }), dt = (d) => String(d || '').slice(0, 10).split('-').reverse().join('/');
   const R = (v) => 'R$ ' + (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -37720,6 +37814,12 @@ async function _jvRotaDireta(perg, nn, c, fim) {
   const periodo = () => /\bhoje\b/.test(nn) ? [c.hoje, 'hoje'] : /\bsemana\b/.test(nn) ? [_jlSomaDias(c.hoje, -7), 'nos últimos 7 dias'] : /\bano\b/.test(nn) ? [c.hoje.slice(0, 5) + '01-01', 'neste ano'] : [mesIni, 'neste mês'];
   const locDia = (iso) => { const s = String(iso || ''); if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s; try { return new Date(s).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }); } catch (_) { return s.slice(0, 10); } };
   const temMaqFrase = /\b(imp\s*0?\d|impressora|riscador|rotativa|corte vinco|acabamento|maquina\s+\d)\b/.test(nn);
+  // 09/12: tempos (quanto leva para passar) e encaixe de pedidos na programação da máquina
+  {
+    const ehEncaixe = /\b(da tempo|daria tempo|dara tempo|cabe|caberia|cabem|caberiam|encaix\w*|consegu\w* (fazer|passar|rodar|colocar|encaixar))\b/.test(nn) && (temMaqFrase || /\bmaquina\b/.test(nn)) && /\b(pedidos?|ofs?|ordens|lotes|caixas?|mais)\b/.test(nn) && !/\bof\s*\d/.test(nn);
+    const ehTempo = /\b(quanto tempo|quanto demora|demora quanto|quanto leva|leva quanto|tempo medio|tempo de passagem|tempo (pra|para) passar|tempo de producao|quantos minutos|quantas horas|velocidade media)\b/.test(nn) && !/\bof\s*\d/.test(nn) && !/\b(falta|faltam|entrega|chega\w*|papel)\b/.test(nn);
+    if (ehEncaixe || ehTempo) { try { const rr = await _jvTemposResp(perg, nn, c, ehEncaixe); if (rr) return fim(rr, { origem: 'direto:tempos' }); } catch (eTp) { console.warn('[JARVIS] tempos:', eTp && eTp.message); } }
+  }
   // 08/12: OFs LANÇADAS (criadas) num período — pela data em que foram cadastradas
   if (/\bofs?\b|\bordens\b|\bpedidos\b/.test(nn) && /\b(lancad\w*|lancamos|lancaram|criad\w*|cadastrad\w*|nov[ao]s|entrar\w*|entrou)\b/.test(nn) && !/\b(lanc[ae]|lancar|cri[ae]|criar|cadastr[ae]|faz|fazer|faca)\b/.test(nn) && !/\bof\s*\d/.test(nn)) {
     const per = _jvPeriodoTxt(nn, c.hoje) || { de: c.hoje, ate: c.hoje, rot: 'hoje' };
@@ -46125,9 +46225,11 @@ function _tempoTipoChave(s) {
   for (const [re, k] of R) if (re.test(s)) return k;
   return s.slice(0, 30);
 }
-app.get('/api/produtos-cadastro/tempos', authMiddleware, async (req, res) => {
-  try {
-    setNoCache(res);
+// 09/12: dados de tempo (produto × máquina, tipo × máquina, máquina) — usados pela tela e pelo Jarvis; cache curto
+let _temposCache = null, _temposCacheEm = 0;
+async function _temposDados(forcar) {
+  if (!forcar && _temposCache && Date.now() - _temposCacheEm < 60000) return _temposCache;
+  {
     const sess = [];
     for (let off = 0; off < 50000; off += 1000) {
       const { data, error } = await supabase.from('producao_sessoes').select('of_id,of_numero,maquina,inicio,fim,minutos,quantidade,status').eq('status', 'finalizada').order('inicio', { ascending: true }).range(off, off + 999);
@@ -46202,10 +46304,31 @@ app.get('/api/produtos-cadastro/tempos', authMiddleware, async (req, res) => {
       const setupDe = {}; maqManual.forEach((m) => { setupDe[nMaq(m.maquina)] = m.setup_med; });
       porTipo.forEach((l, k) => { const km = k.split('|').slice(1).join('|'); tipos.push(Object.assign({ tipo: l[0].tipo, maquina: l[0].maq }, modelo(l, setupDe[km]))); });
     } catch (eT) { console.warn('[TEMPOS] modelo por tipo:', eT && eT.message); }
-    return res.json({ ok: true, criterio: 'Tempo de cada produção do Modo Operador (do início ao fim, contando o acerto). Média = total de caixas ÷ total de horas.',
-      produtos: Array.from(grupos.values()).map(fecha), maquinas: Array.from(maqs.values()).map(fecha), aliases, tipos, maquinas_tempos: maqManual });
+    _temposCache = { ok: true, criterio: 'Tempo de cada produção do Modo Operador (do início ao fim, contando o acerto). Média = total de caixas ÷ total de horas.',
+      produtos: Array.from(grupos.values()).map(fecha), maquinas: Array.from(maqs.values()).map(fecha), aliases, tipos, maquinas_tempos: maqManual };
+    _temposCacheEm = Date.now();
+    return _temposCache;
+  }
+}
+app.get('/api/produtos-cadastro/tempos', authMiddleware, async (req, res) => {
+  try {
+    setNoCache(res);
+    return res.json(await _temposDados(String(req.query.forcar || '') === '1'));
   } catch (e) { return err(res, e); }
 });
+// 09/12: previsão de tempo (minutos) de um pedido numa máquina — produto → tipo de caixa → média da máquina → cadastro da máquina
+function _tempoPrever(D, maqTab, o) {
+  const nM = (v) => _prodNorm(v), mk = nM(o.maquina), q = Math.max(0, Math.trunc(Number(o.qtd) || 0));
+  if (o.produto) { const g = (D.produtos || []).find((x) => nM(x.produto) === nM(o.produto) && nM(x.maquina) === mk); if (g && g.media_cx_hora > 0) return { min: q ? Math.max(1, Math.round(q / g.media_cx_hora * 60)) : null, fonte: 'produto', n: g.producoes, cxh: g.media_cx_hora, media_min: g.media_minutos }; }
+  const tq = o.tipo ? _tempoTipoChave(o.tipo) : '';
+  const mt = (D.maquinas_tempos || []).find((x) => nM(x.maquina) === mk);
+  if (tq) { const t = (D.tipos || []).find((x) => x.tipo === tq && nM(x.maquina) === mk); if (t && t.cxh > 0 && t.amostras >= 1) { const su = t.setup_med || (mt && mt.setup_med) || 0; return { min: q ? Math.max(1, Math.round(su + q / t.cxh * 60)) : null, fonte: 'tipo', n: t.amostras, cxh: t.cxh, setup: su, tipo: tq }; } }
+  if (mt && mt.cxh > 0 && mt.amostras >= 3) return { min: q ? Math.max(1, Math.round((mt.setup_med || 0) + q / mt.cxh * 60)) : null, fonte: 'maquina', n: mt.amostras, cxh: mt.cxh, setup: mt.setup_med };
+  const mc = (maqTab || []).find((x) => nM(x.nome) === mk);
+  const cxh = Number(mc && mc.caixas_hora) || 0, su = Number(mc && mc.setup_medio) || 15;
+  if (cxh > 0) return { min: q ? Math.max(1, Math.round(su + q / cxh * 60)) : null, fonte: 'cadastro', n: 0, cxh, setup: su };
+  return null;
+}
 
 // Produtos que cada cliente já pediu (a partir das OFs, sem canceladas/excluídas) — 03/11
 app.get('/api/produtos-cadastro/por-cliente', authMiddleware, async (req, res) => {
