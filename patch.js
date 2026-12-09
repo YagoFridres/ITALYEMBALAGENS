@@ -73722,7 +73722,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
         req('POST', '/api/operador/finalizar', { sessao_id: sid, quantidade: qtd })
           .then(function () { E.sessoes = E.sessoes.filter(function (z) { return z.id !== sid; }); dlg.remove(); toast(s.of_numero + ' feita ✓'); return carregarAmostras(); })
           .then(function () { renderOp(); try { render(); } catch (_) {} })
-          .catch(function (e) { x.disabled = false; x.textContent = 'Confirmar'; toast('Erro ao finalizar: ' + e.message, 'var(--red)'); });
+          .catch(function (e) { dlg.style.display = ''; x.disabled = false; x.textContent = 'Confirmar'; toast('Erro ao finalizar: ' + e.message, 'var(--red)'); });
         return;
       }
       req('POST', '/api/operador/finalizar', { sessao_id: sid, quantidade: qtd }).then(function (r) { try { window.dsTemposRecarregar && setTimeout(window.dsTemposRecarregar, 800); } catch (_) {} return r; })
@@ -73742,8 +73742,11 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
           return recarregarOfs().then(function () { return carregarApoio(true); });
         })
         .then(renderOp)
-        .catch(function (e) { x.disabled = false; x.textContent = 'Confirmar'; toast('Erro ao finalizar: ' + e.message, 'var(--red)'); });
+        .catch(function (e) { dlg.style.display = ''; x.disabled = false; x.textContent = 'Confirmar'; toast('Erro ao finalizar: ' + e.message, 'var(--red)'); });
     });
+    // 09/12: o operador só toca em Finalizar — grava na hora com a quantidade da OF e o tempo marcado (sem perguntar nada)
+    dlg.style.display = 'none';
+    var okB = dlg.querySelector('[data-d="ok"]'); if (okB) { toast('Finalizando ' + (ehAm ? '' : 'OF ') + s.of_numero + '…'); okB.click(); }
   }
 
   /* ---------- ciclo ---------- */
