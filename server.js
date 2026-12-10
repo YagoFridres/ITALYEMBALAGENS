@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261210082539';
-const SW_RUNTIME_VERSION = '20261210082539';
+const PATCH_RUNTIME_VERSION = '20261210100739';
+const SW_RUNTIME_VERSION = '20261210100739';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -11824,11 +11824,13 @@ app.post('/api/ofs/:id/passou-maquina', authMiddleware, async (req, res) => {
     let passagemUpsertErr = null;
     var upsertResult = null;
     try {
-      const qtd = Number(of?.qtd_produzida || of?.caixas_boas || of?.quantidade || of?.qtd || of?.qtd_pedida || 0) || 0;
+      // 10/12: a quantidade PRODUZIDA informada (Modo Operador) vale mais que a quantidade da OF
+      const qtdInf = Math.trunc(Number(bodyRaw.quantidade) || 0);
+      const qtd = qtdInf > 0 ? qtdInf : (Number(of?.qtd_produzida || of?.caixas_boas || of?.quantidade || of?.qtd || of?.qtd_pedida || 0) || 0);
       const ofNumero = String(of?.numero || of?.of_num || of?.of || '').trim() || null;
       const cliente = String(of?.cliente || of?.cliente_nome || of?.cliNome || of?.clinome || '').trim() || null;
       const produto = String(of?.produto || of?.descricao || of?.produto_desc || '').trim() || null;
-      const operador = String(req.usuario?.nome || (typeof req.usuario?.email === 'string' ? req.usuario.email.split('@')[0] : '') || 'Sistema').trim();
+      const operador = String(String(bodyRaw.operador || '').trim().slice(0, 120) || req.usuario?.nome ||(typeof req.usuario?.email === 'string' ? req.usuario.email.split('@')[0] : '') || 'Sistema').trim();
       const empresaIdUuid = String(of?.empresa_id || of?.emp_id || of?.empId || 'df5f7672-0a6b-402d-ae65-296554236c31').trim() || 'df5f7672-0a6b-402d-ae65-296554236c31';
       console.log('[PASSAGENS-MAQUINA] [CALLER-2] POST /api/ofs/:id/passou-maquina (botao passou-maquina L9670): of_id=%j of_numero=%j maquina=%j',
         id, ofNumero, maquinaNome);
@@ -15124,6 +15126,25 @@ async function _agruparOfsRelatorioMensalFallback(req, ref, maquinaFiltro = '', 
 
 // 23/11: lista RÁPIDA das passagens de um período (tabela passagens_maquina + dados da OF), sem OFs canceladas.
 // Usada pela tela nova de Passagens. Para meses antigos (antes da tabela existir) a tela cai no /historico.
+// 10/12: acerta a quantidade das passagens feitas pelo Modo Operador com a quantidade PRODUZIDA que o operador informou (admin)
+app.post('/api/operador/corrigir-passagens', authMiddleware, requireAdmin, async (req, res) => {
+  try {
+    const { data: ses, error } = await supabase.from('producao_sessoes').select('of_id,of_numero,maquina,quantidade,fim,status').eq('status', 'finalizada').not('quantidade', 'is', null).order('fim', { ascending: false }).limit(500);
+    if (error) throw error;
+    const feitos = [];
+    for (const s of ses || []) {
+      if (!s.of_id || String(s.of_id).startsWith('amostra:') || !(Number(s.quantidade) > 0)) continue;
+      const dia = new Date(new Date(s.fim).getTime() - 3 * 3600e3).toISOString().slice(0, 10);
+      const { data: ps } = await supabase.from('passagens_maquina').select('id,quantidade,data_passagem,maquina').eq('of_id', s.of_id).eq('maquina', s.maquina).eq('data_passagem', dia);
+      for (const p of ps || []) {
+        if (Number(p.quantidade) === Number(s.quantidade)) continue;
+        const r = await supabase.from('passagens_maquina').update({ quantidade: Number(s.quantidade) }).eq('id', p.id);
+        if (!r.error) feitos.push({ of: s.of_numero, maquina: s.maquina, de: p.quantidade, para: Number(s.quantidade) });
+      }
+    }
+    return ok(res, { corrigidas: feitos });
+  } catch (e) { return err(res, e); }
+});
 app.get('/api/passagens/periodo', authMiddleware, async (req, res) => {
   try {
     setNoCache(res);
@@ -45850,10 +45871,11 @@ app.post('/api/operador/finalizar', authMiddleware, async (req, res) => {
       const tipoI = String(ofI.tipo_caixa || '').trim(), prodI = String(ofI.descricao || ofI.produto || '').trim();
       const tr = { maquina_id: maqId, maquina_nome: s.maquina, tempo_minutos: minutos, of_id: s.of_id, quantidade: qtd || null, producao_min: minutos, tipo_caixa: tipoI || prodI || null,
         velocidade_cxh: qtd ? Math.round(qtd / (minutos / 60)) : null, data: new Date(fim.getTime() - 3 * 3600e3).toISOString().slice(0, 10),
-        obs: ['Modo operador · OF ' + (s.of_numero || ''), cliN ? 'Cliente: ' + cliN : '', prodI ? 'Produto: ' + prodI : '', 'Início: ' + hhmm(s.inicio), 'Fim: ' + hhmm(fim), _pzSeg > 59 ? 'Pausas: ' + Math.round(_pzSeg / 60) + ' min' : '', s.operador ? 'Operadores (' + s.operador + ')' : ''].filter(Boolean).join(' · ') };
+        obs: ['Modo operador · OF ' + (s.of_numero || ''), cliN ? 'Cliente: ' + cliN : '', prodI ? 'Produto: ' + prodI : '', 'Início: ' + hhmm(s.inicio), 'Fim: ' + hhmm(fim), Number(b.previsto_min) > 0 ? 'Previsto: ' + Math.round(Number(b.previsto_min)) + ' min' : '', _pzSeg > 59 ? 'Pausas: ' + Math.round(_pzSeg / 60) + ' min' : '', s.operador ? 'Operadores (' + s.operador + ')' : ''].filter(Boolean).join(' · ') };
       let r = await supabase.from('tempos_reais').insert([tr]);
       if (r.error) { delete tr.maquina_id; r = await supabase.from('tempos_reais').insert([tr]); }
       if (r.error) console.warn('[OPERADOR] tempos_reais:', r.error.message);
+      _temposCacheEm = 0; // 10/12: reaprende na hora (próxima consulta recalcula todas as médias)
     } catch (eT) { console.warn('[OPERADOR] tempos_reais erro', eT.message); }
     return ok(res, fechada);
   } catch (e) { return err(res, e); }
@@ -45880,6 +45902,8 @@ app.get('/api/operador/historico', authMiddleware, async (req, res) => {
       const mp = new Map(); for (let i = 0; i < ids.length; i += 200) { const { data: os } = await supabase.from('ofs').select('*').in('id', ids.slice(i, i + 200)); (os || []).forEach((o) => mp.set(String(o.id), o)); }
       const cids = Array.from(new Set(Array.from(mp.values()).map((o) => o.cli_id || o.cliente_id).filter(Boolean).map(String)));
       const cn = new Map(); for (let i = 0; i < cids.length; i += 200) { const { data: cs } = await supabase.from('clientes').select('id,nome').in('id', cids.slice(i, i + 200)); (cs || []).forEach((c) => cn.set(String(c.id), c.nome)); }
+      // 10/12: tempo previsto que estava valendo quando a OF foi feita (gravado no Tempos Reais)
+      try { const pv = new Map(); for (let i = 0; i < ids.length; i += 200) { const { data: tr } = await supabase.from('tempos_reais').select('of_id,maquina_nome,obs').in('of_id', ids.slice(i, i + 200)); (tr || []).forEach((t) => { const m = String(t.obs || '').match(/Previsto:\s*(\d+)/); if (m) pv.set(String(t.of_id) + '|' + String(t.maquina_nome || ''), Number(m[1])); }); } (data || []).forEach((x) => { const v = pv.get(String(x.of_id) + '|' + String(x.maquina || '')); if (v) x.previsto_min = v; }); } catch (_) {}
       (data || []).forEach((x) => { const o = mp.get(String(x.of_id || '')); if (!o) return; x.cliente_nome = cn.get(String(o.cli_id || o.cliente_id || '')) || o.clinome || o.cliente_nome || ''; x.produto = o.descricao || o.produto || ''; x.tipo_caixa = o.tipo_caixa || ''; });
     } catch (_) {}
     return ok(res, { sessoes: data || [], manuais });
@@ -46228,7 +46252,7 @@ function _tempoTipoChave(s) {
   return s.slice(0, 30);
 }
 // 09/12: dados de tempo (produto × máquina, tipo × máquina, máquina) — usados pela tela e pelo Jarvis; cache curto
-let _temposCache = null, _temposCacheEm = 0;
+let _temposCache = null, _temposCacheEm = 0, _temposEvolucao = null;
 async function _temposDados(forcar) {
   if (!forcar && _temposCache && Date.now() - _temposCacheEm < 60000) return _temposCache;
   {
@@ -46305,9 +46329,25 @@ async function _temposDados(forcar) {
       porMaq.forEach((l, k) => { maqManual.push(Object.assign({ maquina: l[0].maq }, modelo(l, null))); });
       const setupDe = {}; maqManual.forEach((m) => { setupDe[nMaq(m.maquina)] = m.setup_med; });
       porTipo.forEach((l, k) => { const km = k.split('|').slice(1).join('|'); tipos.push(Object.assign({ tipo: l[0].tipo, maquina: l[0].maq }, modelo(l, setupDe[km]))); });
+      // 10/12: como o aprendizado mudou — modelo SEM as medições dos últimos 7 dias (antes) × modelo com tudo (agora)
+      try {
+        const desde = new Date(Date.now() - 3 * 3600e3 - 7 * 864e5).toISOString().slice(0, 10);
+        const diaDe = (t) => String(t.data || t.created_at || '').slice(0, 10);
+        const nov = new Set(); trs.forEach((t, i) => { if (diaDe(t) >= desde) nov.add(i); });
+        const linA = linhas.map((x, i) => Object.assign({ i }, x));
+        // reconstruir o índice original (linhas já filtrou máquina vazia): marcar no próprio objeto
+        let j = 0; trs.forEach((t, i) => { if (String(t.maquina_nome || '').trim()) { if (linA[j]) linA[j].novo = nov.has(i); j++; } });
+        const ev = { desde, maquinas: [], tipos: [] };
+        const pM = new Map(), pT = new Map();
+        linA.forEach((x) => { const k = nMaq(x.maq); (pM.get(k) || pM.set(k, []).get(k)).push(x); if (x.tipo) { const k2 = x.tipo + '|' + k; (pT.get(k2) || pT.set(k2, []).get(k2)).push(x); } });
+        const setupAnt = {};
+        pM.forEach((l, k) => { const novas = l.filter((x) => x.novo).length; const ant = l.filter((x) => !x.novo); const a = ant.length ? modelo(ant, null) : null; if (a) setupAnt[k] = a.setup_med; if (!novas) return; const g = maqManual.find((m) => nMaq(m.maquina) === k); ev.maquinas.push({ maquina: l[0].maq, novas, antes: a, agora: g ? { amostras: g.amostras, setup_med: g.setup_med, cxh: g.cxh } : null }); });
+        pT.forEach((l, k) => { const novas = l.filter((x) => x.novo).length; if (!novas) return; const km = k.split('|').slice(1).join('|'); const ant = l.filter((x) => !x.novo); const a = ant.length ? modelo(ant, setupAnt[km]) : null; const g = tipos.find((t) => t.tipo === l[0].tipo && nMaq(t.maquina) === km); ev.tipos.push({ tipo: l[0].tipo, maquina: l[0].maq, novas, antes: a, agora: g ? { amostras: g.amostras, setup_med: g.setup_med, cxh: g.cxh } : null }); });
+        _temposEvolucao = ev;
+      } catch (eEv) { console.warn('[TEMPOS] evolução:', eEv && eEv.message); }
     } catch (eT) { console.warn('[TEMPOS] modelo por tipo:', eT && eT.message); }
     _temposCache = { ok: true, criterio: 'Tempo de cada produção do Modo Operador (do início ao fim, contando o acerto). Média = total de caixas ÷ total de horas.',
-      produtos: Array.from(grupos.values()).map(fecha), maquinas: Array.from(maqs.values()).map(fecha), aliases, tipos, maquinas_tempos: maqManual };
+      produtos: Array.from(grupos.values()).map(fecha), maquinas: Array.from(maqs.values()).map(fecha), aliases, tipos, maquinas_tempos: maqManual, evolucao: _temposEvolucao };
     _temposCacheEm = Date.now();
     return _temposCache;
   }
