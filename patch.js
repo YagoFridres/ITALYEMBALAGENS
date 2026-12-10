@@ -73743,14 +73743,18 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     // 08/12: pausar (intervalo, almoço…) e continuar
     if (a === 'pausar') { pedirPausa(b.getAttribute('data-s')); return; }
     if (a === 'retomar') {
-      var sidR = b.getAttribute('data-s'); b.disabled = true; b.textContent = 'Continuando…';
-      req('POST', '/api/operador/retomar', { sessao_id: sidR }).then(function (s2) { E.sessoes = E.sessoes.map(function (z) { return z.id === sidR ? Object.assign({}, z, { pausa: s2.pausa }) : z; }); toast('OF ' + (s2.of_numero || '') + ' continuando — o tempo voltou a contar'); renderOp(); try { var ap = window.dsOfmaqApi; if (ap) ap.render(); } catch (_) {} }).catch(function (e) { toast('Não consegui continuar: ' + e.message, 'var(--red)'); renderOp(); });
+      var sidR = b.getAttribute('data-s'), sR = E.sessoes.find(function (z) { return z.id === sidR; }) || {}, antesR = sR.pausa || null;
+      if (antesR && antesR.pausada_desde) { var agR = Date.now(), pzR = Object.assign({}, antesR, { pausado_seg: Math.round((Number(antesR.pausado_seg) || 0) + Math.max(0, (agR - new Date(antesR.pausada_desde).getTime()) / 1000)), pausada_desde: null, motivo: null }); E.sessoes = E.sessoes.map(function (z) { return z.id === sidR ? Object.assign({}, z, { pausa: pzR }) : z; }); }
+      toast('OF ' + (sR.of_numero || '') + ' continuando — o tempo voltou a contar'); renderOp();
+      req('POST', '/api/operador/retomar', { sessao_id: sidR }).then(function (s2) { E.sessoes = E.sessoes.map(function (z) { return z.id === sidR ? Object.assign({}, z, { pausa: s2.pausa }) : z; }); try { var ap = window.dsOfmaqApi; if (ap) ap.render(); } catch (_) {} }).catch(function (e) { E.sessoes = E.sessoes.map(function (z) { return z.id === sidR ? Object.assign({}, z, { pausa: antesR }) : z; }); toast('Não consegui continuar: ' + e.message, 'var(--red)'); renderOp(); });
       return;
     }
     if (a === 'cancelar') {
       if (!window.confirm('Cancelar o início desta OF? O tempo marcado será descartado.')) return;
       var sid = b.getAttribute('data-s');
-      req('POST', '/api/operador/cancelar', { sessao_id: sid }).then(function () { E.sessoes = E.sessoes.filter(function (z) { return z.id !== sid; }); return recarregarOfs(); }).then(renderOp).catch(function (e) { toast(e.message, 'var(--red)'); });
+      var sC = E.sessoes.find(function (z) { return z.id === sid; });
+      E.sessoes = E.sessoes.filter(function (z) { return z.id !== sid; }); toast('Início cancelado'); renderOp();
+      req('POST', '/api/operador/cancelar', { sessao_id: sid }).then(function () { return recarregarOfs(); }).then(renderOp).catch(function (e) { if (sC) E.sessoes.push(sC); toast('Não consegui cancelar: ' + e.message, 'var(--red)'); renderOp(); });
       return;
     }
     if (a === 'finalizar') { pedirQuantidade(b.getAttribute('data-s')); }
@@ -73765,8 +73769,10 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     dlg.addEventListener('click', function (ev) {
       var x = ev.target.closest('[data-pm]'); if (!x) return;
       var mt = x.getAttribute('data-pm'); if (!mt) return dlg.remove();
-      dlg.querySelectorAll('button').forEach(function (bb) { bb.disabled = true; }); x.textContent = 'Pausando…';
-      req('POST', '/api/operador/pausar', { sessao_id: sid, motivo: mt }).then(function (s2) { E.sessoes = E.sessoes.map(function (z) { return z.id === sid ? Object.assign({}, z, { pausa: s2.pausa }) : z; }); dlg.remove(); toast('OF ' + (s.of_numero || '') + ' pausada (' + mt + ') — o tempo parou'); renderOp(); try { var ap = window.dsOfmaqApi; if (ap) ap.render(); } catch (_) {} }).catch(function (e) { dlg.remove(); toast('Não consegui pausar: ' + e.message, 'var(--red)'); renderOp(); });
+      // 10/12: responde NA HORA (a tela já mostra pausada); o servidor grava em segundo plano e, se falhar, volta atrás
+      var antes = s.pausa || null, pz0 = Object.assign({ pausado_seg: 0, pausas: [] }, antes || {}, { pausada_desde: new Date().toISOString(), motivo: mt });
+      E.sessoes = E.sessoes.map(function (z) { return z.id === sid ? Object.assign({}, z, { pausa: pz0 }) : z; }); dlg.remove(); toast('OF ' + (s.of_numero || '') + ' pausada (' + mt + ') — o tempo parou'); renderOp();
+      req('POST', '/api/operador/pausar', { sessao_id: sid, motivo: mt }).then(function (s2) { E.sessoes = E.sessoes.map(function (z) { return z.id === sid ? Object.assign({}, z, { pausa: s2.pausa }) : z; }); try { var ap = window.dsOfmaqApi; if (ap) ap.render(); } catch (_) {} }).catch(function (e) { E.sessoes = E.sessoes.map(function (z) { return z.id === sid ? Object.assign({}, z, { pausa: antes }) : z; }); toast('Não consegui pausar: ' + e.message, 'var(--red)'); renderOp(); });
     });
   }
   function pedirQuantidade(sid) {
@@ -73778,12 +73784,21 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     dlg.innerHTML = '<div class="op-dlg-box"><h3>Finalizar ' + (ehAm ? '' : 'OF ') + esc(s.of_numero) + '</h3><p>Tempo: <b>' + decorrido(s) + '</b></p><label>' + (ehAm ? 'Peças da amostra feitas' : 'Quantas caixas foram produzidas?') + '<input type="number" inputmode="numeric" min="0" value="' + (o ? qtdOf(o) : (ehAm && amF && amF.quantidade ? Number(amF.quantidade) : '')) + '"></label>'
       + '<div class="op-botoes"><button type="button" class="op-btn op-fin" data-d="ok">Confirmar</button><button type="button" class="op-btn op-sec" data-d="nao">Voltar</button></div></div>';
     op.appendChild(dlg);
-    var inp = dlg.querySelector('input'); setTimeout(function () { inp.focus(); inp.select(); }, 50);
+    var inp = dlg.querySelector('input'); try { inp.type = 'text'; inp.setAttribute('inputmode', 'numeric'); inp.setAttribute('pattern', '[0-9]*'); } catch (_) {}
+    // 10/12: o número sugerido fica SELECIONADO — digitar substitui (antes "200" + "202" virava 200202)
+    var selTudo = function () { try { inp.select(); inp.setSelectionRange(0, String(inp.value).length); } catch (_) {} };
+    setTimeout(function () { inp.focus(); selTudo(); }, 50);
+    inp.addEventListener('focus', function () { setTimeout(selTudo, 0); });
+    var jaSel = false; inp.addEventListener('pointerup', function (ev) { if (!jaSel) { ev.preventDefault(); selTudo(); jaSel = true; } });
+    inp.addEventListener('input', function () { var v = String(inp.value).replace(/\D/g, ''); if (v !== inp.value) inp.value = v; });
     dlg.addEventListener('click', function (ev) {
       var x = ev.target.closest('[data-d]'); if (!x) return;
       if (x.getAttribute('data-d') === 'nao') { dlg.remove(); return; }
+      var qtd = Math.trunc(Number(String(inp.value).replace(/\D/g, '')) || 0);
+      var qOf = o ? qtdOf(o) : 0;
+      if (!ehAm && !(qtd > 0)) { toast('Digite quantas caixas foram produzidas', 'var(--red)'); inp.focus(); return; }
+      if (!ehAm && qOf > 0 && (qtd > qOf * 2 + 50) && !window.confirm('Você digitou ' + qtd.toLocaleString('pt-BR') + ' caixas, mas a OF é de ' + qOf.toLocaleString('pt-BR') + '. Está certo?')) { inp.focus(); selTudo(); return; }
       x.disabled = true; x.textContent = 'Salvando…';
-      var qtd = Number(inp.value) || 0;
       if (ehAm) {
         req('POST', '/api/operador/finalizar', { sessao_id: sid, quantidade: qtd })
           .then(function () { E.sessoes = E.sessoes.filter(function (z) { return z.id !== sid; }); dlg.remove(); toast(s.of_numero + ' feita ✓'); return carregarAmostras(); })
@@ -73793,14 +73808,16 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       }
       // 09/12: o tempo é salvo e a tela já mostra "finalizada" e a próxima da fila na hora; a passagem da OF para a próxima máquina segue em segundo plano
       var prevMin = null; try { var oPv = ofsBase().find(function (z) { return String(z.id) === String(s.of_id); }); if (oPv) prevMin = minutosPrevistos(oPv, s.maquina) || null; } catch (_) {}
+      // 10/12: a tela responde NA HORA (finalizada + próxima da fila); o servidor grava em segundo plano; se falhar, a OF volta para a tela
+      var tempoTela = decorrido(s);
+      E.sessoes = E.sessoes.filter(function (z) { return z.id !== sid; });
+      E.opUltFin = { of: s.of_numero, tempo: tempoTela, t: Date.now() }; E.opBusca = '';
+      (E.opFeitas = E.opFeitas || {})[s.of_id + '|' + s.maquina] = 1;
+      dlg.remove(); toast('OF ' + s.of_numero + ' finalizada · ' + qtd.toLocaleString('pt-BR') + ' caixas'); renderOp();
       req('POST', '/api/operador/finalizar', { sessao_id: sid, quantidade: qtd, operador: s.operador || '', previsto_min: prevMin }).then(function (r) {
-        E.sessoes = E.sessoes.filter(function (z) { return z.id !== sid; });
-        E.opUltFin = { of: s.of_numero, tempo: decorrido(s), t: Date.now() }; E.opBusca = '';
-        (E.opFeitas = E.opFeitas || {})[s.of_id + '|' + s.maquina] = 1;
-        dlg.remove(); toast('OF ' + s.of_numero + ' finalizada · ' + qtd.toLocaleString('pt-BR') + ' caixas · tempo salvo'); renderOp();
         try { window.dsTemposRecarregar && setTimeout(window.dsTemposRecarregar, 1500); } catch (_) {}
         return r;
-      }, function (e) { x.disabled = false; x.textContent = 'Confirmar'; toast('Erro ao finalizar: ' + e.message, 'var(--red)'); throw null; })
+      }, function (e) { E.sessoes.push(s); E.opUltFin = null; try { delete E.opFeitas[s.of_id + '|' + s.maquina]; } catch (_) {} renderOp(); toast('Não consegui finalizar a OF ' + s.of_numero + ': ' + e.message + ' — tente de novo', 'var(--red)'); throw null; })
         .then(function () { return req('POST', '/api/ofs/' + encodeURIComponent(s.of_id) + '/passou-maquina', { maquina_nome: s.maquina, maquina: s.maquina, quantidade: qtd, operador: s.operador || '' }); })
         .then(function () {
           // próxima máquina do fluxo da OF: a OF entra na fila dela; se era a última, sai das filas (aguarda conclusão)

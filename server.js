@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261210103036';
-const SW_RUNTIME_VERSION = '20261210103036';
+const PATCH_RUNTIME_VERSION = '20261210111623';
+const SW_RUNTIME_VERSION = '20261210111623';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -15126,6 +15126,25 @@ async function _agruparOfsRelatorioMensalFallback(req, ref, maquinaFiltro = '', 
 
 // 23/11: lista RÁPIDA das passagens de um período (tabela passagens_maquina + dados da OF), sem OFs canceladas.
 // Usada pela tela nova de Passagens. Para meses antigos (antes da tabela existir) a tela cai no /historico.
+// 10/12: corrige a quantidade produzida de uma OF finalizada no Modo Operador (sessão + Tempos Reais + passagem) — admin
+app.post('/api/operador/corrigir-quantidade', authMiddleware, requireAdmin, async (req, res) => {
+  try {
+    const b = req.body || {}, id = String(b.sessao_id || '').trim(), q = Math.trunc(Number(b.quantidade) || 0);
+    if (!id || !(q > 0)) return res.status(400).json({ ok: false, error: 'sessao_id e quantidade são obrigatórios' });
+    const { data: s } = await supabase.from('producao_sessoes').select('*').eq('id', id).maybeSingle();
+    if (!s || s.status !== 'finalizada') return res.status(404).json({ ok: false, error: 'Sessão finalizada não encontrada' });
+    const antes = s.quantidade;
+    await supabase.from('producao_sessoes').update({ quantidade: q }).eq('id', id);
+    const { data: trs } = await supabase.from('tempos_reais').select('id,tempo_minutos,obs,created_at').eq('of_id', s.of_id).eq('maquina_nome', s.maquina).order('created_at', { ascending: false }).limit(5);
+    const tr = (trs || []).find((t) => /^Modo operador/i.test(String(t.obs || '')));
+    if (tr) await supabase.from('tempos_reais').update({ quantidade: q, velocidade_cxh: tr.tempo_minutos ? Math.round(q / (Number(tr.tempo_minutos) / 60)) : null }).eq('id', tr.id);
+    const dia = new Date(new Date(s.fim).getTime() - 3 * 3600e3).toISOString().slice(0, 10);
+    const { data: ps } = await supabase.from('passagens_maquina').select('id').eq('of_id', s.of_id).eq('maquina', s.maquina).eq('data_passagem', dia);
+    for (const p of ps || []) await supabase.from('passagens_maquina').update({ quantidade: q }).eq('id', p.id);
+    _temposCacheEm = 0;
+    return ok(res, { of: s.of_numero, maquina: s.maquina, de: antes, para: q, tempos_reais: !!tr, passagens: (ps || []).length });
+  } catch (e) { return err(res, e); }
+});
 // 10/12: acerta a quantidade das passagens feitas pelo Modo Operador com a quantidade PRODUZIDA que o operador informou (admin)
 app.post('/api/operador/corrigir-passagens', authMiddleware, requireAdmin, async (req, res) => {
   try {
