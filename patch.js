@@ -73034,7 +73034,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
   function cliOf(o) { return String(o.cliNome || o.cliente || o.cliente_nome || o.clinome || '—'); }
   function prodOf(o) { return String(o.produto || o.prodDesc || o.descricao || ''); }
   function minutosPrevistos(o, maq) {
-    try { var pv0 = typeof window.dsPrevisaoTempo === 'function' ? window.dsPrevisaoTempo(o, maq) : null; if (pv0 && (pv0.fonte === 'produto' || pv0.fonte === 'tipo')) return pv0.min; } catch (_) {}
+    try { var pv0 = typeof window.dsPrevisaoTempo === 'function' ? window.dsPrevisaoTempo(o, maq) : null; if (pv0 && (pv0.fonte === 'produto' || pv0.fonte === 'tipo' || pv0.fonte === 'maquina_tempos')) return pv0.min; } catch (_) {}
     var q = qtdOf(o), v = E.vel[maq];
     if (v && v.amostras >= 2 && v.cx_hora > 0 && q > 0) return Math.max(5, Math.round(q / v.cx_hora * 60));
     try { var d = typeof window.getDadosMaquina === 'function' ? window.getDadosMaquina(maq) : null; var t = typeof window.calcularTempoOf === 'function' ? Number(window.calcularTempoOf(o, d)) : 0; if (t > 0) return Math.round(t); } catch (_) {}
@@ -73589,8 +73589,18 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
   // 10/12: tema claro/escuro só do Modo Operador (fica salvo neste aparelho)
   function opClaro() { try { return localStorage.getItem('ds_op_tema') === 'claro'; } catch (_) { return false; } }
   function tick() { if (!op || op.hidden) return; op.querySelectorAll('[data-relogio]').forEach(function (el) { var s = E.sessoes.find(function (z) { return z.id === el.getAttribute('data-relogio'); }); if (s) el.textContent = decorrido(s); }); }
+  // 10/12: a tela se redesenha sozinha (a cada 30 s e ao recarregar as OFs). Antes isso APAGAVA a janela aberta de
+  // Pausar / Quantidade — o operador tocava em "Intervalo" e nada acontecia. Agora as janelas abertas são preservadas.
   function renderOp() {
     if (!op) return;
+    var abertos = [].slice.call(op.children).filter(function (el) { return el.classList && el.classList.contains('op-dlg'); });
+    var bq = op.querySelector('.op-busca input'), foco = bq && document.activeElement === bq, pos = foco ? bq.selectionStart : 0;
+    try { renderOpBase(); } finally {
+      abertos.forEach(function (d) { op.appendChild(d); });
+      if (foco) { var nb = op.querySelector('.op-busca input'); if (nb) { nb.focus(); try { nb.setSelectionRange(pos, pos); } catch (_) {} } }
+    }
+  }
+  function renderOpBase() {
     var G = grupos();
     if (!E.opMaq || !G.g[E.opMaq]) {
       op.innerHTML = '<div class="op-caixa"><header class="op-head"><div><h1>Modo Operador</h1><p>Escolha a máquina em que você está trabalhando</p></div><button type="button" class="op-fechar" data-o="sair">Sair</button></header>'
@@ -74847,7 +74857,6 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     // 08/12: a liberação dura 30 min desde o último uso de uma tela protegida (não trava mais só por sair da tela)
     try {
       var pa = String(window._PAGE_ATUAL || '');
-      if ((!!PAGINAS[pa] || pa === 'historico-passagens') && liberado() && !document.hidden) renovar();
       var lib = liberado(); if (document.documentElement.hasAttribute('data-ds-fin-ok') !== lib) marcar();
     } catch (_) {}
     try {
@@ -74864,6 +74873,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
   // ---- valores das Passagens ----
   function passagens() {
     var p = document.getElementById('page-historico-passagens'); if (!p || p.offsetParent === null) return;
+    try { var mb = p.querySelector('.dps-mesbar'), tb = p.querySelector('.dfs-esconder'); if (liberado()) { if (mb && !tb) { tb = document.createElement('button'); tb.type = 'button'; tb.className = 'dps-b dfs-esconder'; tb.textContent = '🔒 Esconder valores'; tb.onclick = function () { window.dsBloquearFinanceiro(); }; mb.appendChild(tb); } } else if (tb) tb.remove(); } catch (_) {}
     var cand = p.querySelectorAll('.hist-month-card .val, td.num, td, .hist-month-card');
     for (var i = 0; i < cand.length; i++) {
       var e = cand[i];
@@ -74873,6 +74883,9 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       if (/R\$\s*-?[\d.]+,\d{2}/.test(e.textContent || '')) e.classList.add('ds-fin-oculto');
     }
   }
+  // 10/12: a liberação só se renova quando a pessoa USA uma tela do Financeiro (clique/digitação). Ficar parado na tela
+  // de Passagens não segura mais a liberação — depois de 30 min os valores voltam a ficar borrados sozinhos.
+  ['pointerdown', 'keydown'].forEach(function (ev) { document.addEventListener(ev, function () { try { if (PAGINAS[String(window._PAGE_ATUAL || '')] && liberado()) renovar(); } catch (_) {} }, true); });
   document.addEventListener('click', function (e) {
     if (liberado()) return;
     var o = e.target.closest && e.target.closest('.ds-fin-oculto'); 
@@ -79537,9 +79550,11 @@ window.__perTxt = function (p) {
       (j.maquinas || []).forEach(function (x) { m[norm(x.maquina)] = x; });
       var tp = {}, mt = {}; (j.tipos || []).forEach(function (x) { tp[norm(x.tipo) + '|' + norm(x.maquina)] = x; }); (j.maquinas_tempos || []).forEach(function (x) { mt[norm(x.maquina)] = x; });
       T = { prod: p, maq: m, aliases: j.aliases || {}, t: Date.now(), lista: j.produtos || [], tipo: tp, maqT: mt, ev: j.evolucao || null };
+      // 10/12: tempos reaprendidos → redesenha o OFs por Máquina (tempo de cada OF e % de ocupação das máquinas)
+      try { var api = window.dsOfmaqApi, pg = document.getElementById('page-ofs-maquina') || document.querySelector('[id^="page-"][id*="maquina"]'); var ae = document.activeElement; var digitando = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName); if (api && typeof api.render === 'function' && !digitando && !document.querySelector('.dom-arrastando, .ds-dragging')) api.render(); } catch (_) {}
     }).catch(function () {});
   }
-  setTimeout(carregar, 3500); setInterval(carregar, 5 * 60 * 1000);
+  setTimeout(carregar, 3500); setInterval(carregar, 2 * 60 * 1000);
   window.dsTemposRecarregar = carregar;
   // 03/11: os dados da tela Máquinas (caixas/hora, setup) só eram carregados ao abrir "OFs por Máquina";
   // no resto do sistema a conta caía no padrão (500 cx/h + 15 min). Agora carregam ao abrir o sistema e se atualizam.
