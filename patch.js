@@ -73871,6 +73871,8 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
   }
   setInterval(ciclo, 1200);
   setInterval(function () { if (ativa() || E.opAberto) req('GET', '/api/operador/sessoes').then(function (l) { E.sessoes = l || []; if (E.opAberto) renderOp(); }).catch(function () {}); }, 30000);
+  // 10/12: o Modo Operador acompanha sozinho o que o PCP muda (ordem, máquina, dia, urgência, OFs novas) — sem recarregar a página
+  setInterval(function () { if (!E.opAberto || document.hidden) return; if (op && op.querySelector('.op-dlg')) return; recarregarOfs().then(function () { if (E.opAberto) renderOp(); }).catch(function () {}); }, 60000);
   window.dsOperador = { abrir: abrirOperador };
 
   var css = ''
