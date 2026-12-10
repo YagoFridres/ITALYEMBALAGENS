@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261210113321';
-const SW_RUNTIME_VERSION = '20261210113321';
+const PATCH_RUNTIME_VERSION = '20261210153404';
+const SW_RUNTIME_VERSION = '20261210153404';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -15126,9 +15126,67 @@ async function _agruparOfsRelatorioMensalFallback(req, ref, maquinaFiltro = '', 
 
 // 23/11: lista RÁPIDA das passagens de um período (tabela passagens_maquina + dados da OF), sem OFs canceladas.
 // Usada pela tela nova de Passagens. Para meses antigos (antes da tabela existir) a tela cai no /historico.
-// 10/12: corrige a quantidade produzida de uma OF finalizada no Modo Operador (sessão + Tempos Reais + passagem) — admin
-app.post('/api/operador/corrigir-quantidade', authMiddleware, requireAdmin, async (req, res) => {
+// 10/12: RESUMO DO DIA DO PCP (automático às 18h, chega como aviso do Jarvis para os administradores)
+// Só regras e consultas — sem IA, sem custo. Produzido × previsto por máquina, paradas, atrasadas e o que ficou para amanhã.
+const _PCP_MAQS7 = ['IMP 01', 'IMP 02', 'IMP 03', 'IMP 04', 'IMP 05', 'Riscador', 'CORTE VINCO ROTATIVA'];
+async function _pcpResumoDia(dia) {
+  const hm = (m) => { m = Math.round(Number(m) || 0); const h = Math.floor(m / 60), r = m % 60; return h ? h + 'h' + String(r).padStart(2, '0') : r + ' min'; };
+  const N = (v) => (Number(v) || 0).toLocaleString('pt-BR');
+  const dd = dia.split('-').reverse().join('/');
+  const { data: trs } = await supabase.from('tempos_reais').select('maquina_nome,quantidade,tempo_minutos,obs,of_id').eq('data', dia);
+  const op = (trs || []).filter((t) => /^Modo operador/i.test(String(t.obs || '')));
+  const por = {}; const paradas = {};
+  op.forEach((t) => {
+    const m = String(t.maquina_nome || '').trim(); const p = por[m] = por[m] || { n: 0, cx: 0, real: 0, prev: 0, nPrev: 0 };
+    p.n++; p.cx += Number(t.quantidade) || 0; p.real += Number(t.tempo_minutos) || 0;
+    const pv = String(t.obs || '').match(/Previsto:\s*(\d+)/); if (pv) { p.prev += Number(pv[1]); p.nPrev += Number(t.tempo_minutos) || 0; }
+    const pz = String(t.obs || '').match(/Pausas:\s*\d+\s*min\s*\(([^)]*)\)/); if (pz) pz[1].split(';').forEach((it) => { const mm = it.trim().match(/^(.*?)\s+(\d{1,2}):(\d{2})[–-](\d{1,2}):(\d{2})$/); if (!mm) return; const min = (Number(mm[4]) * 60 + Number(mm[5])) - (Number(mm[2]) * 60 + Number(mm[3])); if (min > 0) { const k = m + '|' + mm[1].trim(); paradas[k] = (paradas[k] || 0) + min; } });
+  });
+  const L = ['📋 Resumo do PCP · ' + dd];
+  const ms = Object.keys(por).sort();
+  if (ms.length) {
+    const tot = ms.reduce((a, m) => ({ n: a.n + por[m].n, cx: a.cx + por[m].cx }), { n: 0, cx: 0 });
+    L.push('', '✅ Produzido (Modo Operador): ' + tot.n + ' OF' + (tot.n === 1 ? '' : 's') + ' · ' + N(tot.cx) + ' caixas');
+    ms.forEach((m) => { const p = por[m]; const dif = p.prev ? Math.round((p.nPrev - p.prev) / p.prev * 100) : null; L.push('• ' + m + ': ' + p.n + ' OF · ' + N(p.cx) + ' cx · ' + hm(p.real) + (p.prev ? ' (previsto ' + hm(p.prev) + ', ' + (dif > 0 ? '+' + dif + '% mais lento' : dif < 0 ? Math.abs(dif) + '% mais rápido' : 'no tempo') + ')' : '')); });
+  } else L.push('', 'Nenhuma OF finalizada no Modo Operador hoje.');
+  const pk = Object.keys(paradas).sort((a, b) => paradas[b] - paradas[a]);
+  if (pk.length) { L.push('', '⏸ Paradas:'); pk.slice(0, 8).forEach((k) => { const [m, mot] = k.split('|'); L.push('• ' + m + ' · ' + mot + ': ' + hm(paradas[k])); }); }
+  // atrasadas e o que ficou para amanhã
   try {
+    const abertas = (await _jvOfsAbertasPcp()).filter((o) => !(o.passou_maquina === true || o.passou_maquina === 'true'));
+    const atr = abertas.filter((o) => { const e = String(o.data_entrega || o.ent || '').slice(0, 10); return e && e < dia; });
+    if (atr.length) L.push('', '⚠️ Atrasadas (entrega já passou): ' + atr.length + ' OF' + (atr.length === 1 ? '' : 's') + ' — ex.: ' + atr.slice(0, 5).map((o) => 'OF ' + (o.numero || o.of) + ' (' + String(o.data_entrega || '').slice(8, 10) + '/' + String(o.data_entrega || '').slice(5, 7) + ')').join(', '));
+    const sobra = [];
+    for (const m of _PCP_MAQS7) { const f = (await _jvFilaMaquina(m, dia, abertas)).filter((x) => x.dia && x.dia <= dia); if (f.length) sobra.push(m + ': ' + f.length); }
+    if (sobra.length) L.push('', '➡️ Programadas até hoje que ficaram para amanhã: ' + sobra.join(' · '));
+  } catch (eA) { console.warn('[RESUMO PCP] fila:', eA && eA.message); }
+  return L.join('\n');
+}
+async function _pcpResumoEnviar(dia, forcar) {
+  const chave = 'pcp_resumo_ultimo';
+  const ult = await _jvCfgLer(chave, {});
+  if (!forcar && ult && ult.dia === dia) return null;
+  const texto = await _pcpResumoDia(dia);
+  const { data: us } = await supabase.from('usuarios').select('id,nome,perfil,ativo');
+  const adm = (us || []).filter((u) => u.ativo !== false && /admin/i.test(String(u.perfil || ''))).map((u) => String(u.id));
+  if (adm.length) { const l = await _jvAvisos(); l.push({ id: _jvId(), de_uid: '', de_nome: 'Jarvis · resumo do dia', para: adm, para_nomes: ['Administradores'], texto, em: new Date().toISOString(), ok: {} }); await _jvAvisosGravar(l); }
+  await _jvCfgGravar(chave, { dia, em: new Date().toISOString(), texto });
+  return texto;
+}
+// relógio: todo dia às 18h (horário de Brasília), uma vez só
+setInterval(() => {
+  try {
+    const agora = new Date(Date.now() - 3 * 3600e3), hh = agora.getUTCHours(), mm = agora.getUTCMinutes();
+    if (hh === 18 && mm < 30) _pcpResumoEnviar(agora.toISOString().slice(0, 10), false).catch((e) => console.warn('[RESUMO PCP]', e && e.message));
+  } catch (_) {}
+}, 5 * 60 * 1000);
+app.get('/api/pcp/resumo-dia', authMiddleware, async (req, res) => {
+  try { const dia = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.dia || '')) ? String(req.query.dia) : new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10); return ok(res, { dia, texto: await _pcpResumoDia(dia) }); } catch (e) { return err(res, e); }
+});
+// 10/12: corrige a quantidade produzida de uma OF finalizada no Modo Operador (sessão + Tempos Reais + passagem) — admin
+app.post('/api/operador/corrigir-quantidade', authMiddleware, async (req, res) => {
+  try {
+    if (!_jvPodeConfig(req)) return res.status(403).json({ ok: false, error: 'só administrador' });
     const b = req.body || {}, id = String(b.sessao_id || '').trim(), q = Math.trunc(Number(b.quantidade) || 0);
     if (!id || !(q > 0)) return res.status(400).json({ ok: false, error: 'sessao_id e quantidade são obrigatórios' });
     const { data: s } = await supabase.from('producao_sessoes').select('*').eq('id', id).maybeSingle();
@@ -15146,8 +15204,9 @@ app.post('/api/operador/corrigir-quantidade', authMiddleware, requireAdmin, asyn
   } catch (e) { return err(res, e); }
 });
 // 10/12: acerta a quantidade das passagens feitas pelo Modo Operador com a quantidade PRODUZIDA que o operador informou (admin)
-app.post('/api/operador/corrigir-passagens', authMiddleware, requireAdmin, async (req, res) => {
+app.post('/api/operador/corrigir-passagens', authMiddleware, async (req, res) => {
   try {
+    if (!_jvPodeConfig(req)) return res.status(403).json({ ok: false, error: 'só administrador' });
     const { data: ses, error } = await supabase.from('producao_sessoes').select('of_id,of_numero,maquina,quantidade,fim,status').eq('status', 'finalizada').not('quantidade', 'is', null).order('fim', { ascending: false }).limit(500);
     if (error) throw error;
     const feitos = [];
@@ -37856,6 +37915,8 @@ async function _jvRotaDireta(perg, nn, c, fim) {
   const periodo = () => /\bhoje\b/.test(nn) ? [c.hoje, 'hoje'] : /\bsemana\b/.test(nn) ? [_jlSomaDias(c.hoje, -7), 'nos últimos 7 dias'] : /\bano\b/.test(nn) ? [c.hoje.slice(0, 5) + '01-01', 'neste ano'] : [mesIni, 'neste mês'];
   const locDia = (iso) => { const s = String(iso || ''); if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s; try { return new Date(s).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }); } catch (_) { return s.slice(0, 10); } };
   const temMaqFrase = /\b(imp\s*0?\d|impressora|riscador|rotativa|corte vinco|acabamento|maquina\s+\d)\b/.test(nn);
+  // 10/12: resumo do dia do PCP (o mesmo que chega às 18h)
+  if (/\b(resumo|fechamento|balanco)\s+(do dia|de hoje|da producao de hoje|do pcp)\b/.test(nn) && !/\bontem\b/.test(nn)) { try { return fim(await _pcpResumoDia(c.hoje), { origem: 'direto:resumo_dia' }); } catch (eR) { console.warn('[JARVIS] resumo dia:', eR && eR.message); } }
   // 09/12: tempos (quanto leva para passar) e encaixe de pedidos na programação da máquina
   {
     const ehEncaixe = /\b(da tempo|daria tempo|dara tempo|cabe|caberia|cabem|caberiam|encaix\w*|consegu\w* (fazer|passar|rodar|colocar|encaixar))\b/.test(nn) && (temMaqFrase || /\bmaquina\b/.test(nn)) && /\b(pedidos?|ofs?|ordens|lotes|caixas?|mais)\b/.test(nn) && !/\bof\s*\d/.test(nn);

@@ -76128,7 +76128,14 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
   function n(v) { return (Number(v) || 0).toLocaleString('pt-BR'); }
   // 09/12: anotações de papel guardam cliente e operador nas observações ("Cliente: X · 2 operadores (Nome)")
   function campoObs(obs, re) { var m = String(obs || '').match(re); return m ? m[1].trim() : ''; }
-  var E = { dias: 365, maq: '', ses: [], man: [], abertas: [], tm: null, aba: 'reg', busca: '' };
+  var E = { dias: 365, maq: '', ses: [], man: [], abertas: [], tm: null, aba: 'reg', busca: '', fonte: (function () { try { return localStorage.getItem('dtr_fonte') || 'sis'; } catch (_) { return 'sis'; } })() };
+  // 10/12: só as máquinas de produção que importam aqui
+  var MAQS7 = ['IMP 01', 'IMP 02', 'IMP 03', 'IMP 04', 'IMP 05', 'Riscador', 'CORTE VINCO ROTATIVA'];
+  function ehMaq7(m) { var k = String(m || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim(); return MAQS7.some(function (x) { return x.toUpperCase() === k; }); }
+  // tempo produzindo descontando pausas (sessão aberta)
+  function minAberta(s) { var p = s.pausa || {}, pz = Number(p.pausado_seg) || 0; if (p.pausada_desde) pz += Math.max(0, (Date.now() - new Date(p.pausada_desde).getTime()) / 1000); return Math.max(0, (Date.now() - new Date(s.inicio).getTime()) / 1000 - pz) / 60; }
+  // pausas gravadas: "Almoço 11:44–13:34; Intervalo 15:00–15:15"
+  function pausasDe(txt) { var out = []; var m = String(txt || '').match(/\(([^)]*)\)/); if (!m) return out; m[1].split(';').forEach(function (it) { var x = it.trim().match(/^(.*?)\s+(\d{1,2}):(\d{2})[–-](\d{1,2}):(\d{2})$/); if (!x) return; var min = (Number(x[4]) * 60 + Number(x[5])) - (Number(x[2]) * 60 + Number(x[3])); if (min > 0) out.push({ motivo: x[1].trim(), min: min }); }); return out; }
   function ofDe(id) { var l = []; try { l = (typeof OFs !== 'undefined' && Array.isArray(OFs) && OFs.length) ? OFs : (window.OFs || []); } catch (_) { l = window.OFs || []; } for (var i = 0; i < l.length; i++) if (String(l[i].id) === String(id)) return l[i]; return null; }
   function carregar() {
     var ate = new Date(), de = new Date(); de.setDate(de.getDate() - E.dias + 1);
@@ -76153,6 +76160,8 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     E.man.forEach(function (t) { var su = Number(t.setup_min) || 0, pr = Number(t.producao_min) || 0; var min = Number(t.tempo_minutos || t.total_min) || (su + pr); var q = Number(t.quantidade || t.qtd) || 0; var o = t.of_id ? ofDe(t.of_id) : null; l.push({ fonte: 'Manual', maq: t.maquina_nome || t.maquina || '—', of: t.of_numero || (o && o.of) || '—', cli: campoObs(t.obs, /Cliente:\s*([^·]+)/) || (o ? (o.cliNome || '') : ''), prodN: campoObs(t.obs, /Produto:\s*([^·]+)/) || (o ? (o.descricao || '') : ''), op: campoObs(t.obs, /operador(?:es)?\s*\(([^)]+)\)/i), tipo: t.tipo_caixa || '', setup: su, prod: pr, ini: t.data || t.created_at, fim: null, min: min, qtd: q, prev: Number(campoObs(t.obs, /Previsto:\s*(\d+)/)) || 0, cxh: Number(t.velocidade_cxh) || (q && pr ? Math.round(q / (pr / 60)) : null) }); });
     // 10/12: tempo previsto x real. Sem previsão gravada (registros antigos), estima pela média do tipo/máquina (sem usar a média do próprio produto, que já contém este registro) — marcado com ≈
     l.forEach(function (x) { if (x.prev || !(x.qtd > 0) || typeof window.dsPrevisaoTempo !== 'function') return; try { var pv = window.dsPrevisaoTempo({ id: 'tr-' + Math.random(), descricao: '', produto: '', tipo_caixa: x.tipo, quantidade: x.qtd, qtd: x.qtd }, x.maq); if (pv && pv.min > 0) { x.prev = pv.min; x.prevAprox = true; } } catch (_) {} });
+    l = l.filter(function (x) { return ehMaq7(x.maq); });
+    if (E.fonte === 'sis') l = l.filter(function (x) { return x.fonte !== 'Manual'; }); else if (E.fonte === 'papel') l = l.filter(function (x) { return x.fonte === 'Manual'; });
     if (E.maq) l = l.filter(function (x) { return x.maq === E.maq; });
     var bq = nz(E.busca); if (bq) l = l.filter(function (x) { var t = nz([x.of, x.cli, x.prodN, x.tipo, x.op, x.maq].join(' ')); return bq.split(/\s+/).every(function (k) { return t.indexOf(k) >= 0; }); });
     return l.sort(function (a, b) { return String(b.ini).localeCompare(String(a.ini)); });
@@ -76184,9 +76193,10 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     var r = document.getElementById('ds-tr'); if (!r) return;
     var l = linhas(), maqs = {};
     E.ses.concat([]).forEach(function (s) { maqs[s.maquina] = 1; }); E.man.forEach(function (t) { if (t.maquina_nome) maqs[t.maquina_nome] = 1; }); E.abertas.forEach(function (s) { maqs[s.maquina] = 1; });
-    var sel = r.querySelector('[data-f="maq"]'); var opts = '<option value="">Todas as máquinas</option>' + Object.keys(maqs).sort().map(function (m) { return '<option' + (m === E.maq ? ' selected' : '') + '>' + esc(m) + '</option>'; }).join(''); if (sel.__o !== opts) { sel.__o = opts; sel.innerHTML = opts; }
+    var sel = r.querySelector('[data-f="maq"]'); var opts = '<option value="">Todas as máquinas</option>' + Object.keys(maqs).filter(ehMaq7).sort().map(function (m) { return '<option' + (m === E.maq ? ' selected' : '') + '>' + esc(m) + '</option>'; }).join(''); if (sel.__o !== opts) { sel.__o = opts; sel.innerHTML = opts; }
+    var fz = r.querySelector('.dtr-fontes'); if (fz) fz.innerHTML = 'Registros: ' + [['sis', '📱 Modo Operador (sistema)'], ['papel', '📝 Anotações de papel (antigas)'], ['todos', 'Todos']].map(function (x) { return '<button type="button" data-fonte="' + x[0] + '" class="' + (E.fonte === x[0] ? 'on' : '') + '">' + x[1] + '</button>'; }).join('');
     // agora
-    r.querySelector('.dtr-agora').innerHTML = E.abertas.length ? '<h2>🟢 Produzindo agora</h2><div class="dtr-ag">' + E.abertas.map(function (s) { var o = ofDe(s.of_id); return '<div class="dtr-ag-c"><b>' + esc(s.maquina) + '</b><span>OF ' + esc(s.of_numero || (o && o.of) || '') + (o ? ' · ' + esc(o.cliNome || o.cliente || '') : '') + '</span><span>' + esc(s.operador || '') + '</span><em data-ini="' + esc(s.inicio) + '">' + hm((Date.now() - new Date(s.inicio)) / 60000) + '</em></div>'; }).join('') + '</div>' : '';
+    r.querySelector('.dtr-agora').innerHTML = E.abertas.length ? '<h2>🟢 Produzindo agora</h2><div class="dtr-ag">' + E.abertas.map(function (s) { var o = ofDe(s.of_id), pz = s.pausa && s.pausa.pausada_desde; return '<div class="dtr-ag-c' + (pz ? ' pz' : '') + '"><b>' + esc(s.maquina) + '</b><span>OF ' + esc(s.of_numero || (o && o.of) || '') + (o ? ' · ' + esc(o.cliNome || o.cliente || '') : '') + '</span><span>' + esc(s.operador || '') + '</span>' + (pz ? '<i class="dtr-pz">⏸ Pausada · ' + esc(s.pausa.motivo || 'Pausa') + ' desde ' + new Date(s.pausa.pausada_desde).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + '</i>' : '') + '<em data-sid="' + esc(s.id) + '">' + hm(minAberta(s)) + '</em></div>'; }).join('') + '</div>' : '';
     // resumo por máquina
     var por = {}; l.forEach(function (x) { var p = por[x.maq] = por[x.maq] || { n: 0, min: 0, qtd: 0, vel: [] }; p.n++; p.min += x.min; p.qtd += x.qtd; if (x.cxh) p.vel.push(x.cxh); });
     var ks = Object.keys(por).sort();
@@ -76200,6 +76210,23 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       var pp = porProduto();
       box.innerHTML = pp.length ? '<table class="dtr-tab dtr-pp" data-no-mobile-cards="1"><thead><tr><th>Produto</th><th>Média por máquina <small>(caixas/hora, do início ao fim · nº de vezes)</small></th></tr></thead><tbody>' + pp.map(function (g) { return '<tr><td><b>' + esc(g.p) + '</b><small>' + g.n + ' medição' + (g.n > 1 ? 'ões' : '') + '</small></td><td><div class="dtr-chips">' + g.l.map(function (x, i) { return '<span class="dtr-chip' + (i === 0 && g.l.length > 1 ? ' best' : '') + '">' + (i === 0 && g.l.length > 1 ? '🏁 ' : '') + '<b>' + esc(x.maquina) + '</b> ' + n(x.media_cx_hora) + ' cx/h · ' + x.producoes + '× · ~' + hm(x.media_minutos) + '</span>'; }).join('') + '</div></td></tr>'; }).join('') + '</tbody></table>'
         : '<div class="dtr-vazio"><b>Nenhum produto com tempo medido' + (E.busca ? ' com “' + esc(E.busca) + '”' : '') + '.</b><span>Cada OF finalizada no Modo Operador salva o tempo no produto dela.</span></div>';
+    } else if (E.aba === 'par') {
+      // 10/12: PARADAS — quanto tempo cada máquina ficou parada e por quê, e quanto da jornada foi produção (só Modo Operador)
+      var dias = {}, pm = {};
+      l.filter(function (x) { return x.fonte !== 'Manual'; }).forEach(function (x) { var g = pm[x.maq] = pm[x.maq] || { prod: 0, par: 0, mot: {}, dias: {} }; g.prod += x.min; g.dias[String(x.ini).slice(0, 10)] = 1; pausasDe(x.pz).forEach(function (p) { g.par += p.min; g.mot[p.motivo] = (g.mot[p.motivo] || 0) + p.min; }); });
+      E.abertas.forEach(function (s) { if (!ehMaq7(s.maquina) || (E.maq && s.maquina !== E.maq)) return; var g = pm[s.maquina] = pm[s.maquina] || { prod: 0, par: 0, mot: {}, dias: {} }; g.dias[String(s.inicio).slice(0, 10)] = 1; g.prod += minAberta(s); (s.pausa && s.pausa.pausas || []).forEach(function (p) { var mm = (new Date(p.fim) - new Date(p.ini)) / 60000; if (mm >= 1) { g.par += mm; g.mot[p.motivo || 'Pausa'] = (g.mot[p.motivo || 'Pausa'] || 0) + mm; } }); if (s.pausa && s.pausa.pausada_desde) { var mm2 = (Date.now() - new Date(s.pausa.pausada_desde)) / 60000; g.par += mm2; g.mot[s.pausa.motivo || 'Pausa'] = (g.mot[s.pausa.motivo || 'Pausa'] || 0) + mm2; } });
+      var JOR = 480, ksP = Object.keys(pm).sort();
+      box.innerHTML = '<p class="dtr-apr-p">Só o que foi registrado no Modo Operador. Jornada = 8 h por dia em que a máquina teve OF. <b>Sem OF iniciada</b> = jornada − produção − paradas (máquina sem nada rodando no sistema).</p>'
+        + (ksP.length ? '<table class="dtr-tab" data-no-mobile-cards="1"><thead><tr><th>Máquina</th><th class="r">Dias</th><th class="r">Produzindo</th><th class="r">Parada</th><th>Motivos das paradas</th><th class="r">Sem OF iniciada</th><th class="r">% da jornada produzindo</th></tr></thead><tbody>' + ksP.map(function (m) { var g = pm[m], nd = Object.keys(g.dias).length, jor = nd * JOR, sem = Math.max(0, jor - g.prod - g.par), pc = jor ? Math.round(g.prod / jor * 100) : 0; var mot = Object.keys(g.mot).sort(function (a, b) { return g.mot[b] - g.mot[a]; }); return '<tr><td><b>' + esc(m) + '</b></td><td class="r">' + nd + '</td><td class="r">' + hm(g.prod) + '</td><td class="r">' + (g.par ? hm(g.par) : '—') + '</td><td>' + (mot.length ? mot.map(function (k) { return '<span class="dtr-chip">' + esc(k) + ' ' + hm(g.mot[k]) + '</span>'; }).join(' ') : '<span style="opacity:.6">nenhuma pausa registrada</span>') + '</td><td class="r">' + hm(sem) + '</td><td class="r"><b style="color:' + (pc >= 70 ? '#16a34a' : pc >= 45 ? '#f59e0b' : '#dc2626') + '">' + pc + '%</b></td></tr>'; }).join('') + '</tbody></table>' : '<div class="dtr-vazio"><b>Sem registros do Modo Operador neste período.</b></div>');
+    } else if (E.aba === 'ope') {
+      // 10/12: COMPARATIVO DE OPERADORES por máquina — velocidade (cx/h) e quanto ficam do tempo previsto (compara tipos de caixa diferentes de forma justa)
+      var po = {};
+      l.forEach(function (x) { if (!x.op || !(x.min > 0)) return; var k = x.maq + '|' + x.op; var g = po[k] = po[k] || { maq: x.maq, op: x.op, n: 0, cx: 0, min: 0, prev: 0, real: 0 }; g.n++; g.cx += x.qtd || 0; g.min += x.min; if (x.prev) { g.prev += x.prev; g.real += x.min; } });
+      var pm2 = {}; Object.keys(po).forEach(function (k) { var g = po[k]; (pm2[g.maq] = pm2[g.maq] || []).push(g); });
+      var ksO = Object.keys(pm2).sort();
+      box.innerHTML = '<p class="dtr-apr-p"><b>Ritmo</b> = tempo real ÷ tempo previsto para o mesmo pedido (100% = no previsto; abaixo de 100% = mais rápido). É a medida mais justa, porque o previsto já leva em conta o tipo de caixa e a quantidade. Com menos de 3 medições o resultado ainda é fraco. ' + (E.fonte === 'sis' ? 'Mostrando só o Modo Operador — troque para "Todos" para incluir as anotações de papel.' : '') + '</p>'
+        + (ksO.length ? ksO.map(function (m) { var arr = pm2[m].map(function (g) { g.ritmo = g.prev ? Math.round(g.real / g.prev * 100) : null; g.cxh = g.min ? Math.round(g.cx / (g.min / 60)) : 0; return g; }).sort(function (a, b) { return (a.ritmo == null ? 9999 : a.ritmo) - (b.ritmo == null ? 9999 : b.ritmo); }); var melhor = arr.filter(function (g) { return g.ritmo != null && g.n >= 3; })[0];
+          return '<h3 class="dtr-sh">' + esc(m) + '</h3><table class="dtr-tab" data-no-mobile-cards="1"><thead><tr><th>Operador(es)</th><th class="r">OFs</th><th class="r">Caixas</th><th class="r">Tempo</th><th class="r">cx/h</th><th class="r">Ritmo</th></tr></thead><tbody>' + arr.map(function (g) { return '<tr><td><b>' + (melhor === g ? '🏆 ' : '') + esc(g.op) + '</b>' + (g.n < 3 ? '<small>poucas medições</small>' : '') + '</td><td class="r">' + g.n + '</td><td class="r">' + n(g.cx) + '</td><td class="r">' + hm(g.min) + '</td><td class="r">' + (g.cxh ? n(g.cxh) : '—') + '</td><td class="r">' + (g.ritmo == null ? '—' : '<span class="dtr-dif ' + (g.ritmo <= 100 ? 'ok' : 'ruim') + '">' + g.ritmo + '%</span>') + '</td></tr>'; }).join('') + '</tbody></table>'; }).join('') : '<div class="dtr-vazio"><b>Sem registros com operador neste período.</b></div>');
     } else if (E.aba === 'apr') {
       // 10/12: como as médias mudaram com as medições novas (últimos 7 dias) — o sistema reaprende sozinho a cada OF finalizada
       var ev = (window.dsTemposLista ? window.dsTemposLista() : {}).ev;
@@ -76234,12 +76261,13 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     r.innerHTML = '<header class="dtr-head"><div><h1>Tempos Reais</h1><p>Cada OF finalizada no Modo Operador salva o tempo no produto e na máquina. As médias dão a previsão dos próximos pedidos.</p></div>'
       + '<div class="dtr-f"><input type="search" data-f="busca" placeholder="Buscar OF, cliente, produto…" autocomplete="off"><select data-f="dias"><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="90">Últimos 90 dias</option><option value="365" selected>Último ano</option></select><select data-f="maq"></select><button type="button" data-a="excel">📥 Excel</button><button type="button" class="dtr-pri" data-a="operador">⏱️ Modo Operador</button></div></header>'
       + '<section class="dtr-agora"></section><section class="dtr-maqs"></section>'
-      + '<nav class="dtr-tabs"><button type="button" data-tab="reg" class="on">Registros</button><button type="button" data-tab="prod">Por produto</button><button type="button" data-tab="sug">💡 Sugestões de máquina</button><button type="button" data-tab="apr">📈 Aprendizado</button></nav><section class="dtr-lista"></section>';
+      + '<nav class="dtr-tabs"><button type="button" data-tab="reg" class="on">Registros</button><button type="button" data-tab="prod">Por produto</button><button type="button" data-tab="sug">💡 Sugestões de máquina</button><button type="button" data-tab="apr">📈 Aprendizado</button><button type="button" data-tab="par">⏸ Paradas</button><button type="button" data-tab="ope">👷 Operadores</button></nav><div class="dtr-fontes"></div><section class="dtr-lista"></section>';
     p.insertBefore(r, p.firstChild);
     r.addEventListener('change', function (e) { var f = e.target.getAttribute('data-f'); if (f === 'dias') { E.dias = Number(e.target.value) || 30; carregar(); } if (f === 'maq') { E.maq = e.target.value; render(); } });
     r.addEventListener('input', function (e) { if (e.target.getAttribute('data-f') !== 'busca') return; clearTimeout(E.tb); var v = e.target.value; E.tb = setTimeout(function () { E.busca = v; render(); }, 200); });
     r.addEventListener('click', function (e) {
       var t = e.target.closest('[data-tab]'); if (t) { E.aba = t.getAttribute('data-tab'); return render(); }
+      var fo = e.target.closest('[data-fonte]'); if (fo) { E.fonte = fo.getAttribute('data-fonte'); try { localStorage.setItem('dtr_fonte', E.fonte); } catch (_) {} return render(); }
       var mc = e.target.closest('[data-maqc]'); if (mc) { var mm = mc.getAttribute('data-maqc'); E.maq = E.maq === mm ? '' : mm; var se = r.querySelector('[data-f="maq"]'); if (se) se.value = E.maq; return render(); }
       var mv = e.target.closest('[data-mov]'); if (mv) {
         var it = (r.__sg || [])[Number(mv.getAttribute('data-mov'))]; if (!it) return;
@@ -76257,7 +76285,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     var on = p.classList.contains('active') || p.offsetParent !== null;
     if (on && !p.querySelector('#ds-tr')) montar(p);
     if (on && !antes) carregar();
-    if (on) document.querySelectorAll('#ds-tr [data-ini]').forEach(function (e) { e.textContent = hm((Date.now() - new Date(e.getAttribute('data-ini'))) / 60000); });
+    if (on) document.querySelectorAll('#ds-tr [data-sid]').forEach(function (e) { var s = E.abertas.find(function (z) { return String(z.id) === e.getAttribute('data-sid'); }); if (s) e.textContent = hm(minAberta(s)); });
     antes = on;
   }, 1000);
   setInterval(function () { if (antes && !document.hidden) carregar(); }, 30000);
@@ -76270,6 +76298,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       + '.dtr-maqs{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;margin:16px 0}.dtr-mc{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:3px}.dtr-v{font-size:24px;font-weight:800;color:var(--accent)}.dtr-v small{font-size:13px;color:var(--text2);font-weight:600}.dtr-mc span{font-size:12px;color:var(--text2)}'
       + '.dtr-lista{background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:auto}.dtr-tab{width:100%;border-collapse:collapse;font-size:13px}.dtr-tab th{text-align:left;font-size:11.5px;text-transform:uppercase;color:var(--text3);padding:10px 12px;border-bottom:1px solid var(--border);white-space:nowrap}.dtr-tab td{padding:9px 12px;border-bottom:1px solid var(--border);white-space:nowrap}.dtr-tab .r{text-align:right}'
       + '.dtr-src{font-size:11px;font-weight:700;border-radius:99px;padding:1px 8px;background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent)}.dtr-src.m{background:var(--s3);color:var(--text2)}'
+      + '.dtr-fontes{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 10px;font-size:12.5px;color:var(--text3)}.dtr-fontes button{border:1px solid var(--b2);background:transparent;color:var(--text2);border-radius:99px;padding:5px 12px;font:inherit;font-size:12.5px;cursor:pointer}.dtr-fontes button.on{border-color:var(--accent);color:var(--accent);font-weight:700}.dtr-ag-c.pz{border-color:#f59e0b!important;background:rgba(245,158,11,.1)!important}.dtr-pz{display:block;font-style:normal;font-size:12px;font-weight:700;color:#f59e0b;margin-top:2px}.dtr-ag-c.pz em{color:#f59e0b!important}'
       + '.dtr-apr-p{margin:12px 14px;font-size:13.5px;color:var(--text2)}'
       + '.dtr-dif{font-weight:700}.dtr-dif.ok{color:#16a34a}.dtr-dif.ruim{color:#dc2626}.dtr-dif small{display:inline!important;margin-left:4px;font-weight:600;opacity:.8}'
       + '.dtr-f input[type=search]{height:38px;border-radius:9px;border:1px solid var(--b2);background:var(--surface);color:var(--text);font:inherit;font-size:13.5px;padding:0 12px;min-width:230px}'
@@ -91617,4 +91646,54 @@ window.__DS_PATCH_FIM = true;
     try { if (typeof window.dsAbrirOperador === 'function') window.dsAbrirOperador(); } catch (_) {}
   }
   setInterval(garantir, 1200); setTimeout(garantir, 400);
+})();
+
+/* ===== RELATÓRIO: CUSTO REAL POR OF (tempo de máquina) — 10/12/2026 =====
+ * Minutos medidos no Modo Operador (do início ao fim, com setup, sem as pausas) × custo da hora de cada máquina.
+ * O custo/hora de cada máquina é informado pelo administrador aqui mesmo (fica em configurações, não no código).
+ * É só o custo de MÁQUINA (mão de obra + máquina): papel, tinta e frete não entram. */
+(function () {
+  if (window.dsRelCustoOf) return;
+  var MAQS = ['IMP 01', 'IMP 02', 'IMP 03', 'IMP 04', 'IMP 05', 'Riscador', 'CORTE VINCO ROTATIVA'];
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function tk() { try { return localStorage.getItem('token') || ''; } catch (_) { return ''; } }
+  function get(u) { return fetch((window.API_BASE || '') + u, { headers: { Authorization: 'Bearer ' + tk() } }).then(function (r) { return r.json(); }).then(function (j) { return j && j.data !== undefined ? j.data : j; }); }
+  function brl(v) { return (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); }
+  function hm(m) { m = Math.round(Number(m) || 0); var h = Math.floor(m / 60), r = m % 60; return h ? h + 'h' + String(r).padStart(2, '0') : r + ' min'; }
+  function n(v) { return (Number(v) || 0).toLocaleString('pt-BR'); }
+  function ofs() { try { return (typeof OFs !== 'undefined' && Array.isArray(OFs) && OFs.length) ? OFs : (window.OFs || []); } catch (_) { return window.OFs || []; } }
+  function valorOf(o) { if (!o) return 0; var v = Number(o.valor_total || o.valor || o.vl_total || 0); if (v > 0) return v; var u = Number(o.vl || o.valor_unitario || o.preco || 0), q = Number(o.qtd || o.quantidade || 0); return u > 0 && q > 0 ? u * q : 0; }
+  function hoje() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  window.dsRelCustoOf = function (wrap, de, ate) {
+    de = de || '2026-01-01'; ate = ate || hoje();
+    wrap.innerHTML = '<div class="sbox"><div class="sbox-h">💰 Custo Real por OF (tempo de máquina)</div><div class="sbox-b" id="rco-b">Carregando…</div></div>';
+    Promise.all([get('/api/operador/historico?de=' + de + '&ate=' + ate), get('/api/configuracoes/pcp_custo_hora_maquina').catch(function () { return null; })]).then(function (r) {
+      var ses = ((r[0] && r[0].sessoes) || []).filter(function (s) { return s.status === 'finalizada' && Number(s.minutos) > 0 && !String(s.of_id || '').startsWith('amostra:'); });
+      var cfg = r[1] && r[1].valor !== undefined ? r[1].valor : r[1]; if (typeof cfg === 'string') { try { cfg = JSON.parse(cfg); } catch (_) { cfg = {}; } } cfg = cfg && typeof cfg === 'object' ? cfg : {};
+      var b = document.getElementById('rco-b'); if (!b) return;
+      var falta = MAQS.filter(function (m) { return !(Number(cfg[m]) > 0); });
+      var idx = {}; ofs().forEach(function (o) { idx[String(o.id)] = o; });
+      var porOf = {};
+      ses.forEach(function (s) { var k = String(s.of_id); var g = porOf[k] = porOf[k] || { of: s.of_numero, cli: s.cliente_nome || '', prod: s.produto || '', o: idx[k], min: 0, custo: 0, maqs: {}, semCusto: false }; var ch = Number(cfg[s.maquina]) || 0; g.min += Number(s.minutos); g.custo += ch * Number(s.minutos) / 60; if (!ch) g.semCusto = true; g.maqs[s.maquina] = (g.maqs[s.maquina] || 0) + Number(s.minutos); if (!g.cli && g.o) g.cli = g.o.cliNome || ''; if (!g.prod && g.o) g.prod = g.o.descricao || ''; });
+      var lista = Object.keys(porOf).map(function (k) { var g = porOf[k]; g.valor = valorOf(g.o); g.qtd = g.o ? Number(g.o.qtd || g.o.quantidade || 0) : 0; g.pct = g.valor > 0 && g.custo > 0 ? g.custo / g.valor * 100 : null; return g; }).sort(function (a, b2) { return (b2.pct || 0) - (a.pct || 0); });
+      var agrupa = function (campo) { var m = {}; lista.forEach(function (g) { var k = g[campo] || '—'; var x = m[k] = m[k] || { k: k, n: 0, valor: 0, custo: 0, min: 0 }; x.n++; x.valor += g.valor; x.custo += g.custo; x.min += g.min; }); return Object.keys(m).map(function (k) { var x = m[k]; x.pct = x.valor > 0 && x.custo > 0 ? x.custo / x.valor * 100 : null; return x; }).sort(function (a, b2) { return (b2.pct || 0) - (a.pct || 0); }); };
+      var cor = function (p) { return p == null ? '' : p >= 30 ? 'color:#ef4444;font-weight:700' : p >= 15 ? 'color:#f59e0b;font-weight:700' : 'color:#16a34a;font-weight:700'; };
+      var pctTxt = function (p) { return p == null ? '—' : Math.round(p) + '%'; };
+      var cfgHtml = '<details' + (falta.length ? ' open' : '') + ' style="margin-bottom:14px"><summary style="cursor:pointer;font-weight:700">⚙ Custo da hora de cada máquina' + (falta.length ? ' — <span style="color:#f59e0b">falta preencher ' + falta.length + '</span>' : '') + '</summary><p style="font-size:12.5px;opacity:.8;margin:6px 0">Quanto custa 1 hora da máquina rodando (operadores + energia + máquina). Sem esse valor o relatório mostra só o tempo. Só o administrador salva.</p><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px">' + MAQS.map(function (m) { return '<label style="display:flex;flex-direction:column;font-size:12px;gap:3px">' + esc(m) + '<input type="number" min="0" step="0.01" data-rco-m="' + esc(m) + '" value="' + (Number(cfg[m]) > 0 ? Number(cfg[m]) : '') + '" placeholder="R$ / hora" class="input-dark"></label>'; }).join('') + '</div><button type="button" class="btn btn-accent btn-sm" data-rco-salvar style="margin-top:8px">Salvar custos</button> <span data-rco-st style="font-size:12px"></span></details>';
+      var tabG = function (titulo, arr) { return '<h4 style="margin:16px 0 6px">' + titulo + '</h4><div style="overflow:auto"><table class="tbl" style="width:100%"><thead><tr><th>' + (titulo.indexOf('cliente') >= 0 ? 'Cliente' : 'Produto') + '</th><th style="text-align:right">OFs</th><th style="text-align:right">Tempo de máquina</th><th style="text-align:right">Valor vendido</th><th style="text-align:right">Custo de máquina</th><th style="text-align:right">% do valor</th></tr></thead><tbody>' + arr.slice(0, 40).map(function (x) { return '<tr><td>' + esc(x.k) + '</td><td style="text-align:right">' + x.n + '</td><td style="text-align:right">' + hm(x.min) + '</td><td style="text-align:right">' + (x.valor ? brl(x.valor) : '—') + '</td><td style="text-align:right">' + (x.custo ? brl(x.custo) : '—') + '</td><td style="text-align:right;' + cor(x.pct) + '">' + pctTxt(x.pct) + '</td></tr>'; }).join('') + '</tbody></table></div>'; };
+      b.innerHTML = cfgHtml
+        + '<p style="font-size:12.5px;opacity:.8;margin:0 0 8px">Período ' + de.split('-').reverse().join('/') + ' a ' + ate.split('-').reverse().join('/') + ' · ' + lista.length + ' OFs medidas no Modo Operador. É só o custo de <b>máquina</b> (papel, tinta e frete não entram). Em vermelho: o tempo de máquina come 30% ou mais do valor do pedido.</p>'
+        + (lista.length ? '<div style="overflow:auto"><table class="tbl" style="width:100%"><thead><tr><th>OF</th><th>Cliente</th><th>Produto</th><th style="text-align:right">Caixas</th><th>Máquinas</th><th style="text-align:right">Tempo</th><th style="text-align:right">Valor</th><th style="text-align:right">Custo de máquina</th><th style="text-align:right">Custo/caixa</th><th style="text-align:right">% do valor</th></tr></thead><tbody>'
+          + lista.map(function (g) { return '<tr><td><b>' + esc(g.of) + '</b></td><td>' + esc(g.cli) + '</td><td>' + esc(g.prod) + '</td><td style="text-align:right">' + (g.qtd ? n(g.qtd) : '—') + '</td><td style="font-size:12px">' + Object.keys(g.maqs).map(function (m) { return esc(m) + ' ' + hm(g.maqs[m]); }).join(' · ') + '</td><td style="text-align:right">' + hm(g.min) + '</td><td style="text-align:right">' + (g.valor ? brl(g.valor) : '—') + '</td><td style="text-align:right">' + (g.custo ? brl(g.custo) + (g.semCusto ? ' *' : '') : '—') + '</td><td style="text-align:right">' + (g.custo && g.qtd ? brl(g.custo / g.qtd) : '—') + '</td><td style="text-align:right;' + cor(g.pct) + '">' + pctTxt(g.pct) + '</td></tr>'; }).join('') + '</tbody></table></div>'
+          + (lista.some(function (g) { return g.semCusto; }) ? '<p style="font-size:12px;opacity:.75">* alguma máquina dessa OF ainda está sem custo/hora preenchido.</p>' : '')
+          + tabG('Por cliente', agrupa('cli')) + tabG('Por produto', agrupa('prod'))
+          : '<p>Nenhuma OF medida no Modo Operador neste período.</p>');
+      var bs = b.querySelector('[data-rco-salvar]');
+      if (bs) bs.onclick = function () {
+        var v = {}; b.querySelectorAll('[data-rco-m]').forEach(function (i) { var x = Number(i.value); if (x > 0) v[i.getAttribute('data-rco-m')] = Math.round(x * 100) / 100; });
+        var st = b.querySelector('[data-rco-st]'); st.textContent = 'Salvando…';
+        fetch((window.API_BASE || '') + '/api/configuracoes/pcp_custo_hora_maquina', { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tk() }, body: JSON.stringify({ valor: v }) }).then(function (r) { return r.json(); }).then(function (j) { if (j && j.ok === false) throw new Error(j.error || 'erro'); window.dsRelCustoOf(wrap, de, ate); }).catch(function (e) { st.textContent = 'Não salvou: ' + e.message + ' (só o administrador pode salvar)'; });
+      };
+    }).catch(function (e) { var b = document.getElementById('rco-b'); if (b) b.textContent = 'Não consegui carregar: ' + e.message; });
+  };
 })();
