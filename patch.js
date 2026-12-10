@@ -73563,7 +73563,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
   function abrirOperador() {
     E.opAberto = true;
     if (!op) { op = document.createElement('div'); op.id = 'ds-operador'; document.body.appendChild(op); op.addEventListener('click', cliqueOp); }
-    op.hidden = false; document.body.classList.add('ds-op-aberto');
+    op.hidden = false; document.body.classList.add('ds-op-aberto'); op.classList.toggle('op-claro', opClaro());
     carregarApoio(true).then(renderOp); renderOp();
     if (!relogio) relogio = setInterval(tick, 1000);
   }
@@ -73586,6 +73586,8 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
   function opChips(m) { var t = opNomes(m); if (!t.length) return ''; var s = opSel(m); return '<div class="op-quem"><span>Operadores:</span>' + t.map(function (x) { return '<button type="button" class="op-chip' + (s.indexOf(x) >= 0 ? ' on' : '') + '" data-o="opchip" data-n="' + esc(x) + '">' + (s.indexOf(x) >= 0 ? '✓ ' : '') + esc(x) + '</button>'; }).join('') + '</div>'; }
   function tipoOp(o) { var t = ''; try { t = (typeof window.dsTipoEstimado === 'function' && window.dsTipoEstimado(o)) || ''; } catch (_) {} return String(t || (o && o.tipo_caixa) || '').trim(); }
   function linhaTP(o) { var t = tipoOp(o), p = prodOf(o); return '<div class="op-tp">' + (t ? '<span><small>Tipo</small><b>' + esc(t) + '</b></span>' : '') + (p ? '<span><small>Produto</small><b>' + esc(p) + '</b></span>' : '') + '</div>'; }
+  // 10/12: tema claro/escuro só do Modo Operador (fica salvo neste aparelho)
+  function opClaro() { try { return localStorage.getItem('ds_op_tema') === 'claro'; } catch (_) { return false; } }
   function tick() { if (!op || op.hidden) return; op.querySelectorAll('[data-relogio]').forEach(function (el) { var s = E.sessoes.find(function (z) { return z.id === el.getAttribute('data-relogio'); }); if (s) el.textContent = decorrido(s); }); }
   function renderOp() {
     if (!op) return;
@@ -73626,7 +73628,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
         return '<section class="op-atual op-livre op-prox-box">' + fim + '<span class="op-rot">Próxima da fila</span><div class="op-of">OF ' + esc(numOf(px)) + (urg(px) ? ' <span class="dom-tag t-red">Urgente</span>' : '') + '</div><div class="op-cli">' + esc(cliOf(px)) + '</div>' + linhaTP(px) + '<div class="op-prod"><b>' + qtdOf(px).toLocaleString('pt-BR') + ' caixas</b> · previsto ' + fmtMin(minutosPrevistos(px, m)) + '</div>'
           + '<div class="op-botoes"><button type="button" class="op-btn op-fin op-ini-prox" data-o="iniciar" data-id="' + esc(px.id) + '">▶ Iniciar OF ' + esc(numOf(px)) + '</button></div><div class="op-info">ou escolha outra OF na lista abaixo</div></section>';
       })();
-    op.innerHTML = '<div class="op-caixa"><header class="op-head"><div><h1>' + esc(m) + '</h1><p>Modo Operador</p></div><div class="op-head-b"><button type="button" class="op-fechar" data-o="trocar">Trocar máquina</button><button type="button" class="op-fechar" data-o="sair">Sair</button></div></header>'
+    op.innerHTML = '<div class="op-caixa"><header class="op-head"><div><h1>' + esc(m) + '</h1><p>Modo Operador</p></div><div class="op-head-b"><button type="button" class="op-fechar" data-o="tema" title="Trocar cor da tela">' + (opClaro() ? '🌙 Escuro' : '☀️ Claro') + '</button><button type="button" class="op-fechar" data-o="trocar">Trocar máquina</button><button type="button" class="op-fechar" data-o="sair">Sair</button></div></header>'
       + bloco
       + '<label class="op-busca"><span>🔎</span><input type="search" data-op-busca placeholder="Buscar OF, cliente ou produto…" value="' + esc(E.opBusca || '') + '" autocomplete="off">' + (bq ? '<button type="button" class="op-fechar" data-o="limparbusca">Limpar</button>' : '') + '</label>'
       + '<h2 class="op-h2">' + (bq ? 'Encontradas nesta máquina' : (E.opTodos ? 'Fila completa' : 'Para fazer hoje · ' + fmtData(alvoOp))) + ' <small>' + fila.length + ' OFs</small> <button type="button" class="op-fechar" data-o="optodos" style="margin-left:8px;font-size:13px">' + (E.opTodos ? 'Só hoje' : 'Ver próximos dias' + (restam ? ' (+' + restam + ')' : '')) + '</button></h2><ol class="op-fila">'
@@ -73668,6 +73670,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     var a = b.getAttribute('data-o');
     if (a === 'sair') return fecharOperador();
     if (a === 'optodos') { E.opTodos = !E.opTodos; return renderOp(); }
+    if (a === 'tema') { var cl = !opClaro(); try { localStorage.setItem('ds_op_tema', cl ? 'claro' : 'escuro'); } catch (_) {} op.classList.toggle('op-claro', cl); return renderOp(); }
     if (a === 'opchip') { var nm = b.getAttribute('data-n'), sl = opSel(E.opMaq); sl = sl.indexOf(nm) >= 0 ? sl.filter(function (x) { return x !== nm; }) : sl.concat([nm]); try { localStorage.setItem('ds_op_sel_' + norm(E.opMaq), JSON.stringify(sl)); } catch (_) {} return renderOp(); }
     if (a === 'limparbusca') { E.opBusca = ''; return renderOp(); }
     if (a === 'trocar') { E.opMaq = ''; try { localStorage.removeItem('ds_operador_maq'); } catch (_) {} return renderOp(); }
@@ -91508,7 +91511,7 @@ window.__DS_PATCH_FIM = true;
 (function () { // 07/12: Modo Operador — busca e urgente em vermelho
   if (document.getElementById('op-extra-css')) return;
   var st = document.createElement('style'); st.id = 'op-extra-css';
-  st.textContent = '.op-busca{display:flex;align-items:center;gap:8px;margin:14px 0 4px;padding:0 12px;border:1px solid var(--border,#334155);border-radius:12px;background:var(--s1,#0f172a)}.op-busca input{flex:1;border:0;background:transparent;color:inherit;font-size:16px;padding:12px 0;outline:none}'
+  st.textContent = '.op-busca{display:flex;align-items:center;gap:10px;margin:16px 0 8px;padding:0 16px;border:2px solid var(--accent,#3b82f6);border-radius:14px;background:var(--surface,#16181d);box-shadow:0 0 0 4px rgba(59,130,246,.14)}.op-busca:focus-within{box-shadow:0 0 0 5px rgba(59,130,246,.3)}.op-busca input{flex:1;border:0!important;background:transparent!important;box-shadow:none!important;color:inherit;font-size:19px;font-weight:600;padding:15px 0!important;outline:none;min-width:0}.op-busca input::placeholder{color:var(--text2);font-weight:500}#ds-operador.op-claro{--bg:#f3f4f6;--surface:#ffffff;--s1:#ffffff;--s2:#f1f5f9;--s3:#e5e7eb;--text:#0f172a;--text2:#475569;--text3:#64748b;--border:#d4d8de;--b2:#c3c9d2;background:#f3f4f6;color:#0f172a;color-scheme:light}'
     + '.op-fila li.op-urg{background:#dc2626!important;border-color:#b91c1c!important;color:#fff!important}.op-fila li.op-urg *{color:#fff!important}.op-fila li.op-urg .dom-tag{background:#fff!important;color:#b91c1c!important;font-weight:800}.op-fila li.op-urg .op-ini{background:#fff!important;color:#b91c1c!important;font-weight:800}'
     + '.op-outras li{opacity:.85}';
   document.head.appendChild(st);
