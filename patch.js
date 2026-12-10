@@ -73195,11 +73195,16 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
   function listaVisivel(G) {
     var l = [];
     if (E.soProd) { G.ord.forEach(function (m) { G.g[m].forEach(function (o) { if (emProducao(o)) l.push({ o: o, m: m }); }); }); return l; }
-    if (E.todas) G.ord.forEach(function (m) { G.g[m].forEach(function (o) { l.push({ o: o, m: m }); }); });
-    else (G.g[E.maq] || []).forEach(function (o) { l.push({ o: o, m: E.maq }); });
-    if (E.dia) l = l.filter(function (x) { return diaDe(x.o) === E.dia; });
+    // 10/12: a busca procura em TODAS as máquinas (antes só na máquina selecionada — a OF de outra máquina "não aparecia")
     var q = norm(E.busca || '');
-    if (q) l = l.filter(function (x) { return norm(numOf(x.o) + ' ' + cliOf(x.o) + ' ' + prodOf(x.o) + ' ' + x.m).indexOf(q) >= 0; });
+    if (E.todas || q) G.ord.forEach(function (m) { G.g[m].forEach(function (o) { l.push({ o: o, m: m }); }); });
+    else (G.g[E.maq] || []).forEach(function (o) { l.push({ o: o, m: E.maq }); });
+    if (E.dia && !q) l = l.filter(function (x) { return diaDe(x.o) === E.dia; });
+    if (q) {
+      var toks = q.split(/\s+/).filter(Boolean), soNum = /^\d+$/.test(q);
+      l = l.filter(function (x) { var n = norm(numOf(x.o)); if (soNum) return n.indexOf(q) === 0 || norm(x.o.pedido || '').indexOf(q) === 0; var t = norm(numOf(x.o) + ' ' + cliOf(x.o) + ' ' + prodOf(x.o) + ' ' + x.m + ' ' + (x.o.pedido || '')); return toks.every(function (k) { return t.indexOf(k) >= 0; }); });
+      if (soNum) l.sort(function (a2, b2) { return (norm(numOf(a2.o)) === q ? 0 : 1) - (norm(numOf(b2.o)) === q ? 0 : 1); });
+    }
     if (E.setup) {
       // 09/11: junta as OFs com as MESMAS CORES e o MESMO TAMANHO; grupos de mesma cor ficam lado a lado
       var ordemC = [], porC = {};
@@ -73311,14 +73316,25 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     var vzImg = !l.some(function (x) { return !!imgDe(x.o); }), vzFaca = !l.some(function (x) { return !!txt(h('faca', x.o)); }), vzPap = !l.some(function (x) { return !!h('papelPrev', x.o); });
     return '<div class="dom-tabela-wrap"><table class="dom-tabela no-card' + (vzImg ? ' sem-img' : '') + (vzFaca ? ' sem-faca' : '') + (vzPap ? ' sem-papel' : '') + '" data-no-mobile-cards="1"><thead><tr><th>Seq.</th><th>Imagem</th><th>OF</th><th>Dia agendado<small>produção</small></th><th>Entrega<small>cliente</small></th><th>Cliente</th><th>Status</th><th>Produto</th><th class="dom-c-num">Qtd. caixas</th><th>Tamanhos</th><th>Cores</th><th>Facas</th><th>Papel / previsão</th><th>Máquina</th><th class="dom-c-num">Tempo</th><th>Ações</th></tr></thead><tbody>' + linhas + '</tbody></table></div>';
   }
+  // 10/12: OFs que batem com a busca mas NÃO estão na fila de nenhuma máquina (já passaram, concluídas, sem máquina…) — mostra onde estão
+  function foraDaFila(busca, achadas) {
+    var q = norm(busca), soNum = /^\d+$/.test(q); if (!q) return '';
+    var ja = {}; (achadas || []).forEach(function (x) { ja[x.o.id] = 1; });
+    var lo = ofsBase().filter(function (o) { if (ja[o.id] || o.deleted_at) return false; var n = norm(numOf(o)); return soNum ? n === q : norm(n + ' ' + cliOf(o) + ' ' + prodOf(o)).indexOf(q) >= 0; }).slice(0, 8);
+    if (!lo.length) return '';
+    return '<section class="dom-bloco"><div class="dom-fila-head"><h2>Fora da fila das máquinas <small>' + lo.length + '</small></h2></div><div class="dom-fora">' + lo.map(function (o) {
+      var st = String(o.status || ''), onde = o.passou_maquina ? 'já passou pela ' + (o.passou_maquina_nome || 'máquina') : (/conclu|despach|entreg/i.test(st) ? 'concluída' : (/cancel/i.test(st) ? 'cancelada' : 'sem máquina programada'));
+      return '<div><b>OF ' + esc(numOf(o)) + '</b> · ' + esc(cliOf(o)) + ' · ' + esc(prodOf(o)) + ' · ' + qtdOf(o).toLocaleString('pt-BR') + ' cx <span class="dom-fora-st">' + esc(st || '—') + ' — ' + esc(onde) + '</span></div>';
+    }).join('') + '</div></section>';
+  }
   function renderFila(G) {
     var fila = raiz.querySelector('.dom-fila'); if (!fila) return;
     var l = listaVisivel(G), podeOrdenar = !E.setup && !E.busca && !E.dia && !E.soProd;
-    var maqs = (E.todas || E.soProd) ? G.ord : [E.maq];
+    var maqs = (E.todas || E.soProd || E.busca) ? G.ord : [E.maq];
     if (E.soProd && !l.length) { fila.innerHTML = '<div class="dom-vazio">Nenhuma OF em produção agora. Quando um operador tocar em <b>Iniciar</b> no Modo Operador, ela aparece aqui.</div>'; return; }
     var html = maqs.map(function (m) {
       var lm = l.filter(function (x) { return x.m === m; });
-      if ((E.todas || E.soProd) && !lm.length) return '';
+      if ((E.todas || E.soProd || E.busca) && !lm.length) return '';
       var cx = lm.reduce(function (s2, x) { return s2 + qtdOf(x.o); }, 0), min = lm.reduce(function (s2, x) { return s2 + minutosPrevistos(x.o, m); }, 0);
       return (ehRiscador(m) && !E.busca ? blocoAmostras() : '') + '<section class="dom-bloco"><div class="dom-fila-head"><h2>' + esc(m) + ' <small>' + (E.dia ? 'dia ' + fmtData(E.dia) : 'fila completa') + ' · sequência ajustável</small></h2>'
         + '<div class="dom-pilulas"><span>OFs <b>' + lm.length + '</b></span><span>Caixas <b>' + cx.toLocaleString('pt-BR') + '</b></span><span>Tempo <b>' + fmtMin(min) + '</b></span>'
@@ -73327,7 +73343,8 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
         + (lm.length ? tabelaMaquina(m, lm, podeOrdenar) : '<div class="dom-vazio">Nenhuma OF ' + (E.busca ? 'encontrada.' : (E.dia ? 'para este dia.' : 'na fila desta máquina.')) + '</div>')
         + '</section>';
     }).join('');
-    if (!html) html = '<section class="dom-bloco"><div class="dom-vazio">Nenhuma OF encontrada.</div></section>';
+    if (!html) html = '<section class="dom-bloco"><div class="dom-vazio">Nenhuma OF encontrada na fila das máquinas.</div></section>';
+    if (E.busca) html = foraDaFila(E.busca, l) + html;
     var aviso = podeOrdenar ? '' : (E.setup ? '<div class="dom-aviso">Agrupado por setup: ' + (E.todas ? 'cada máquina' : esc(E.maq)) + ' com as OFs ' + (/^imp/i.test(String(E.maq)) || E.todas ? 'de mesmas cores (impressoras) ou mesma faca (demais máquinas)' : 'de mesma faca') + ' juntas, sem trocar a ordem entre elas. Para gravar, use “Usar esta ordem na fila”.</div>' : '<div class="dom-aviso">Para mudar a ordem, use a fila completa (sem busca, dia ou agrupamento).</div>');
     fila.innerHTML = aviso + html;
   }
@@ -73616,10 +73633,16 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     // 07/12: busca (OF, cliente, produto…) — procura na fila inteira desta máquina e mostra onde está nas outras
     var bq = norm(E.opBusca || '').trim(), outras = [];
     if (bq) {
-      var casaOp = function (o) { var t = norm([numOf(o), cliOf(o), prodOf(o), o.pedido, o.vendedor, o.cidade_entrega].join(' ')); return bq.split(/\s+/).every(function (x) { return t.indexOf(x) >= 0; }); };
+      var soNumOp = /^\d+$/.test(bq);
+      var casaOp = function (o) { if (soNumOp) return norm(numOf(o)).indexOf(bq) === 0 || norm(o.pedido || '').indexOf(bq) === 0; var t = norm([numOf(o), cliOf(o), prodOf(o), o.pedido, o.vendedor, o.cidade_entrega].join(' ')); return bq.split(/\s+/).every(function (x) { return t.indexOf(x) >= 0; }); };
       fila = filaToda.filter(casaOp); restam = 0;
       G.ord.forEach(function (m2) { if (m2 === m) return; (G.g[m2] || []).filter(casaOp).slice(0, 10).forEach(function (o) { outras.push({ o: o, m: m2 }); }); });
-    }
+      if (soNumOp) { var ex = function (o) { return norm(numOf(o)) === bq ? 0 : 1; }; fila.sort(function (a2, b2) { return ex(a2) - ex(b2); }); outras.sort(function (a2, b2) { return ex(a2.o) - ex(b2.o); }); }
+      // 10/12: OF que não está na fila de nenhuma máquina — diz onde está
+      var naFila = {}; fila.forEach(function (o) { naFila[o.id] = 1; }); outras.forEach(function (x) { naFila[x.o.id] = 1; }); if (s) naFila[s.of_id] = 1;
+      var foraOp = ofsBase().filter(function (o) { return !naFila[o.id] && !o.deleted_at && (soNumOp ? norm(numOf(o)) === bq : false); }).slice(0, 3);
+      E.__opFora = foraOp.map(function (o) { var st = String(o.status || ''); return 'OF ' + numOf(o) + ' · ' + cliOf(o) + ' — ' + (o.passou_maquina ? 'já passou pela ' + (o.passou_maquina_nome || 'máquina') : (/conclu|despach|entreg/i.test(st) ? 'concluída' : (/cancel/i.test(st) ? 'cancelada' : 'sem máquina programada'))) + ' (' + (st || '—') + ')'; });
+    } else E.__opFora = [];
     var bloco = s
       ? '<section class="op-atual"><span class="op-rot">Produzindo agora</span><div class="op-of">' + (String(s.of_id || '').indexOf('amostra:') === 0 ? '🧪 ' : 'OF ') + esc(s.of_numero) + '</div>'
         + (atual ? '<div class="op-cli">' + esc(cliOf(atual)) + '</div>' + linhaTP(atual) + '<div class="op-prod"><b>' + qtdOf(atual).toLocaleString('pt-BR') + ' caixas</b></div>' : '')
@@ -73650,9 +73673,10 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       // 08/12: amostras a fazer aparecem no Riscador como se fossem OF
       + (function () { if (!ehRiscador(m)) return ''; var la = (E.amostras || []).filter(function (a0) { return !E.sessoes.some(function (z) { return z.of_id === 'amostra:' + a0.id; }); }); if (bq) la = la.filter(function (a0) { var t0 = norm([a0.numero_amostra, a0.numero, a0.cliente_nome, a0.cliente, a0.produto, a0.descricao].join(' ')); return bq.split(/\s+/).every(function (k) { return t0.indexOf(k) >= 0; }); }); if (!la.length) return '';
           return '<h2 class="op-h2">🧪 Amostras para fazer <small>' + la.length + '</small></h2><ol class="op-fila op-amostras">' + la.map(function (a0) { var ent = String(a0.data_entrega || a0.prazo || '').slice(0, 10); return '<li><div class="op-li-txt"><b>🧪 Amostra' + (a0.numero_amostra || a0.numero ? ' Nº ' + esc(a0.numero_amostra || a0.numero) : '') + '</b><span>' + esc(a0.cliente_nome || a0.cliente || '—') + (a0.produto || a0.descricao ? ' · ' + esc(a0.produto || a0.descricao) : '') + '</span><small>' + (ent ? 'entrega ' + fmtData(ent) : 'sem data') + ' · ' + esc(a0.status || 'Pendente') + '</small></div>' + (s ? '' : '<button type="button" class="op-btn op-ini" data-o="iniciaram" data-am="' + esc(a0.id) + '">Iniciar</button>') + '</li>'; }).join('') + '</ol>'; })()
+      + (bq && (E.__opFora || []).length ? '<div class="op-fora">' + E.__opFora.map(function (t) { return '<div>ℹ️ ' + esc(t) + '</div>'; }).join('') + '</div>' : '')
       + (bq && outras.length ? '<h2 class="op-h2">Em outras máquinas <small>' + outras.length + '</small></h2><ol class="op-fila op-outras">' + outras.map(function (x) { return '<li class="' + (urg(x.o) ? 'op-urg' : '') + '"><div class="op-li-txt"><b>OF ' + esc(numOf(x.o)) + '</b> <span class="dom-tag">' + esc(x.m) + '</span><span>' + esc(cliOf(x.o)) + ' · ' + esc(prodOf(x.o)) + '</span><small>' + qtdOf(x.o).toLocaleString('pt-BR') + ' caixas · está na fila da ' + esc(x.m) + '</small></div>' + (s ? '<small class="op-puxa-obs">Finalize a OF atual para puxar esta</small>' : '<button type="button" class="op-btn op-ini op-puxa" data-o="puxar" data-id="' + esc(x.o.id) + '" data-de="' + esc(x.m) + '">Puxar para a ' + esc(m) + ' e iniciar</button>') + '</li>'; }).join('') + '</ol>' : '') + (fila.length ? '' : '<div class="dom-vazio">' + (bq ? 'Nenhuma OF desta máquina com “' + esc(E.opBusca) + '”.' : (E.opTodos ? 'Fila vazia.' : 'Nada programado para hoje nesta máquina.' + (restam ? ' Toque em "Ver próximos dias" para ver as ' + restam + ' seguintes.' : ''))) + '</div>') + '</div>';
     // mantém o cursor na busca enquanto digita
-    if (!op.__opBusca) { op.__opBusca = true; op.addEventListener('input', function (e) { var t = e.target; if (!t || !t.hasAttribute || !t.hasAttribute('data-op-busca')) return; clearTimeout(op.__tb); op.__tb = setTimeout(function () { E.opBusca = t.value; renderOp(); var n2 = op.querySelector('[data-op-busca]'); if (n2) { n2.focus(); try { n2.setSelectionRange(n2.value.length, n2.value.length); } catch (_) {} } }, 200); }); }
+    if (!op.__opBusca) { op.__opBusca = true; op.addEventListener('input', function (e) { var t = e.target; if (!t || !t.hasAttribute || !t.hasAttribute('data-op-busca')) return; clearTimeout(op.__tb); op.__tb = setTimeout(function () { E.opBusca = t.value; renderOp(); var n2 = op.querySelector('[data-op-busca]'); if (n2) { n2.focus(); try { n2.setSelectionRange(n2.value.length, n2.value.length); } catch (_) {} } }, 120); }); }
   }
   (function () { if (document.getElementById('dom-v2-css')) return; var st = document.createElement('style'); st.id = 'dom-v2-css'; st.textContent = ''
     + '#ds-ofmaq .dom-btn-prod span{display:inline-block;min-width:20px;padding:0 6px;margin-left:4px;border-radius:99px;background:rgba(148,163,184,.2);font-size:12px;text-align:center}'
@@ -73666,7 +73690,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       + '.op-tp{display:flex;flex-wrap:wrap;gap:8px 18px;margin:6px 0}.op-tp span{display:flex;flex-direction:column}.op-tp small{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--text3,#8b8b92)}.op-tp b{font-size:17px}.op-li-tp em{font-style:normal;font-weight:700;color:var(--accent,#60a5fa)}'
       + '.op-ok-fin{background:rgba(34,197,94,.15);color:#22c55e;border:1px solid rgba(34,197,94,.4);border-radius:10px;padding:8px 12px;font-weight:700;margin-bottom:10px}.op-prox-box .op-ini-prox{font-size:20px;padding:16px 24px;min-width:260px}'; document.head.appendChild(st); })();
   // 09/12: sugestão de máquina (pelos tempos reais) — clicar pergunta e move a OF
-  (function () { if (document.getElementById('dom-sug-css')) return; var st = document.createElement('style'); st.id = 'dom-sug-css'; st.textContent = '.dom-sug{display:inline-block;margin-top:3px;font-size:11.5px;font-weight:700;color:#fbbf24;background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.35);border-radius:99px;padding:1px 8px;cursor:pointer}.dom-sug:hover{background:rgba(251,191,36,.22)}'; document.head.appendChild(st);
+  (function () { if (document.getElementById('dom-sug-css')) return; var st = document.createElement('style'); st.id = 'dom-sug-css'; st.textContent = '.dom-fora{display:flex;flex-direction:column}.dom-fora>div{padding:10px 14px;border-top:1px solid var(--border);font-size:13.5px}.dom-fora-st{display:inline-block;margin-left:8px;font-size:12px;font-weight:700;color:#f59e0b}.dom-sug{display:inline-block;margin-top:3px;font-size:11.5px;font-weight:700;color:#fbbf24;background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.35);border-radius:99px;padding:1px 8px;cursor:pointer}.dom-sug:hover{background:rgba(251,191,36,.22)}'; document.head.appendChild(st);
     document.addEventListener('click', function (ev) {
       var b = ev.target.closest && ev.target.closest('.dom-sug'); if (!b) return; ev.preventDefault(); ev.stopPropagation();
       var id = b.getAttribute('data-sug-of'), para = b.getAttribute('data-sug-para'), de = b.getAttribute('data-sug-de'), o = ofsBase().find(function (x) { return String(x.id) === String(id); }); if (!o) return;
@@ -76106,7 +76130,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     });
   }
   function linhas() {
-    var l = E.ses.map(function (s) { var o = ofDe(s.of_id); var min = Number(s.minutos) || 0, q = Number(s.quantidade) || 0; return { fonte: 'Modo operador', maq: s.maquina, of: s.of_numero || (o && o.of) || '—', cli: s.cliente_nome || (o ? (o.cliNome || o.cliente || '') : ''), prodN: s.produto || (o ? (o.descricao || o.produto || '') : ''), op: s.operador || s.operador_fim || '', tipo: s.tipo_caixa || (o && typeof window.dsTipoEstimado === 'function' ? window.dsTipoEstimado(o) : ''), ini: s.inicio, fim: s.fim, min: min, qtd: q, prev: Number(s.previsto_min) || 0, cxh: q && min ? Math.round(q / (min / 60)) : null }; });
+    var l = E.ses.map(function (s) { var o = ofDe(s.of_id); var min = Number(s.minutos) || 0, q = Number(s.quantidade) || 0; return { fonte: 'Modo operador', maq: s.maquina, of: s.of_numero || (o && o.of) || '—', cli: s.cliente_nome || (o ? (o.cliNome || o.cliente || '') : ''), prodN: s.produto || (o ? (o.descricao || o.produto || '') : ''), op: s.operador || s.operador_fim || '', tipo: s.tipo_caixa || (o && typeof window.dsTipoEstimado === 'function' ? window.dsTipoEstimado(o) : ''), ini: s.inicio, fim: s.fim, min: min, qtd: q, prev: Number(s.previsto_min) || 0, pz: s.pausas_txt || '', cxh: q && min ? Math.round(q / (min / 60)) : null }; });
     E.man.forEach(function (t) { var su = Number(t.setup_min) || 0, pr = Number(t.producao_min) || 0; var min = Number(t.tempo_minutos || t.total_min) || (su + pr); var q = Number(t.quantidade || t.qtd) || 0; var o = t.of_id ? ofDe(t.of_id) : null; l.push({ fonte: 'Manual', maq: t.maquina_nome || t.maquina || '—', of: t.of_numero || (o && o.of) || '—', cli: campoObs(t.obs, /Cliente:\s*([^·]+)/) || (o ? (o.cliNome || '') : ''), prodN: campoObs(t.obs, /Produto:\s*([^·]+)/) || (o ? (o.descricao || '') : ''), op: campoObs(t.obs, /operador(?:es)?\s*\(([^)]+)\)/i), tipo: t.tipo_caixa || '', setup: su, prod: pr, ini: t.data || t.created_at, fim: null, min: min, qtd: q, prev: Number(campoObs(t.obs, /Previsto:\s*(\d+)/)) || 0, cxh: Number(t.velocidade_cxh) || (q && pr ? Math.round(q / (pr / 60)) : null) }); });
     // 10/12: tempo previsto x real. Sem previsão gravada (registros antigos), estima pela média do tipo/máquina (sem usar a média do próprio produto, que já contém este registro) — marcado com ≈
     l.forEach(function (x) { if (x.prev || !(x.qtd > 0) || typeof window.dsPrevisaoTempo !== 'function') return; try { var pv = window.dsPrevisaoTempo({ id: 'tr-' + Math.random(), descricao: '', produto: '', tipo_caixa: x.tipo, quantidade: x.qtd, qtd: x.qtd }, x.maq); if (pv && pv.min > 0) { x.prev = pv.min; x.prevAprox = true; } } catch (_) {} });
@@ -76175,7 +76199,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
         : '<div class="dtr-vazio"><b>Nenhuma sugestão agora.</b><span>Quando um mesmo produto já tiver passado em duas impressoras e uma for bem mais rápida (15%+), a OF aberta dele aparece aqui com a sugestão de máquina.</span></div>';
     } else {
       box.innerHTML = l.length ? '<table class="dtr-tab" data-no-mobile-cards="1"><thead><tr><th>Quando</th><th>Máquina</th><th>OF · Cliente</th><th>Produto</th><th>Operadores</th><th class="r">Caixas</th><th class="r">Previsto</th><th class="r">Real</th><th class="r">Diferença</th><th class="r">cx/h</th></tr></thead><tbody>'
-        + l.map(function (x) { return '<tr><td>' + dh(x.ini) + (x.fim ? '–' + new Date(x.fim).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '') + (x.fonte === 'Manual' ? ' <span class="dtr-src m" title="Anotação de papel">📝</span>' : '') + '</td><td><b>' + esc(x.maq) + '</b></td><td><b>' + esc(x.of) + '</b><small>' + esc(x.cli || '—') + '</small></td><td>' + esc(x.prodN || '—') + (x.tipo ? '<small>' + esc(x.tipo) + '</small>' : '') + '</td><td>' + esc(x.op || '—') + '</td><td class="r">' + (x.qtd ? n(x.qtd) : '—') + '</td><td class="r">' + (x.prev ? (x.prevAprox ? '<span title="Sem previsão gravada: calculada pela média atual">≈ ' + hm(x.prev) + '</span>' : hm(x.prev)) : '—') + '</td><td class="r"><b>' + hm(x.min) + '</b>' + (x.setup ? '<small>setup ' + hm(x.setup) + '</small>' : '') + '</td><td class="r">' + difTxt(x) + '</td><td class="r"><b>' + (x.cxh ? n(x.cxh) : '—') + '</b></td></tr>'; }).join('') + '</tbody></table>'
+        + l.map(function (x) { return '<tr><td>' + dh(x.ini) + (x.fim ? '–' + new Date(x.fim).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '') + (x.fonte === 'Manual' ? ' <span class="dtr-src m" title="Anotação de papel">📝</span>' : '') + '</td><td><b>' + esc(x.maq) + '</b></td><td><b>' + esc(x.of) + '</b><small>' + esc(x.cli || '—') + '</small></td><td>' + esc(x.prodN || '—') + (x.tipo ? '<small>' + esc(x.tipo) + '</small>' : '') + '</td><td>' + esc(x.op || '—') + '</td><td class="r">' + (x.qtd ? n(x.qtd) : '—') + '</td><td class="r">' + (x.prev ? (x.prevAprox ? '<span title="Sem previsão gravada: calculada pela média atual">≈ ' + hm(x.prev) + '</span>' : hm(x.prev)) : '—') + '</td><td class="r"><b>' + hm(x.min) + '</b>' + (x.setup ? '<small>setup ' + hm(x.setup) + '</small>' : '') + (x.pz ? '<small title="Pausas descontadas do tempo">⏸ ' + esc(x.pz) + '</small>' : '') + '</td><td class="r">' + difTxt(x) + '</td><td class="r"><b>' + (x.cxh ? n(x.cxh) : '—') + '</b></td></tr>'; }).join('') + '</tbody></table>'
         : '<div class="dtr-vazio"><b>Nenhum tempo neste período' + (E.busca ? ' com “' + esc(E.busca) + '”' : '') + '.</b><span>Eles chegam sozinhos: no Modo Operador o operador toca em <b>Iniciar</b> na OF e depois em <b>Finalizar</b>.</span></div>';
     }
     r.__l = l;
@@ -91547,7 +91571,7 @@ window.__DS_PATCH_FIM = true;
 (function () { // 07/12: Modo Operador — busca e urgente em vermelho
   if (document.getElementById('op-extra-css')) return;
   var st = document.createElement('style'); st.id = 'op-extra-css';
-  st.textContent = '.op-busca{display:flex;align-items:center;gap:10px;margin:16px 0 8px;padding:0 16px;border:2px solid var(--accent,#3b82f6);border-radius:14px;background:var(--surface,#16181d);box-shadow:0 0 0 4px rgba(59,130,246,.14)}.op-busca:focus-within{box-shadow:0 0 0 5px rgba(59,130,246,.3)}#ds-operador .op-busca input,#ds-operador .op-busca input:focus{flex:1;border:0!important;background:transparent!important;box-shadow:none!important;color:inherit;font-size:19px;font-weight:600;padding:15px 0!important;outline:none;min-width:0}#ds-operador .op-busca input::placeholder{color:var(--text2);font-weight:500}#ds-operador.op-claro{--bg:#f3f4f6;--surface:#ffffff;--s1:#ffffff;--s2:#f1f5f9;--s3:#e5e7eb;--text:#0f172a;--text2:#475569;--text3:#64748b;--border:#d4d8de;--b2:#c3c9d2;background:#f3f4f6;color:#0f172a;color-scheme:light}'
+  st.textContent = '.op-busca{display:flex;align-items:center;gap:10px;margin:16px 0 8px;padding:0 16px;border:2px solid var(--accent,#3b82f6);border-radius:14px;background:var(--surface,#16181d);box-shadow:0 0 0 4px rgba(59,130,246,.14)}.op-busca:focus-within{box-shadow:0 0 0 5px rgba(59,130,246,.3)}#ds-operador .op-busca input,#ds-operador .op-busca input:focus{flex:1;border:0!important;background:transparent!important;box-shadow:none!important;color:inherit;font-size:19px;font-weight:600;padding:15px 0!important;outline:none;min-width:0}#ds-operador .op-busca input::placeholder{color:var(--text2);font-weight:500}#ds-operador .op-dlg input,#ds-operador .op-dlg input:focus{background:var(--surface,#16181d)!important;color:var(--text,#fff)!important;border:2px solid var(--accent,#3b82f6)!important;-webkit-text-fill-color:var(--text,#fff)!important}.op-fora{margin:6px 0 10px;padding:10px 14px;border-radius:12px;border:1px solid #f59e0b;background:rgba(245,158,11,.1);font-size:15px;font-weight:600}#ds-operador.op-claro{--bg:#f3f4f6;--surface:#ffffff;--s1:#ffffff;--s2:#f1f5f9;--s3:#e5e7eb;--text:#0f172a;--text2:#475569;--text3:#64748b;--border:#d4d8de;--b2:#c3c9d2;background:#f3f4f6;color:#0f172a;color-scheme:light}'
     + '.op-fila li.op-urg{background:#dc2626!important;border-color:#b91c1c!important;color:#fff!important}.op-fila li.op-urg *{color:#fff!important}.op-fila li.op-urg .dom-tag{background:#fff!important;color:#b91c1c!important;font-weight:800}.op-fila li.op-urg .op-ini{background:#fff!important;color:#b91c1c!important;font-weight:800}'
     + '.op-outras li{opacity:.85}';
   document.head.appendChild(st);

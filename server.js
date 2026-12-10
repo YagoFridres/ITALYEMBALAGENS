@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261210102505';
-const SW_RUNTIME_VERSION = '20261210102505';
+const PATCH_RUNTIME_VERSION = '20261210102910';
+const SW_RUNTIME_VERSION = '20261210102910';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -45871,7 +45871,7 @@ app.post('/api/operador/finalizar', authMiddleware, async (req, res) => {
       const tipoI = String(ofI.tipo_caixa || '').trim(), prodI = String(ofI.descricao || ofI.produto || '').trim();
       const tr = { maquina_id: maqId, maquina_nome: s.maquina, tempo_minutos: minutos, of_id: s.of_id, quantidade: qtd || null, producao_min: minutos, tipo_caixa: tipoI || prodI || null,
         velocidade_cxh: qtd ? Math.round(qtd / (minutos / 60)) : null, data: new Date(fim.getTime() - 3 * 3600e3).toISOString().slice(0, 10),
-        obs: ['Modo operador · OF ' + (s.of_numero || ''), cliN ? 'Cliente: ' + cliN : '', prodI ? 'Produto: ' + prodI : '', 'Início: ' + hhmm(s.inicio), 'Fim: ' + hhmm(fim), Number(b.previsto_min) > 0 ? 'Previsto: ' + Math.round(Number(b.previsto_min)) + ' min' : '', _pzSeg > 59 ? 'Pausas: ' + Math.round(_pzSeg / 60) + ' min' : '', s.operador ? 'Operadores (' + s.operador + ')' : ''].filter(Boolean).join(' · ') };
+        obs: ['Modo operador · OF ' + (s.of_numero || ''), cliN ? 'Cliente: ' + cliN : '', prodI ? 'Produto: ' + prodI : '', 'Início: ' + hhmm(s.inicio), 'Fim: ' + hhmm(fim), Number(b.previsto_min) > 0 ? 'Previsto: ' + Math.round(Number(b.previsto_min)) + ' min' : '', _pzSeg > 59 ? 'Pausas: ' + Math.round(_pzSeg / 60) + ' min' + (() => { try { const l = ((_pz && _pz.pausas) || []).concat(_pz && _pz.pausada_desde ? [{ ini: _pz.pausada_desde, fim: fim.toISOString(), motivo: _pz.motivo }] : []).filter((x) => new Date(x.fim) - new Date(x.ini) >= 60000); return l.length ? ' (' + l.map((x) => (x.motivo || 'Pausa') + ' ' + hhmm(x.ini) + '–' + hhmm(x.fim)).join('; ') + ')' : ''; } catch (_) { return ''; } })() : '', s.operador ? 'Operadores (' + s.operador + ')' : ''].filter(Boolean).join(' · ') };
       let r = await supabase.from('tempos_reais').insert([tr]);
       if (r.error) { delete tr.maquina_id; r = await supabase.from('tempos_reais').insert([tr]); }
       if (r.error) console.warn('[OPERADOR] tempos_reais:', r.error.message);
@@ -45903,7 +45903,7 @@ app.get('/api/operador/historico', authMiddleware, async (req, res) => {
       const cids = Array.from(new Set(Array.from(mp.values()).map((o) => o.cli_id || o.cliente_id).filter(Boolean).map(String)));
       const cn = new Map(); for (let i = 0; i < cids.length; i += 200) { const { data: cs } = await supabase.from('clientes').select('id,nome').in('id', cids.slice(i, i + 200)); (cs || []).forEach((c) => cn.set(String(c.id), c.nome)); }
       // 10/12: tempo previsto que estava valendo quando a OF foi feita (gravado no Tempos Reais)
-      try { const pv = new Map(); for (let i = 0; i < ids.length; i += 200) { const { data: tr } = await supabase.from('tempos_reais').select('of_id,maquina_nome,obs').in('of_id', ids.slice(i, i + 200)); (tr || []).forEach((t) => { const m = String(t.obs || '').match(/Previsto:\s*(\d+)/); if (m) pv.set(String(t.of_id) + '|' + String(t.maquina_nome || ''), Number(m[1])); }); } (data || []).forEach((x) => { const v = pv.get(String(x.of_id) + '|' + String(x.maquina || '')); if (v) x.previsto_min = v; }); } catch (_) {}
+      try { const pv = new Map(); for (let i = 0; i < ids.length; i += 200) { const { data: tr } = await supabase.from('tempos_reais').select('of_id,maquina_nome,obs').in('of_id', ids.slice(i, i + 200)); (tr || []).forEach((t) => { const k = String(t.of_id) + '|' + String(t.maquina_nome || ''); const m = String(t.obs || '').match(/Previsto:\s*(\d+)/); if (m) pv.set(k, Number(m[1])); const mp2 = String(t.obs || '').match(/Pausas:\s*([^·]+)/); if (mp2) pv.set(k + '|pz', mp2[1].trim()); }); } (data || []).forEach((x) => { const k = String(x.of_id) + '|' + String(x.maquina || ''); const v = pv.get(k); if (v) x.previsto_min = v; const z = pv.get(k + '|pz'); if (z) x.pausas_txt = z; }); } catch (_) {}
       (data || []).forEach((x) => { const o = mp.get(String(x.of_id || '')); if (!o) return; x.cliente_nome = cn.get(String(o.cli_id || o.cliente_id || '')) || o.clinome || o.cliente_nome || ''; x.produto = o.descricao || o.produto || ''; x.tipo_caixa = o.tipo_caixa || ''; });
     } catch (_) {}
     return ok(res, { sessoes: data || [], manuais });
