@@ -73320,7 +73320,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
   function foraDaFila(busca, achadas) {
     var q = norm(busca), soNum = /^\d+$/.test(q); if (!q) return '';
     var ja = {}; (achadas || []).forEach(function (x) { ja[x.o.id] = 1; });
-    var lo = ofsBase().filter(function (o) { if (ja[o.id] || o.deleted_at) return false; var n = norm(numOf(o)); return soNum ? n === q : norm(n + ' ' + cliOf(o) + ' ' + prodOf(o)).indexOf(q) >= 0; }).slice(0, 8);
+    var lo = ofsBase().filter(function (o) { if (ja[o.id] || o.deleted_at) return false; var n = norm(numOf(o)); return soNum ? n === q : (!/conclu|despach|entreg|cancel/i.test(String(o.status || '')) && norm(n + ' ' + cliOf(o) + ' ' + prodOf(o)).indexOf(q) >= 0); }).slice(0, 8);
     if (!lo.length) return '';
     return '<section class="dom-bloco"><div class="dom-fila-head"><h2>Fora da fila das máquinas <small>' + lo.length + '</small></h2></div><div class="dom-fora">' + lo.map(function (o) {
       var st = String(o.status || ''), onde = o.passou_maquina ? 'já passou pela ' + (o.passou_maquina_nome || 'máquina') : (/conclu|despach|entreg/i.test(st) ? 'concluída' : (/cancel/i.test(st) ? 'cancelada' : 'sem máquina programada'));
@@ -73344,7 +73344,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
         + '</section>';
     }).join('');
     if (!html) html = '<section class="dom-bloco"><div class="dom-vazio">Nenhuma OF encontrada na fila das máquinas.</div></section>';
-    if (E.busca) html = foraDaFila(E.busca, l) + html;
+    if (E.busca) { var fq = foraDaFila(E.busca, l); html = /^\d+$/.test(norm(E.busca)) ? fq + html : html + fq; }
     var aviso = podeOrdenar ? '' : (E.setup ? '<div class="dom-aviso">Agrupado por setup: ' + (E.todas ? 'cada máquina' : esc(E.maq)) + ' com as OFs ' + (/^imp/i.test(String(E.maq)) || E.todas ? 'de mesmas cores (impressoras) ou mesma faca (demais máquinas)' : 'de mesma faca') + ' juntas, sem trocar a ordem entre elas. Para gravar, use “Usar esta ordem na fila”.</div>' : '<div class="dom-aviso">Para mudar a ordem, use a fila completa (sem busca, dia ou agrupamento).</div>');
     fila.innerHTML = aviso + html;
   }
