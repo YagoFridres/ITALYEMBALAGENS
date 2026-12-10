@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261210153404';
-const SW_RUNTIME_VERSION = '20261210153404';
+const PATCH_RUNTIME_VERSION = '20261210153553';
+const SW_RUNTIME_VERSION = '20261210153553';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -15147,7 +15147,7 @@ async function _pcpResumoDia(dia) {
   if (ms.length) {
     const tot = ms.reduce((a, m) => ({ n: a.n + por[m].n, cx: a.cx + por[m].cx }), { n: 0, cx: 0 });
     L.push('', '✅ Produzido (Modo Operador): ' + tot.n + ' OF' + (tot.n === 1 ? '' : 's') + ' · ' + N(tot.cx) + ' caixas');
-    ms.forEach((m) => { const p = por[m]; const dif = p.prev ? Math.round((p.nPrev - p.prev) / p.prev * 100) : null; L.push('• ' + m + ': ' + p.n + ' OF · ' + N(p.cx) + ' cx · ' + hm(p.real) + (p.prev ? ' (previsto ' + hm(p.prev) + ', ' + (dif > 0 ? '+' + dif + '% mais lento' : dif < 0 ? Math.abs(dif) + '% mais rápido' : 'no tempo') + ')' : '')); });
+    ms.forEach((m) => { const p = por[m]; const dif = p.prev ? Math.round((p.nPrev - p.prev) / p.prev * 100) : null; L.push('• ' + m + ': ' + p.n + ' OF · ' + N(p.cx) + ' cx · ' + hm(p.real) + (p.prev ? ' · nas OFs com previsão: real ' + hm(p.nPrev) + ' × previsto ' + hm(p.prev) + ' (' + (dif > 0 ? dif + '% mais lento' : dif < 0 ? Math.abs(dif) + '% mais rápido' : 'no tempo') + ')' : '')); });
   } else L.push('', 'Nenhuma OF finalizada no Modo Operador hoje.');
   const pk = Object.keys(paradas).sort((a, b) => paradas[b] - paradas[a]);
   if (pk.length) { L.push('', '⏸ Paradas:'); pk.slice(0, 8).forEach((k) => { const [m, mot] = k.split('|'); L.push('• ' + m + ' · ' + mot + ': ' + hm(paradas[k])); }); }
