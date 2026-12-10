@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261210112817';
-const SW_RUNTIME_VERSION = '20261210112817';
+const PATCH_RUNTIME_VERSION = '20261210113321';
+const SW_RUNTIME_VERSION = '20261210113321';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -45820,7 +45820,6 @@ app.post('/api/operador/pausar', authMiddleware, async (req, res) => {
     if (!s || s.status !== 'aberta') return res.status(404).json({ ok: false, error: 'Sessão não encontrada ou já finalizada' });
     const p = (await _opPausasDe([id]))[id] || { pausado_seg: 0, pausas: [] };
     if (!p.pausada_desde) { p.pausada_desde = new Date().toISOString(); p.motivo = String(b.motivo || 'Pausa').slice(0, 60); p.por = _opNome(req); await _opPausaGravar(id, p); }
-    try { _clearOfsCaches(); } catch (_) {}
     return ok(res, Object.assign({}, s, { pausa: p }));
   } catch (e) { return err(res, e); }
 });
@@ -45836,7 +45835,6 @@ app.post('/api/operador/retomar', authMiddleware, async (req, res) => {
       p.pausas = (p.pausas || []).concat([{ ini: p.pausada_desde, fim: agora.toISOString(), motivo: p.motivo || 'Pausa', por: p.por || '' }]).slice(-50);
       p.pausada_desde = null; p.motivo = null; await _opPausaGravar(id, p);
     }
-    try { _clearOfsCaches(); } catch (_) {}
     return ok(res, Object.assign({}, s, { pausa: p || null }));
   } catch (e) { return err(res, e); }
 });
@@ -46272,8 +46270,15 @@ function _tempoTipoChave(s) {
 }
 // 09/12: dados de tempo (produto × máquina, tipo × máquina, máquina) — usados pela tela e pelo Jarvis; cache curto
 let _temposCache = null, _temposCacheEm = 0, _temposEvolucao = null;
+// 10/12: um cálculo por vez (vários celulares pedindo juntos não recalculam em paralelo) e resposta na hora com o último resultado
+let _temposEmCurso = null;
 async function _temposDados(forcar) {
-  if (!forcar && _temposCache && Date.now() - _temposCacheEm < 60000) return _temposCache;
+  if (_temposCache && Date.now() - _temposCacheEm < 120000) return _temposCache;
+  if (!_temposEmCurso) _temposEmCurso = _temposDadosCalc().finally(() => { _temposEmCurso = null; });
+  if (_temposCache && !forcar) return _temposCache; // devolve o anterior enquanto recalcula em segundo plano
+  return _temposEmCurso;
+}
+async function _temposDadosCalc() {
   {
     const sess = [];
     for (let off = 0; off < 50000; off += 1000) {
