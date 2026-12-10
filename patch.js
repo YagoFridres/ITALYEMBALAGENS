@@ -79573,8 +79573,9 @@ window.__perTxt = function (p) {
       var tt = tq ? (T.tipo || {})[norm(tq) + '|' + mk] : null;
       if (tt && tt.amostras >= 2 && tt.cxh > 0) return { min: Math.max(1, Math.round((tt.setup_med || (mtq && mtq.setup_med) || 0) + q / tt.cxh * 60)), fonte: 'tipo', producoes: tt.amostras, cx_hora: tt.cxh, setup: tt.setup_med, tipo: tq };
       if (tt && tt.amostras === 1 && tt.cxh > 0 && mtq && mtq.cxh > 0) { var cx1 = Math.round((tt.cxh + mtq.cxh) / 2); return { min: Math.max(1, Math.round((tt.setup_med || mtq.setup_med || 0) + q / cx1 * 60)), fonte: 'tipo', producoes: 1, cx_hora: cx1, setup: tt.setup_med || mtq.setup_med, tipo: tq }; }
-      var m0 = T.maq[mk]; if (m0 && m0.producoes >= 2 && m0.media_cx_hora > 0) return { min: Math.max(1, Math.round(q / m0.media_cx_hora * 60)), fonte: 'maquina', producoes: m0.producoes, cx_hora: m0.media_cx_hora };
+      // 10/12: média da máquina com SETUP separado vem antes (sem isso, pedido pequeno saía com 2–3 min)
       if (mtq && mtq.amostras >= 3 && mtq.cxh > 0) return { min: Math.max(1, Math.round((mtq.setup_med || 0) + q / mtq.cxh * 60)), fonte: 'maquina_tempos', producoes: mtq.amostras, cx_hora: mtq.cxh, setup: mtq.setup_med };
+      var m0 = T.maq[mk]; if (m0 && m0.producoes >= 2 && m0.media_cx_hora > 0) return { min: Math.max(1, Math.round(q / m0.media_cx_hora * 60)), fonte: 'maquina', producoes: m0.producoes, cx_hora: m0.media_cx_hora };
     } catch (_) {}
     var m = T.maq[mk]; if (m && m.producoes >= 2 && m.media_cx_hora > 0) return { min: Math.max(1, Math.round(q / m.media_cx_hora * 60)), fonte: 'maquina', producoes: m.producoes, cx_hora: m.media_cx_hora };
     return null;
