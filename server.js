@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261210154635';
-const SW_RUNTIME_VERSION = '20261210154635';
+const PATCH_RUNTIME_VERSION = '20261210181223';
+const SW_RUNTIME_VERSION = '20261210181223';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -15167,8 +15167,11 @@ async function _pcpResumoEnviar(dia, forcar) {
   const ult = await _jvCfgLer(chave, {});
   if (!forcar && ult && ult.dia === dia) return null;
   const texto = await _pcpResumoDia(dia);
-  const { data: us } = await supabase.from('usuarios').select('id,nome,perfil,ativo');
-  const adm = (us || []).filter((u) => u.ativo !== false && /admin/i.test(String(u.perfil || ''))).map((u) => String(u.id));
+  // 10/12: só para os logins escolhidos (configuração "pcp_resumo_para", lista de logins); sem ela, ninguém recebe
+  const { data: us } = await supabase.from('usuarios').select('id,nome,email,ativo');
+  const para = (await _jvCfgLer('pcp_resumo_para', [])) || [];
+  const logins = (Array.isArray(para) ? para : (para.logins || [])).map((x) => String(x).trim().toLowerCase()).filter(Boolean);
+  const adm = (us || []).filter((u) => u.ativo !== false && logins.includes(String(u.email || '').trim().toLowerCase())).map((u) => String(u.id));
   if (adm.length) { const l = await _jvAvisos(); l.push({ id: _jvId(), de_uid: '', de_nome: 'Jarvis · resumo do dia', para: adm, para_nomes: ['Administradores'], texto, em: new Date().toISOString(), ok: {} }); await _jvAvisosGravar(l); }
   await _jvCfgGravar(chave, { dia, em: new Date().toISOString(), texto });
   return texto;

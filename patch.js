@@ -73338,7 +73338,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       var cx = lm.reduce(function (s2, x) { return s2 + qtdOf(x.o); }, 0), min = lm.reduce(function (s2, x) { return s2 + minutosPrevistos(x.o, m); }, 0);
       return (ehRiscador(m) && !E.busca ? blocoAmostras() : '') + '<section class="dom-bloco"><div class="dom-fila-head"><h2>' + esc(m) + ' <small>' + (E.dia ? 'dia ' + fmtData(E.dia) : 'fila completa') + ' · sequência ajustável</small></h2>'
         + '<div class="dom-pilulas"><span>OFs <b>' + lm.length + '</b></span><span>Caixas <b>' + cx.toLocaleString('pt-BR') + '</b></span><span>Tempo <b>' + fmtMin(min) + '</b></span>'
-        + (podeOrdenar && lm.length > 1 ? '<button type="button" class="dom-btn dom-btn-p" data-a="autoordem" data-maq-alvo="' + esc(m) + '" title="Urgentes primeiro, depois pela data de entrega">Ordenar por entrega</button><button type="button" class="dom-btn dom-btn-p" data-a="ordemroteiro" data-maq-alvo="' + esc(m) + '" title="Urgentes primeiro; depois pelo dia do caminhão de cada cidade e, em cada dia, na ordem das cidades do roteiro (da primeira para a última)">🚚 Ordenar pelo roteiro</button>' : '')
+        + (podeOrdenar && lm.length > 1 ? '<button type="button" class="dom-btn dom-btn-p" data-a="autoordem" data-maq-alvo="' + esc(m) + '" title="Urgentes primeiro, depois pela data de entrega">Ordenar por entrega</button><button type="button" class="dom-btn dom-btn-p" data-a="ordemroteiro" data-maq-alvo="' + esc(m) + '" title="Urgentes primeiro; depois pelo dia do caminhão de cada cidade e, em cada dia, na ordem das cidades do roteiro (da primeira para a última)">🚚 Ordenar pelo roteiro</button><button type="button" class="dom-btn dom-btn-p" data-a="orgdia" data-maq-alvo="' + esc(m) + '" title="Arrumar a sequência de todas as OFs de um dia de uma vez e salvar">🗂 Organizar fila do dia</button>' : '')
         + (E.setup && !E.busca && !E.dia && lm.length > 1 ? '<button type="button" class="dom-btn dom-btn-p" data-a="aplicarsetup" data-maq-alvo="' + esc(m) + '" title="Grava na fila desta máquina a ordem agrupada por setup">Usar esta ordem na fila</button>' : '') + '</div></div>'
         + (lm.length ? tabelaMaquina(m, lm, podeOrdenar) : '<div class="dom-vazio">Nenhuma OF ' + (E.busca ? 'encontrada.' : (E.dia ? 'para este dia.' : 'na fila desta máquina.')) + '</div>')
         + '</section>';
@@ -73349,6 +73349,68 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     fila.innerHTML = aviso + html;
   }
   function dashAcao(nome, o) { var fb = document.createElement('button'); fb.setAttribute('data-of-id', o.id); fb.setAttribute('data-of-numero', numOf(o)); try { window.__dashH.acao(fb, nome, o); } catch (e) { toast('Ação indisponível: ' + e.message, 'var(--red)'); } }
+  // 10/12: ORGANIZAR A FILA DO DIA DE UMA VEZ — lista as OFs do dia, arruma com setas / número / arrastar / atalhos e salva tudo junto
+  function organizarDia(m, dia) {
+    var ant = document.getElementById('dom-org-ov'); if (ant) ant.remove();
+    var cheia = filaAtual(m), dias = []; cheia.forEach(function (o) { var d = diaDe(o) || ''; if (dias.indexOf(d) < 0) dias.push(d); });
+    if (dias.indexOf(dia) < 0 && dias.length) dia = dias.indexOf(hojeIso()) >= 0 ? hojeIso() : dias[0];
+    var lst = cheia.filter(function (o) { return (diaDe(o) || '') === dia; });
+    var ov = document.createElement('div'); ov.id = 'dom-org-ov';
+    function corOf(o) { return txt(h('cores', o)) || ''; }
+    function linha(o, i) { var e = entOf(o), ut = urgTipo(o); return '<li draggable="true" data-id="' + esc(o.id) + '" class="dorg-li st-' + ut + '"><span class="dorg-h" title="Arrastar">⋮⋮</span><input type="number" min="1" max="' + lst.length + '" value="' + (i + 1) + '" class="dorg-n" inputmode="numeric"><div class="dorg-tx"><b>OF ' + esc(numOf(o)) + ' · ' + esc(cliOf(o)) + '</b><span>' + esc(prodOf(o)) + ' · ' + qtdOf(o).toLocaleString('pt-BR') + ' cx' + (corOf(o) ? ' · ' + esc(corOf(o)) : '') + (e ? ' · entrega ' + fmtData(e) : '') + (ut === 'urgente' ? ' · 🚨 urgente' : (ut === 'atrasada' ? ' · atrasada' : '')) + ' · ' + fmtMin(minutosPrevistos(o, m)) + '</span></div><span class="dorg-bt"><button type="button" data-org="up" aria-label="Subir">▲</button><button type="button" data-org="down" aria-label="Descer">▼</button></span></li>'; }
+    function pintar() {
+      var tot = lst.reduce(function (s2, o) { return s2 + minutosPrevistos(o, m); }, 0);
+      ov.innerHTML = '<div class="dorg-box" role="dialog" aria-modal="true"><header><div><h2>🗂 Organizar fila do dia · ' + esc(m) + '</h2><p>' + lst.length + ' OFs · ' + fmtMin(tot) + ' previstos</p></div><button type="button" class="doa-x" data-org="fechar" aria-label="Fechar">✕</button></header>'
+        + '<div class="dorg-top"><label>Dia <select data-org-dia>' + dias.map(function (d) { var n2 = cheia.filter(function (o) { return (diaDe(o) || '') === d; }).length; return '<option value="' + esc(d) + '"' + (d === dia ? ' selected' : '') + '>' + (d ? fmtData(d) : 'sem dia') + ' (' + n2 + ')</option>'; }).join('') + '</select></label>'
+        + '<span class="dorg-atal">Arrumar por: <button type="button" data-org="ent">📅 Entrega</button><button type="button" data-org="urg">🚨 Urgentes primeiro</button><button type="button" data-org="cor">🎨 Cor (menos setup)</button><button type="button" data-org="cli">👤 Cliente</button><button type="button" data-org="qtd">📦 Menor quantidade</button></span></div>'
+        + '<p class="dorg-dica">Arraste as linhas, use ▲▼ ou digite o número da posição. Nada é salvo até tocar em <b>Salvar sequência</b>.</p>'
+        + '<ol class="dorg-ol">' + lst.map(linha).join('') + '</ol>'
+        + '<footer><button type="button" class="dom-btn" data-org="fechar">Cancelar</button><button type="button" class="dom-btn dom-btn-pri" data-org="salvar">💾 Salvar sequência</button></footer></div>';
+    }
+    function salvar(btn) {
+      var ids = {}; lst.forEach(function (o) { ids[o.id] = 1; });
+      var cheia2 = filaAtual(m), pos = []; cheia2.forEach(function (o, i) { if (ids[o.id]) pos.push(i); });
+      var nova = cheia2.slice(); pos.forEach(function (p2, k) { nova[p2] = lst[k]; });
+      if (btn) { btn.disabled = true; btn.textContent = 'Salvando…'; }
+      salvarSeq(m, nova); ov.remove(); render();
+    }
+    document.body.appendChild(ov); pintar();
+    var arr0 = null;
+    ov.addEventListener('click', function (ev) {
+      if (ev.target === ov) return ov.remove();
+      var b = ev.target.closest('[data-org]'); if (!b) return; var k = b.getAttribute('data-org');
+      if (k === 'fechar') return ov.remove();
+      if (k === 'salvar') return salvar(b);
+      if (k === 'up' || k === 'down') { var id = b.closest('li').getAttribute('data-id'), i = lst.findIndex(function (o) { return o.id === id; }), j = k === 'up' ? i - 1 : i + 1; if (j < 0 || j >= lst.length) return; var t = lst[i]; lst[i] = lst[j]; lst[j] = t; pintar(); return; }
+      var urgV = function (o) { return urgTipo(o) === 'urgente' ? 0 : 1; };
+      if (k === 'ent') lst.sort(function (a2, b2) { return urgV(a2) - urgV(b2) || String(entOf(a2) || '9').localeCompare(String(entOf(b2) || '9')); });
+      if (k === 'urg') lst.sort(function (a2, b2) { return urgV(a2) - urgV(b2) || (urgTipo(a2) === 'atrasada' ? 0 : 1) - (urgTipo(b2) === 'atrasada' ? 0 : 1); });
+      if (k === 'cor') lst.sort(function (a2, b2) { return urgV(a2) - urgV(b2) || norm(corOf(a2)).localeCompare(norm(corOf(b2))) || String(entOf(a2) || '9').localeCompare(String(entOf(b2) || '9')); });
+      if (k === 'cli') lst.sort(function (a2, b2) { return urgV(a2) - urgV(b2) || norm(cliOf(a2)).localeCompare(norm(cliOf(b2))); });
+      if (k === 'qtd') lst.sort(function (a2, b2) { return urgV(a2) - urgV(b2) || qtdOf(a2) - qtdOf(b2); });
+      if (['ent', 'urg', 'cor', 'cli', 'qtd'].indexOf(k) >= 0) pintar();
+    });
+    ov.addEventListener('change', function (ev) {
+      if (ev.target.matches('[data-org-dia]')) { dia = ev.target.value; lst = filaAtual(m).filter(function (o) { return (diaDe(o) || '') === dia; }); return pintar(); }
+      if (ev.target.matches('.dorg-n')) { var id = ev.target.closest('li').getAttribute('data-id'), o = lst.find(function (x) { return x.id === id; }), n2 = Math.max(1, Math.min(lst.length, Math.round(Number(ev.target.value) || 1))); lst = lst.filter(function (x) { return x.id !== id; }); lst.splice(n2 - 1, 0, o); pintar(); }
+    });
+    ov.addEventListener('dragstart', function (ev) { var li = ev.target.closest && ev.target.closest('li[data-id]'); if (!li) return; arr0 = li.getAttribute('data-id'); li.classList.add('arr'); try { ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', arr0); } catch (_) {} });
+    ov.addEventListener('dragover', function (ev) { if (arr0) ev.preventDefault(); });
+    ov.addEventListener('drop', function (ev) { var li = ev.target.closest && ev.target.closest('li[data-id]'); if (!li || !arr0) return; ev.preventDefault(); var alvo = li.getAttribute('data-id'); if (alvo === arr0) { arr0 = null; return pintar(); } var o = lst.find(function (x) { return x.id === arr0; }); lst = lst.filter(function (x) { return x.id !== arr0; }); var j = lst.findIndex(function (x) { return x.id === alvo; }); lst.splice(j, 0, o); arr0 = null; pintar(); });
+    ov.addEventListener('dragend', function () { arr0 = null; });
+  }
+  (function () { var st = document.createElement('style'); st.textContent = '#dom-org-ov{position:fixed;inset:0;z-index:9650;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}'
+    + '.dorg-box{width:min(820px,100%);max-height:calc(100vh - 32px);display:flex;flex-direction:column;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:14px;overflow:hidden}'
+    + '.dorg-box header{display:flex;justify-content:space-between;gap:10px;padding:14px 18px;border-bottom:1px solid var(--border)}.dorg-box h2{margin:0;font-size:18px}.dorg-box header p{margin:2px 0 0;color:var(--text2);font-size:13px}'
+    + '.dorg-top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 18px 0}.dorg-top select{height:34px;border-radius:8px;border:1px solid var(--b2);background:var(--bg);color:var(--text);margin-left:6px}.dorg-atal{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12.5px;color:var(--text2)}.dorg-atal button{border:1px solid var(--b2);background:transparent;color:var(--text);border-radius:99px;padding:5px 11px;font:inherit;font-size:12.5px;cursor:pointer}.dorg-atal button:hover{border-color:var(--accent)}'
+    + '.dorg-dica{margin:8px 18px 4px;font-size:12px;color:var(--text3)}.dorg-ol{list-style:none;margin:0;padding:4px 12px 10px;overflow:auto;flex:1}'
+    + '.dorg-li{display:flex;align-items:center;gap:10px;padding:8px 10px;margin:4px 0;border:1px solid var(--border);border-radius:10px;background:var(--bg)}.dorg-li.arr{opacity:.4}.dorg-li.st-urgente{border-left:4px solid #ef4444}.dorg-li.st-atrasada{border-left:4px solid #f59e0b}'
+    + '.dorg-h{cursor:grab;color:var(--text3);font-weight:900;user-select:none}.dorg-n{width:52px;height:34px;text-align:center;border-radius:8px;border:1px solid var(--b2);background:var(--surface);color:var(--text);font-weight:800;font-size:15px}'
+    + '.dorg-tx{flex:1;min-width:0;display:flex;flex-direction:column}.dorg-tx b{font-size:14px}.dorg-tx span{font-size:12px;color:var(--text2)}.dorg-bt{display:flex;gap:4px}.dorg-bt button{width:38px;height:34px;border-radius:8px;border:1px solid var(--b2);background:var(--surface);color:var(--text);cursor:pointer;font-size:13px}'
+    + '.dorg-box footer{display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;border-top:1px solid var(--border)}'
+    + '.doa-seq{border:1px solid var(--border);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}.doa-seq-t{display:flex;flex-direction:column;gap:2px}.doa-seq-t span{font-size:12.5px;color:var(--text2)}.doa-seq-b{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.doa-seq-n{display:flex;gap:6px;align-items:flex-end;flex-wrap:wrap}.doa-seq-n label{display:flex;flex-direction:column;font-size:12px;color:var(--text2);gap:3px}.doa-seq-n input{width:90px;height:38px;border-radius:8px;border:1px solid var(--b2);background:var(--bg);color:var(--text);font-weight:800;text-align:center}.doa-seq .doa-op{margin:0}'
+    + '@media (max-width:600px){#dom-org-ov{padding:0;align-items:flex-end}.dorg-box{border-radius:16px 16px 0 0;max-height:94vh}.doa-seq-b{grid-template-columns:repeat(2,1fr)}}';
+    (document.head || document.documentElement).appendChild(st); })();
   function acoesModal(o, m) {
     var antigo = document.getElementById('dom-acoes-ov'); if (antigo) antigo.remove();
     var ut = urgTipo(o), semPapel = !!(o.sem_papel || o.sem_papelao);
@@ -73365,7 +73427,10 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       + '<button type="button" class="doa-op" data-o="movermaq"><b>↔ Mover de máquina</b><span>trocar fila</span></button>'
       + '<button type="button" class="doa-op" data-o="alterardata"><b>📅 Alterar data</b><span>reagendar</span></button>'
       + '<button type="button" class="doa-op" data-o="movermaqdata"><b>📅↔ Mover máquina e data</b><span>altera os dois de uma vez</span></button>'
-      + '<div class="doa-dupla"><button type="button" class="doa-op" data-o="sobe"><b>↑ Mover para cima</b><span>priorizar</span></button><button type="button" class="doa-op" data-o="desce"><b>↓ Mover para baixo</b><span>adiar</span></button></div>'
+      + (function () { var lq = filaAtual(m), pos = lq.findIndex(function (z) { return z.id === o.id; }) + 1; var dq = lq.filter(function (z) { return diaDe(z) === diaDe(o); }), pd = dq.findIndex(function (z) { return z.id === o.id; }) + 1;
+          return '<div class="doa-seq"><div class="doa-seq-t"><b>🔢 Sequência na fila da ' + esc(m) + '</b><span>' + (pos ? 'Posição <b>' + pos + '</b> de ' + lq.length + (diaDe(o) ? ' · no dia ' + fmtData(diaDe(o)) + ': <b>' + pd + 'ª</b> de ' + dq.length : '') : 'fora da fila') + '</span></div>'
+            + '<div class="doa-seq-b"><button type="button" class="doa-op" data-o="seqtopo"><b>⤒ Primeira</b></button><button type="button" class="doa-op" data-o="sobe"><b>↑ Subir</b></button><button type="button" class="doa-op" data-o="desce"><b>↓ Descer</b></button><button type="button" class="doa-op" data-o="seqfim"><b>⤓ Última</b></button></div>'
+            + '<div class="doa-seq-n"><label>Colocar na posição<input type="number" min="1" max="' + lq.length + '" data-p="pos" value="' + (pos || '') + '" inputmode="numeric"></label><button type="button" class="doa-op doa-pri" data-o="seqir"><b>Mover</b></button><button type="button" class="doa-op" data-o="seqdia"><b>🗂 Organizar o dia todo</b></button></div></div>'; })()
       + '<div class="doa-dupla"><button type="button" class="doa-op" data-o="abrir"><b>✏️ Abrir / editar OF</b></button><button type="button" class="doa-op" data-o="imprimir"><b>🖨 Imprimir OF</b></button></div>'
       + '<button type="button" class="doa-op" data-o="ficha"><b>🖼️ Ficha da OF</b><span>desenho com medidas · imprimir · PDF · Corel</span></button>'
       + '</div>';
@@ -73400,6 +73465,12 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
           .catch(function (e) { toast('Erro ao salvar: ' + e.message, 'var(--red)'); });
         return;
       }
+      if (k === 'seqtopo' || k === 'seqfim' || k === 'seqir') {
+        var lq2 = filaAtual(m).filter(function (z) { return z.id !== o.id; }), np = k === 'seqtopo' ? 1 : (k === 'seqfim' ? lq2.length + 1 : Math.round(Number((ov.querySelector('[data-p="pos"]') || {}).value) || 0));
+        if (!(np >= 1)) { toast('Digite a posição', 'var(--red)'); return; } np = Math.min(np, lq2.length + 1);
+        lq2.splice(np - 1, 0, o); salvarSeq(m, lq2); render(); toast('OF ' + numOf(o) + ' agora é a ' + np + 'ª da fila da ' + m); return fechar();
+      }
+      if (k === 'seqdia') { fechar(); return organizarDia(m, diaDe(o) || E.dia || hojeIso()); }
       if (k === 'sobe' || k === 'desce') {
         var l2 = filaAtual(m), i2 = l2.findIndex(function (z) { return z.id === o.id; }), j2 = k === 'sobe' ? i2 - 1 : i2 + 1;
         if (i2 >= 0 && j2 >= 0 && j2 < l2.length) { var t2 = l2[i2]; l2[i2] = l2[j2]; l2[j2] = t2; salvarSeq(m, l2); render(); }
@@ -73466,6 +73537,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     if (a === 'atualizar') { b.textContent = 'Atualizando…'; recarregarOfs().then(function () { return carregarApoio(true); }).then(function () { b.textContent = 'Atualizar'; render(); }); return; }
     if (a === 'operador') { abrirOperador(); return; }
     if (a === 'antiga') { return; E.antiga = true; try { localStorage.setItem('ds_ofmaq_antiga', '1'); document.documentElement.removeAttribute('data-ds-ofmaq-nova'); } catch (_) {} montar(); try { if (typeof window.renderOFsPorMaquina === 'function') window.renderOFsPorMaquina(); } catch (_) {} return; }
+    if (a === 'orgdia') { organizarDia(b.getAttribute('data-maq-alvo') || E.maq, E.dia || hojeIso()); return; }
     if (a === 'autoordem') { var mA = b.getAttribute('data-maq-alvo') || E.maq; E.seq[mA] = {}; if (E.seqT) E.seqT[mA] = {}; req('POST', '/api/ofmaq/sequencia', { maquina: mA, limpar: true }).then(function () { toast('Ordem automática aplicada'); }).catch(function (e) { toast('Erro: ' + e.message, 'var(--red)'); }); render(); return; }
     if (a === 'ordemroteiro') {
       var mR = b.getAttribute('data-maq-alvo') || E.maq;
