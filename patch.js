@@ -84126,7 +84126,7 @@ window.__perTxt = function (p) {
       + '</div><div class="dmvn-vuh" data-n="vuh"></div></div>'
       + '<div class="dmvn-sec dmvn-qtd"><div class="dmvn-sec-t">Quantidade</div><label><span>' + (M.tipo === 'saida' ? 'Quantas tem hoje no estoque? * (antes desta saída)' : 'Quantas peças tem? *') + '</span><input class="dmv-in" data-n="saldo" type="number" min="0" inputmode="numeric" placeholder="Ex.: 208"></label><small>' + (M.tipo === 'saida' ? 'Fica cadastrado com esse saldo e entra na lista da saída.' : 'Fica cadastrado já com essa quantidade (como cadastro — não conta como entrada/compra de chapas).') + '</small></div>'
       + '<div class="dmvn-resumo" data-n="res"></div><div class="dmvn-msg" data-n="msg"></div></div>'
-      + '<footer class="dmvn-bt"><button type="button" class="estoque-modal-btn estoque-modal-btn-ghost" data-n="cancelar">Cancelar</button><button type="button" class="estoque-modal-btn estoque-modal-btn-green" data-n="ok">✓ Cadastrar e adicionar</button></footer></div>';
+      + '<footer class="dmvn-bt"><button type="button" class="estoque-modal-btn estoque-modal-btn-ghost" data-n="cancelar">Cancelar</button><button type="button" class="estoque-modal-btn estoque-modal-btn-green" data-n="ok">' + (M.tipo === 'saida' ? '✓ Cadastrar e adicionar' : '✓ Cadastrar no estoque') + '</button></footer></div>';
     document.body.appendChild(ov);
     var q = function (k) { return ov.querySelector('[data-n="' + k + '"]'); };
     var cat = function () { return (ov.querySelector('.dmvn-seg .on') || {}).getAttribute ? ov.querySelector('.dmvn-seg .on').getAttribute('data-cat') : 'Estoque Simples'; };
@@ -84196,7 +84196,7 @@ window.__perTxt = function (p) {
           else toast('✓ ' + nomeT + ' — já está no estoque (não precisa lançar entrada)', 'var(--green)');
         });
       }).catch(function (er) {
-        bt.disabled = false; bt.textContent = '✓ Cadastrar e adicionar';
+        bt.disabled = false; bt.textContent = M.tipo === 'saida' ? '✓ Cadastrar e adicionar' : '✓ Cadastrar no estoque';
         var ex = er && er.existente;
         if (ex && ex.id) { return carregarChapas(true).then(function () { var cx = (S.chapas || []).filter(function (x) { return String(x.id) === String(ex.id); })[0]; if (cx) { ov.remove(); if (!M.itens.some(function (x) { return x.c.id === cx.id; })) addItem(cx); pintarItens(); toast('Já existia — usei ' + (cx.fornecedor || '') + ' ' + rotuloChapa(cx), 'var(--yellow)'); } else msg.textContent = er.message || 'Já existe uma igual.'; }); }
         msg.textContent = (er && er.message) || 'Não consegui cadastrar.';
