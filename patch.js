@@ -84047,7 +84047,7 @@ window.__perTxt = function (p) {
     var nfG = document.getElementById('dmvm-nf'); if (nfG) nfG.addEventListener('input', function () { M.nf = String(nfG.value || '').trim(); document.querySelectorAll('#dmvm-itens [data-k="nf"]').forEach(function (x) { x.placeholder = M.nf ? '= ' + M.nf : 'Nº da nota'; }); });
     var rk = document.getElementById('dmvm-rkg'); if (rk) rk.addEventListener('input', function () { M.rkg = n(rk.value) > 0 ? n(rk.value) : 0; aplicarRkg(); pintarItens(); });
   }
-  (function () { var st = document.createElement('style'); st.textContent = '.dmv-sug-novo{border-top:1px dashed rgba(59,130,246,.5)}.dmv-sug-novo b{color:#60a5fa}#dmv-nova-ov{position:fixed;inset:0;z-index:2147482000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}.dmvn-box{width:min(640px,100%);max-height:92vh;overflow:auto;background:var(--surface,#16181d);color:var(--text,#e2e8f0);border:1px solid var(--border,#334155);border-radius:14px;padding:18px}.dmvn-box h3{margin:0 0 4px}.dmvn-box>p{margin:0 0 12px;font-size:13px;opacity:.8}.dmvn-tipo{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:12px;font-weight:600}.dmvn-g{display:grid;grid-template-columns:1fr 1fr;gap:10px}.dmvn-g label{display:flex;flex-direction:column;gap:4px;font-size:12.5px}.dmvn-full{grid-column:1/-1}.dmvn-msg{color:#f87171;font-size:13px;min-height:18px;margin-top:8px}.dmvn-bt{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}@media (max-width:600px){.dmvn-g{grid-template-columns:1fr}}'; (document.head || document.documentElement).appendChild(st); })();
+  (function () { var st = document.createElement('style'); st.textContent = '.dmv-sug-novo{border-top:1px dashed rgba(59,130,246,.5)}.dmv-sug-novo b{color:#60a5fa}#dmv-nova-ov{position:fixed;inset:0;z-index:2147482000;background:rgba(2,6,23,.62);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:16px}.dmvn-box{width:min(680px,100%);max-height:92vh;display:flex;flex-direction:column;background:var(--surface,#16181d);color:var(--text,#e2e8f0);border:1px solid var(--border,#334155);border-radius:18px;box-shadow:0 24px 60px rgba(0,0,0,.45);overflow:hidden}.dmvn-h{display:flex;align-items:flex-start;gap:12px;padding:18px 20px 14px;border-bottom:1px solid var(--border,#334155);background:linear-gradient(180deg,rgba(34,197,94,.10),transparent)}.dmvn-ic{flex:0 0 auto;width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:900;color:#22c55e;background:rgba(34,197,94,.14);border:1px solid rgba(34,197,94,.35)}.dmvn-h h3{margin:0;font-size:18px}.dmvn-h p{margin:3px 0 0;font-size:12.5px;color:var(--text2,#94a3b8)}.dmvn-h>div{flex:1}.dmvn-x{width:34px;height:34px;border-radius:10px;border:1px solid var(--border,#334155);background:transparent;color:var(--text2,#94a3b8);cursor:pointer}.dmvn-corpo{padding:16px 20px;overflow:auto;display:flex;flex-direction:column;gap:14px}.dmvn-seg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.dmvn-seg button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 8px;border-radius:12px;border:1px solid var(--border,#334155);background:var(--bg,#0f1115);color:var(--text2,#94a3b8);font:inherit;font-size:13px;font-weight:700;cursor:pointer}.dmvn-seg button span{font-size:20px}.dmvn-seg button.on{border-color:#22c55e;color:var(--text,#e2e8f0);background:rgba(34,197,94,.12);box-shadow:0 0 0 1px #22c55e inset}.dmvn-sec{border:1px solid var(--border,#334155);border-radius:14px;padding:12px 14px;background:rgba(148,163,184,.04)}.dmvn-sec-t{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--text3,#64748b);margin-bottom:8px}.dmvn-g{display:grid;grid-template-columns:1fr 1fr;gap:10px}.dmvn-g label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--text2,#94a3b8);font-weight:600}.dmvn-full{grid-column:1/-1}.dmvn-af{border-color:#22c55e!important;background:rgba(34,197,94,.06)!important}.dmvn-auto,.dmvn-vuh{font-size:12px;color:#4ade80;margin-top:8px;min-height:0}.dmvn-vuh{color:var(--text2,#94a3b8)}.dmvn-resumo{font-size:13px;padding:10px 12px;border-radius:12px;background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.25)}.dmvn-resumo:empty{display:none}.dmvn-resumo.av{background:rgba(245,158,11,.1);border-color:#f59e0b;color:#fbbf24}.dmvn-msg{color:#f87171;font-size:13px}.dmvn-msg:empty{display:none}.dmvn-bt{display:flex;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid var(--border,#334155)}@media (max-width:600px){#dmv-nova-ov{padding:0;align-items:flex-end}.dmvn-box{border-radius:18px 18px 0 0}.dmvn-g{grid-template-columns:1fr}}'; (document.head || document.documentElement).appendChild(st); })();
   function vuPorKg(c) { var k = kgUn(c); return M.rkg > 0 && k > 0 ? Math.round(k * M.rkg * 10000) / 10000 : null; }
   function aplicarRkg() { M.itens.forEach(function (it) { if (it.vuEd) return; var v = vuPorKg(it.c); it.vu = v != null ? v : (Number(it.c.valor_unitario || 0) || ''); }); }
   window.dsMovLancar = abrirLancamento;
@@ -84094,53 +84094,105 @@ window.__perTxt = function (p) {
     if (!ja) addItem(c); pintarItens();
     setTimeout(function () { var q = document.querySelector('#dmvm-itens [data-k="q"][data-id="' + c.id + '"]'); if (q) { q.focus(); q.select(); } }, 30);
   }
-  // 11/12: CADASTRAR CHAPA/RETALHO NOVO direto do lançamento (quando a busca não acha) — já entra na lista para a entrada/saída
+  // 11/12: CADASTRAR CHAPA/RETALHO NOVO direto do lançamento (quando a busca não acha) — já entra na lista para a entrada/saída.
+  // Preenche sozinho pelo que o estoque já conhece: nomenclatura → fornecedor, gramatura, empresa e valor (R$/m² do mesmo papel).
   function novaChapa(termo) {
     var ch = S.chapas || [];
-    var fornL = Array.from(new Set(ch.map(function (c) { return String(c.fornecedor || '').trim().toUpperCase(); }).filter(Boolean))).sort();
-    var nomL = Array.from(new Set(ch.map(function (c) { return String(c.nomenclatura || '').trim().toUpperCase(); }).filter(Boolean))).sort();
-    var t = String(termo || '').toUpperCase(), toks = t.split(/\s+/).filter(Boolean);
-    var tam = (t.replace(/[×*]/g, 'X').match(/(\d{3,4})\s*X\s*(\d{3,4})/) || [])[0] || '';
-    var forn = toks.filter(function (x) { return fornL.indexOf(x) >= 0; })[0] || '';
-    var nom = toks.filter(function (x) { return nomL.indexOf(x) >= 0; })[0] || '';
-    var ret = /RETALH/.test(t);
+    var up = function (v) { return String(v || '').trim().toUpperCase(); };
+    var fornL = Array.from(new Set(ch.map(function (c) { return up(c.fornecedor); }).filter(Boolean))).sort();
+    var nomL = Array.from(new Set(ch.map(function (c) { return up(c.nomenclatura); }).filter(Boolean))).sort();
+    var t = up(termo), toks = t.split(/\s+/).filter(Boolean);
+    var tam0 = ((t.replace(/[×*]/g, 'X').match(/(\d{3,4})\s*X\s*(\d{3,4})/) || [])[0] || '').replace(/\s+/g, '');
+    var forn0 = toks.filter(function (x) { return fornL.indexOf(x) >= 0; })[0] || '';
+    var nom0 = toks.filter(function (x) { return nomL.indexOf(x) >= 0; })[0] || '';
+    var cat0 = /RETALH/.test(t) ? 'Retalhos' : (/DUPL/.test(t) ? 'Estoque Duplo' : 'Estoque Simples');
+    var area = function (tm) { var m = String(tm || '').toUpperCase().match(/(\d+(?:[.,]\d+)?)X(\d+(?:[.,]\d+)?)/); return m ? (n(m[1]) / 1000) * (n(m[2]) / 1000) : 0; };
+    var mesmos = function (f, nm) { return ch.filter(function (x) { return (!f || up(x.fornecedor) === f) && up(x.nomenclatura) === nm; }); };
+    var moda = function (arr) { var c = {}; arr.forEach(function (v) { if (v) c[v] = (c[v] || 0) + 1; }); return Object.keys(c).sort(function (a2, b2) { return c[b2] - c[a2]; })[0] || ''; };
     var ov = document.createElement('div'); ov.id = 'dmv-nova-ov';
-    ov.innerHTML = '<div class="dmvn-box" role="dialog" aria-modal="true"><h3>＋ Cadastrar chapa / retalho novo</h3><p>Fica no Estoque de Chapas e já entra na lista ' + (M.tipo === 'saida' ? 'da saída' : 'da entrada') + '.</p>'
-      + '<div class="dmvn-tipo"><label><input type="radio" name="dmvn-cat" value="Estoque Simples"' + (ret ? '' : ' checked') + '> Chapa simples</label><label><input type="radio" name="dmvn-cat" value="Estoque Duplo"> Chapa dupla</label><label><input type="radio" name="dmvn-cat" value="Retalhos"' + (ret ? ' checked' : '') + '> Retalho</label></div>'
-      + '<div class="dmvn-g"><label><span>Fornecedor *</span><input class="dmv-in" data-n="forn" list="dmvn-fl" value="' + esc(forn) + '" placeholder="Ex.: ADAMI"></label><datalist id="dmvn-fl">' + fornL.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>'
-      + '<label><span>Nomenclatura (papel) *</span><input class="dmv-in" data-n="nom" list="dmvn-nl" value="' + esc(nom) + '" placeholder="Ex.: ADC21"></label><datalist id="dmvn-nl">' + nomL.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>'
-      + '<label><span>Tamanho (largura X comprimento, mm) *</span><input class="dmv-in" data-n="tam" value="' + esc(tam.replace(/\s+/g, '')) + '" placeholder="Ex.: 1660X2620"></label>'
+    var cats = [['Estoque Simples', '📄', 'Chapa simples'], ['Estoque Duplo', '📚', 'Chapa dupla'], ['Retalhos', '✂️', 'Retalho']];
+    ov.innerHTML = '<div class="dmvn-box" role="dialog" aria-modal="true">'
+      + '<header class="dmvn-h"><span class="dmvn-ic">＋</span><div><h3>Cadastrar chapa / retalho novo</h3><p>Entra no Estoque de Chapas e já vai para a lista ' + (M.tipo === 'saida' ? 'da saída' : 'da entrada') + '.</p></div><button type="button" class="dmvn-x" data-n="cancelar" aria-label="Fechar">✕</button></header>'
+      + '<div class="dmvn-corpo"><div class="dmvn-seg">' + cats.map(function (c) { return '<button type="button" data-cat="' + c[0] + '" class="' + (c[0] === cat0 ? 'on' : '') + '"><span>' + c[1] + '</span>' + c[2] + '</button>'; }).join('') + '</div>'
+      + '<div class="dmvn-sec"><div class="dmvn-sec-t">Papel</div><div class="dmvn-g">'
+      + '<label><span>Nomenclatura *</span><input class="dmv-in" data-n="nom" list="dmvn-nl" value="' + esc(nom0) + '" placeholder="Ex.: CHAB21" autocomplete="off"></label><datalist id="dmvn-nl">' + nomL.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>'
+      + '<label><span>Fornecedor *</span><input class="dmv-in" data-n="forn" list="dmvn-fl" value="' + esc(forn0) + '" placeholder="Ex.: ADAMI" autocomplete="off"></label><datalist id="dmvn-fl">' + fornL.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>'
+      + '<label><span>Gramatura (g/m²)</span><input class="dmv-in" data-n="gram" inputmode="numeric" placeholder="—"></label>'
       + '<label><span>Empresa *</span><select class="dmv-in" data-n="emp">' + RL_EMPS.map(function (e) { return '<option>' + e + '</option>'; }).join('') + '</select></label>'
-      + '<label><span>Gramatura (g/m²)</span><input class="dmv-in" data-n="gram" inputmode="numeric" placeholder="vem do papel, se já existir"></label>'
-      + '<label><span>Valor unitário (R$) — opcional</span><input class="dmv-in" data-n="vu" inputmode="decimal" placeholder="0,00"></label>'
-      + (M.tipo === 'saida' ? '<label class="dmvn-full"><span>Quantas tem hoje no estoque? * (saldo atual, antes desta saída)</span><input class="dmv-in" data-n="saldo" type="number" min="0" inputmode="numeric" placeholder="Ex.: 120"></label>' : '')
-      + '</div><div class="dmvn-msg" data-n="msg"></div><div class="dmvn-bt"><button type="button" class="estoque-modal-btn estoque-modal-btn-ghost" data-n="cancelar">Cancelar</button><button type="button" class="estoque-modal-btn estoque-modal-btn-green" data-n="ok">✓ Cadastrar e adicionar</button></div></div>';
+      + '</div><div class="dmvn-auto" data-n="auto"></div></div>'
+      + '<div class="dmvn-sec"><div class="dmvn-sec-t">Medida e valor</div><div class="dmvn-g">'
+      + '<label><span>Tamanho (largura X comprimento, mm) *</span><input class="dmv-in" data-n="tam" value="' + esc(tam0) + '" placeholder="Ex.: 850X2100" autocomplete="off"></label>'
+      + '<label><span>Valor unitário (R$)</span><input class="dmv-in" data-n="vu" inputmode="decimal" placeholder="0,00"></label>'
+      + (M.tipo === 'saida' ? '<label class="dmvn-full"><span>Quantas tem hoje no estoque? * (antes desta saída)</span><input class="dmv-in" data-n="saldo" type="number" min="0" inputmode="numeric" placeholder="Ex.: 120"></label>' : '')
+      + '</div><div class="dmvn-vuh" data-n="vuh"></div></div>'
+      + '<div class="dmvn-resumo" data-n="res"></div><div class="dmvn-msg" data-n="msg"></div></div>'
+      + '<footer class="dmvn-bt"><button type="button" class="estoque-modal-btn estoque-modal-btn-ghost" data-n="cancelar">Cancelar</button><button type="button" class="estoque-modal-btn estoque-modal-btn-green" data-n="ok">✓ Cadastrar e adicionar</button></footer></div>';
     document.body.appendChild(ov);
     var q = function (k) { return ov.querySelector('[data-n="' + k + '"]'); };
-    var preGram = function () { var f = String(q('forn').value || '').trim().toUpperCase(), nm = String(q('nom').value || '').trim().toUpperCase(); var c = ch.filter(function (x) { return String(x.fornecedor || '').toUpperCase() === f && String(x.nomenclatura || '').toUpperCase() === nm && x.gramatura; })[0]; if (c && !q('gram').value) q('gram').value = String(c.gramatura); if (c && c.empresa_vinculada) { var e = RL_EMPS.filter(function (x) { return norm(x) === norm(c.empresa_vinculada) || norm(c.empresa_vinculada).indexOf(norm(x).split(' ')[0]) === 0; })[0]; if (e) q('emp').value = e; } };
-    q('forn').addEventListener('change', preGram); q('nom').addEventListener('change', preGram); preGram();
-    setTimeout(function () { (forn ? (nom ? q('tam') : q('nom')) : q('forn')).focus(); }, 30);
+    var cat = function () { return (ov.querySelector('.dmvn-seg .on') || {}).getAttribute ? ov.querySelector('.dmvn-seg .on').getAttribute('data-cat') : 'Estoque Simples'; };
+    var auto = { gram: false, emp: false, vu: false, forn: false };
+    function marca(el, k) { auto[k] = true; el.classList.add('dmvn-af'); }
+    function tira(el, k) { auto[k] = false; el.classList.remove('dmvn-af'); }
+    function preencher() {
+      var nm = up(q('nom').value), f = up(q('forn').value), info = [];
+      var base = nm ? mesmos('', nm) : [];
+      // fornecedor pelo papel (quando só um fornecedor tem esse papel)
+      var forns = Array.from(new Set(base.map(function (x) { return up(x.fornecedor); }).filter(Boolean)));
+      if (nm && (!f || auto.forn) && forns.length === 1) { q('forn').value = forns[0]; f = forns[0]; marca(q('forn'), 'forn'); info.push('fornecedor'); }
+      var lista = mesmos(f, nm); if (!lista.length) lista = base;
+      if (lista.length) {
+        var g = moda(lista.map(function (x) { return String(x.gramatura || '').trim(); }));
+        if (g && (!q('gram').value || auto.gram)) { q('gram').value = g; marca(q('gram'), 'gram'); info.push('gramatura ' + g + ' g'); }
+        var e = moda(lista.map(function (x) { return String(x.empresa_vinculada || '').trim(); }));
+        var eOk = RL_EMPS.filter(function (x) { return norm(x) === norm(e) || norm(e).indexOf(norm(x).split(' ')[0]) === 0; })[0];
+        if (eOk && (!q('emp').dataset.mao)) { q('emp').value = eOk; marca(q('emp'), 'emp'); info.push('empresa'); }
+      }
+      // valor: mesmo papel (fornecedor + nomenclatura), mesma categoria, pelo R$/m²
+      var ar = area(q('tam').value), vh = q('vuh'), vuTxt = '';
+      var refs = mesmos(f, nm).filter(function (x) { return n(x.valor_unitario) > 0 && area(x.tamanho) > 0 && (cat() === 'Retalhos') === ehRetalho(x); });
+      if (!refs.length) refs = mesmos(f, nm).filter(function (x) { return n(x.valor_unitario) > 0 && area(x.tamanho) > 0; });
+      if (ar > 0 && refs.length) {
+        var m2 = refs.reduce(function (a2, x) { return a2 + n(x.valor_unitario) / area(x.tamanho); }, 0) / refs.length, v = Math.round(ar * m2 * 100) / 100;
+        if (!q('vu').value || auto.vu) { q('vu').value = String(v.toFixed(2)).replace('.', ','); marca(q('vu'), 'vu'); }
+        vuTxt = '💡 Calculado pelo mesmo papel: R$ ' + m2.toFixed(2).replace('.', ',') + '/m² × ' + ar.toFixed(3).replace('.', ',') + ' m² (média de ' + refs.length + ' chapa' + (refs.length > 1 ? 's' : '') + ')';
+      } else if (cat() === 'Retalhos') vuTxt = 'Se deixar vazio, o valor do retalho é calculado pela gramatura cadastrada.';
+      vh.textContent = vuTxt;
+      q('auto').innerHTML = info.length ? '✓ Preenchido pelo papel <b>' + esc(nm) + '</b>: ' + esc(info.join(', ')) : (nm && !base.length ? '🆕 Papel novo — ainda não existe no estoque' : '');
+      // existe igual?
+      var tm = rlTam(q('tam').value), igual = ch.filter(function (x) { return up(x.fornecedor) === f && up(x.nomenclatura) === nm && rlTam(x.tamanho) === tm && (cat() === 'Retalhos') === ehRetalho(x); })[0];
+      q('res').innerHTML = igual ? '⚠️ Já existe ' + (ehRetalho(igual) ? 'esse retalho' : 'essa chapa') + ' (saldo ' + num(saldoChapa(igual)) + ') — ao confirmar, uso a que já existe.' : (f && nm && tm ? '<b>' + esc(f) + ' · ' + esc(nm) + ' · ' + esc(tm) + '</b> · ' + esc(cat() === 'Retalhos' ? 'Retalho' : (cat() === 'Estoque Duplo' ? 'Chapa dupla' : 'Chapa simples')) : '');
+      q('res').className = 'dmvn-resumo' + (igual ? ' av' : '');
+    }
+    ['nom', 'forn', 'tam'].forEach(function (k) { q(k).addEventListener('input', preencher); q(k).addEventListener('change', preencher); });
+    q('forn').addEventListener('input', function () { tira(q('forn'), 'forn'); });
+    q('gram').addEventListener('input', function () { tira(q('gram'), 'gram'); });
+    q('vu').addEventListener('input', function () { tira(q('vu'), 'vu'); });
+    q('emp').addEventListener('change', function () { q('emp').dataset.mao = '1'; tira(q('emp'), 'emp'); });
+    preencher();
+    setTimeout(function () { (nom0 ? (tam0 ? q('vu') : q('tam')) : q('nom')).focus(); }, 30);
     ov.addEventListener('click', function (e) {
+      var sg = e.target.closest('.dmvn-seg [data-cat]'); if (sg) { ov.querySelectorAll('.dmvn-seg [data-cat]').forEach(function (x) { x.classList.toggle('on', x === sg); }); return preencher(); }
       if (e.target === ov || e.target.closest('[data-n="cancelar"]')) return ov.remove();
       if (!e.target.closest('[data-n="ok"]')) return;
       var bt = e.target.closest('[data-n="ok"]'), msg = q('msg');
-      var cat = (ov.querySelector('[name="dmvn-cat"]:checked') || {}).value || 'Estoque Simples';
-      var f = String(q('forn').value || '').trim().toUpperCase(), nm = String(q('nom').value || '').trim().toUpperCase(), tm = rlTam(q('tam').value), emp = q('emp').value;
+      var ct = cat(), f = up(q('forn').value), nm = up(q('nom').value), tm = rlTam(q('tam').value), emp = q('emp').value;
       var saldo = M.tipo === 'saida' ? Math.trunc(n((q('saldo') || {}).value)) : 0;
-      if (!f || !nm || !tm) { msg.textContent = 'Preencha fornecedor, nomenclatura e tamanho.'; return; }
-      if (!/^\d+([.,]\d+)?X\d+([.,]\d+)?$/.test(tm)) { msg.textContent = 'Tamanho no formato 1660X2620.'; return; }
+      if (!f || !nm || !tm) { msg.textContent = 'Preencha nomenclatura, fornecedor e tamanho.'; return; }
+      if (!/^\d+([.,]\d+)?X\d+([.,]\d+)?$/.test(tm)) { msg.textContent = 'Tamanho no formato 850X2100.'; return; }
       if (M.tipo === 'saida' && !(saldo > 0)) { msg.textContent = 'Para dar saída, informe quantas tem hoje no estoque.'; return; }
-      var nomeUso = cat === 'Retalhos' ? nm : cat.toUpperCase();
-      var body = { categoria: cat, nome_uso: nomeUso, nome: nomeUso, nomenclatura: nm, fornecedor: f, empresa_vinculada: emp, tamanho: tm, quantidade: saldo, valor_unitario: n(q('vu').value) || 0, estoque_minimo: cat === 'Retalhos' ? 200 : 200, gramatura: String(q('gram').value || '').trim() || undefined, req_id: ['dmvn', Date.now().toString(36), f, nm, tm, cat].join('|') };
+      var igual = ch.filter(function (x) { return up(x.fornecedor) === f && up(x.nomenclatura) === nm && rlTam(x.tamanho) === tm && (ct === 'Retalhos') === ehRetalho(x); })[0];
+      if (igual) { ov.remove(); if (!M.itens.some(function (x) { return x.c.id === igual.id; })) addItem(igual); pintarItens(); toast('Já existia — usei ' + (igual.fornecedor || '') + ' ' + rotuloChapa(igual), 'var(--yellow)'); return; }
+      var nomeUso = ct === 'Retalhos' ? nm : ct.toUpperCase();
+      var body = { categoria: ct, nome_uso: nomeUso, nome: nomeUso, nomenclatura: nm, fornecedor: f, empresa_vinculada: emp, tamanho: tm, quantidade: saldo, valor_unitario: n(q('vu').value) || 0, estoque_minimo: 200, gramatura: String(q('gram').value || '').trim() || undefined, req_id: ['dmvn', Date.now().toString(36), f, nm, tm, ct].join('|') };
       try { if (typeof window.estEmpIdFromEmpresa === 'function') body.emp_id = window.estEmpIdFromEmpresa(emp); } catch (_) {}
       bt.disabled = true; bt.textContent = 'Cadastrando…';
       window.apiFetch('/api/chapas_estoque', { method: 'POST', body: body }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (j && j.duplicado && j.existente) throw { existente: j.existente, message: j.error }; if (!r.ok || (j && j.ok === false)) throw new Error((j && (j.error || j.message)) || ('Erro ' + r.status)); return j; }); }).then(function (j) {
         var c = (j && (j.data || j.chapa)) || j; if (!c || !c.id) throw new Error('não voltou a chapa criada');
-        return carregarChapas(true).then(function () { var c2 = (S.chapas || []).filter(function (x) { return String(x.id) === String(c.id); })[0] || c; ov.remove(); if (!M.itens.some(function (x) { return x.c.id === c2.id; })) addItem(c2); pintarItens(); toast('✓ ' + (cat === 'Retalhos' ? 'Retalho' : 'Chapa') + ' cadastrad' + (cat === 'Retalhos' ? 'o' : 'a') + ': ' + f + ' ' + nm + ' ' + tm + ' — agora coloque a quantidade', 'var(--green)'); setTimeout(function () { var qq = document.querySelector('#dmvm-itens [data-k="q"][data-id="' + c2.id + '"]'); if (qq) { qq.focus(); qq.select(); } }, 40); try { if (typeof window.chapasForcarReload === 'function') window.chapasForcarReload(); } catch (_) {} });
+        return carregarChapas(true).then(function () { var c2 = (S.chapas || []).filter(function (x) { return String(x.id) === String(c.id); })[0] || c; ov.remove(); if (!M.itens.some(function (x) { return x.c.id === c2.id; })) addItem(c2); pintarItens(); toast('✓ ' + (ct === 'Retalhos' ? 'Retalho cadastrado' : 'Chapa cadastrada') + ': ' + f + ' ' + nm + ' ' + tm + ' — agora coloque a quantidade', 'var(--green)'); setTimeout(function () { var qq = document.querySelector('#dmvm-itens [data-k="q"][data-id="' + c2.id + '"]'); if (qq) { qq.focus(); qq.select(); } }, 40); try { if (typeof window.chapasForcarReload === 'function') window.chapasForcarReload(); } catch (_) {} });
       }).catch(function (er) {
         bt.disabled = false; bt.textContent = '✓ Cadastrar e adicionar';
-        var ex = er && (er.existente || (er.body && er.body.existente));
-        if (ex && ex.id) { var cx = (S.chapas || []).filter(function (x) { return String(x.id) === String(ex.id); })[0]; if (cx) { ov.remove(); if (!M.itens.some(function (x) { return x.c.id === cx.id; })) addItem(cx); pintarItens(); toast('Já existia — usei ' + (cx.fornecedor || '') + ' ' + rotuloChapa(cx), 'var(--yellow)'); return; } }
+        var ex = er && er.existente;
+        if (ex && ex.id) { return carregarChapas(true).then(function () { var cx = (S.chapas || []).filter(function (x) { return String(x.id) === String(ex.id); })[0]; if (cx) { ov.remove(); if (!M.itens.some(function (x) { return x.c.id === cx.id; })) addItem(cx); pintarItens(); toast('Já existia — usei ' + (cx.fornecedor || '') + ' ' + rotuloChapa(cx), 'var(--yellow)'); } else msg.textContent = er.message || 'Já existe uma igual.'; }); }
         msg.textContent = (er && er.message) || 'Não consegui cadastrar.';
       });
     });
