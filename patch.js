@@ -89994,16 +89994,20 @@ window.__perTxt = function (p) {
     }).catch(function (e) { narrar('⚠️ Não gravei: ' + (e && e.message || e) + '.' + (feitos.length ? ' (antes disso já tinha feito: ' + feitos.join('; ') + ')' : '')); });
   }
   function chapaExecutar(a) {
-    var feitos = [], i = 0, ids = [];
+    var feitos = [], i = 0, ids = [], novos = {};
     ativ('Estoque de chapas: gravando', 'run');
     function prox() {
       if (i >= a.passos.length) return Promise.resolve();
       var p = a.passos[i++], body = Object.assign({}, p.patch);
       try { if (p.comEmpresa && typeof window.estEmpIdFromEmpresa === 'function') body.emp_id = window.estEmpIdFromEmpresa(body.empresa_vinculada); } catch (_) {}
-      return window.apiFetch(p.url, { method: p.metodo || 'POST', body: body }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) {
+      // 11/12: lote — o movimento de um retalho criado agora usa o id que acabou de voltar
+      var url = String(p.url).replace(/@@(\w+)@@/g, function (_, k) { if (!novos[k]) throw new Error('o cadastro anterior não voltou o id'); return encodeURIComponent(novos[k]); });
+      if (a.passos.length > 3) ativ('Estoque de chapas: ' + i + ' de ' + a.passos.length, 'run');
+      return window.apiFetch(url, { method: p.metodo || 'POST', body: body }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) {
+        if (p.guardar) { var nid = (j && ((j.data && j.data.id) || (j.chapa && j.chapa.id) || j.id)) || (j && j.duplicado && j.existente && j.existente.id); if (nid) novos[p.guardar] = String(nid); if (j && j.duplicado && nid) { feitos.push(p.rotulo.replace(/criado|cadastrado/, 'já existia — usei o mesmo')); return; } }
         if (j && j.duplicado) throw new Error('já existe ' + (/retalho/i.test(body.categoria || '') ? 'um retalho igual' : 'uma chapa igual') + ' (' + ((j.existente && (j.existente.nome_uso || j.existente.nomenclatura)) || '') + ', saldo ' + ((j.existente && (j.existente.quantidade_atual != null ? j.existente.quantidade_atual : j.existente.quantidade)) || 0) + ') — peça "dá entrada" nele ou "cria separado"');
         if (!r.ok || (j && j.ok === false)) throw new Error((j && j.error) || ('erro ' + r.status));
-        var id = (j && j.data && j.data.id) || (String(p.url).match(/chapas_estoque\/([^/]+)\/movimento/) || [])[1]; if (id) ids.push(decodeURIComponent(id));
+        var id = (j && j.data && j.data.id) || (String(url).match(/chapas_estoque\/([^/]+)\/movimento/) || [])[1]; if (id && ids.indexOf(decodeURIComponent(id)) < 0) ids.push(decodeURIComponent(id));
         feitos.push(p.rotulo + (j && j.ja_criado ? ' (já estava salvo — não dupliquei)' : ''));
       }); }).then(prox);
     }

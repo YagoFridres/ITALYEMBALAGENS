@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261211110346';
-const SW_RUNTIME_VERSION = '20261211110346';
+const PATCH_RUNTIME_VERSION = '20261211113744';
+const SW_RUNTIME_VERSION = '20261211113744';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -37606,6 +37606,88 @@ function _jvChLer(perg, nn) {
   const cat = ret ? 'Retalhos' : (/\bduplo|dupla\b/.test(nn) ? 'Estoque Duplo' : /\bsimples\b/.test(nn) ? 'Estoque Simples' : null);
   return { op, ret, tam, qtd, nf, emp, cat, novoSeparado: /\b(separad\w*|outro novo|outra nova|cria separado|mesmo assim)\b/.test(nn) };
 }
+// 11/12: LOTE de chapas/retalhos colado no chat — "FCM07 / 710x2100 - 27 / 870x2100 - 171 ..." com entrada e/ou saída na mesma mensagem.
+// Soma linhas repetidas, faz as saídas antes das entradas, cria o que não existe (entrada: sempre; saída: só se pedir "crie") e mostra tudo antes de gravar.
+function _jvChLoteLer(perg) {
+  const linhas = String(perg || '').split(/\r?\n|;/); let op = null, nom = null; const itens = [], ops = new Set();
+  const RXM = /(\d{3,4})\s*[xX×*]\s*(\d{3,4})\s*(?:-|–|—|:|=|\s)\s*(\d{1,6}(?:\s*\+\s*\d{1,6})*)(?!\s*[xX×*]\s*\d)/g;
+  for (const raw of linhas) {
+    const ln = _jvNorm(raw);
+    if (/\b(saidas?|baixas?|baix[ae]r?|retir\w*|tirar|tira|consum\w*|usad[oa]s|gast[oa]s)\b/.test(ln)) { op = 'saida'; ops.add(op); }
+    else if (/\b(entradas?|entrou|entraram|chegou|chegaram|recebi\w*|adicion\w*|soma\w*)\b/.test(ln)) { op = 'entrada'; ops.add(op); }
+    const semMed = raw.replace(/(\d{3,4})\s*[xX×*]\s*(\d{3,4})/g, ' ').toUpperCase();
+    const tk = (semMed.match(/\b[A-Z]{2,6} ?\d{1,3}[A-Z]{0,3}\b/g) || []).map((t) => t.replace(/\s+/g, '')).filter((t) => !/^(NF|OF|OFS|CMP|IMP|DIA)\d/.test(t));
+    if (tk.length) nom = tk[tk.length - 1];
+    let m; RXM.lastIndex = 0;
+    while ((m = RXM.exec(raw))) { const q = m[3].split('+').reduce((s, x) => s + (Number(x.trim()) || 0), 0); if (q > 0) itens.push({ op, nom, tam: m[1] + 'X' + m[2], q, txt: m[0].trim() }); }
+  }
+  if (itens.length < 2) return null;
+  const unico = ops.size === 1 ? [...ops][0] : null;
+  itens.forEach((it) => { if (!it.op) it.op = unico; });
+  const n = _jvNorm(perg);
+  return { itens, ret: /\bretalh\w*/.test(n), criarSaida: /\b(cri[ae]r?|cadastr\w*)\b/.test(n), semOp: itens.some((it) => !it.op), semNom: itens.some((it) => !it.nom) };
+}
+async function _jvRotaChapasLote(perg, c, fim) {
+  const L = _jvChLoteLer(perg); if (!L) return null;
+  const cat = await _jvChapasCatalogo(); const nomsCat = new Set(cat.noms.map((x) => x[0]));
+  const noms = [...new Set(L.itens.map((it) => it.nom).filter(Boolean))];
+  if (!noms.some((x) => nomsCat.has(x)) && !L.ret && !/\bchapas?\b/.test(_jvNorm(perg))) return null;
+  c.usadas.push('chapas_lote');
+  if (L.semOp) return fim('📦 Entendi uma lista de ' + L.itens.length + ' medidas, mas não sei se é entrada ou saída. Escreva "dá entrada" ou "dá saída" antes das medidas.', { origem: 'acao:chapas_lote' });
+  if (L.semNom) return fim('📦 Faltou o papel (nomenclatura) antes das primeiras medidas. Ex.: "FCM07" numa linha e embaixo "710x2100 - 27".', { origem: 'acao:chapas_lote' });
+  const desc = noms.filter((x) => !nomsCat.has(x)); if (desc.length) return fim('📦 Não conheço o papel ' + desc.join(', ') + ' no estoque de chapas. Confere a nomenclatura (ex.: FCM07, CHADC21).', { origem: 'acao:chapas_lote' });
+  // soma repetidos (mesma operação, papel e medida)
+  const G = new Map(); L.itens.forEach((it) => { const k = it.op + '|' + it.nom + '|' + it.tam; const g = G.get(k) || { op: it.op, nom: it.nom, tam: it.tam, q: 0, partes: [] }; g.q += it.q; g.partes.push(it.q); G.set(k, g); });
+  const grupos = [...G.values()];
+  const { data: todas } = await supabase.from('chapas_estoque_v2').select('*').in('nomenclatura', noms).limit(5000);
+  const vivas = (todas || []).filter((r) => !r.deleted_at && r.ativo !== false);
+  const ehRet = (r) => /^retalh/i.test(String(r.categoria || ''));
+  const tamN = (t) => String(t || '').toUpperCase().replace(/\s+/g, '').replace(/[×*]/g, 'X');
+  const saldoDe = (r) => Math.trunc(Number(r.quantidade_atual ?? r.quantidade ?? 0));
+  const area = (t) => { const m = tamN(t).match(/(\d+(?:\.\d+)?)X(\d+(?:\.\d+)?)/); return m ? Number(m[1]) / 1000 * Number(m[2]) / 1000 : 0; };
+  const moda = (xs) => { const o = {}; xs.forEach((v) => { if (v) o[v] = (o[v] || 0) + 1; }); return Object.keys(o).sort((a, b) => o[b] - o[a])[0] || ''; };
+  const estado = new Map(), problemas = [], passos = [], linhasS = [], linhasE = []; let nNovo = 0;
+  const achar = (g) => { const [a, b] = g.tam.split('X'); return vivas.filter((r) => String(r.nomenclatura || '').toUpperCase() === g.nom && (L.ret ? ehRet(r) : true) && (tamN(r.tamanho) === g.tam || tamN(r.tamanho) === b + 'X' + a)); };
+  const novoPayload = (g, qtd) => {
+    const base = vivas.filter((r) => String(r.nomenclatura || '').toUpperCase() === g.nom && ehRet(r)); const ref = base.length ? base : vivas.filter((r) => String(r.nomenclatura || '').toUpperCase() === g.nom);
+    const forn = moda(ref.map((r) => String(r.fornecedor || '').trim().toUpperCase())); const gram = moda(ref.map((r) => String(r.gramatura || '').trim()));
+    const emp = moda(base.map((r) => String(r.empresa_vinculada || '').trim())) || 'Italy Embalagens';
+    const vr = ref.filter((r) => String(r.fornecedor || '').trim().toUpperCase() === forn && Number(r.valor_unitario) > 0 && area(r.tamanho) > 0 && ehRet(r) === (base.length > 0));
+    const m2 = vr.length ? vr.reduce((s, r) => s + Number(r.valor_unitario) / area(r.tamanho), 0) / vr.length : 0;
+    return { categoria: 'Retalhos', nome_uso: g.nom, nome: g.nom, nomenclatura: g.nom, fornecedor: forn, empresa_vinculada: emp, tamanho: g.tam, quantidade: qtd, valor_unitario: Math.round(area(g.tam) * m2 * 100) / 100, estoque_minimo: 200, gramatura: gram || undefined, req_id: 'JVL|' + Date.now().toString(36) + '|' + g.nom + '|' + g.tam + '|' + qtd };
+  };
+  const ordem = grupos.filter((g) => g.op === 'saida').concat(grupos.filter((g) => g.op === 'entrada'));
+  for (const g of ordem) {
+    const k = g.nom + '|' + g.tam, rot = g.nom + ' ' + g.tam + (g.partes.length > 1 ? ' (' + g.partes.join('+') + ')' : '');
+    let st = estado.get(k);
+    if (!st) { const rs = achar(g); if (rs.length > 1) { problemas.push(`${rot}: achei ${rs.length} iguais (${rs.map((r) => r.fornecedor + ' · ' + (r.categoria || '')).join(' / ')}) — lance esse pela tela`); continue; } st = rs.length ? { id: rs[0].id, saldo: saldoDe(rs[0]), forn: rs[0].fornecedor } : null; if (st) estado.set(k, st); }
+    if (g.op === 'saida') {
+      if (!st) {
+        if (!L.criarSaida) { problemas.push(`${rot}: não existe no estoque (para criar e dar baixa, escreva "crie e dê baixa")`); continue; }
+        if (!L.ret) { problemas.push(`${rot}: não existe — diga se é retalho para eu criar`); continue; }
+        const p = novoPayload(g, g.q), tok = 'N' + (++nNovo); passos.push({ metodo: 'POST', url: '/api/chapas_estoque', patch: p, comEmpresa: true, guardar: tok, rotulo: `🆕 Retalho ${g.nom} ${g.tam} · ${p.fornecedor} criado com ${_jlN(g.q)}` });
+        st = { id: '@@' + tok + '@@', saldo: g.q, forn: p.fornecedor, novo: true }; estado.set(k, st);
+      }
+      if (g.q > st.saldo) { problemas.push(`${rot}: tem só ${_jlN(st.saldo)} — não dá para tirar ${_jlN(g.q)}`); continue; }
+      passos.push({ metodo: 'POST', url: '/api/chapas_estoque/' + st.id + '/movimento', patch: { tipo: 'saida', delta: g.q, obs: 'Saída pelo Jarvis (lote)' }, rotulo: `➖ ${g.nom} ${g.tam}: −${_jlN(g.q)} → saldo ${_jlN(st.saldo - g.q)}` });
+      linhasS.push(`• ${rot} −${_jlN(g.q)} · ${st.novo ? '🆕 cria com ' + _jlN(g.q) + ' e dá baixa' : 'saldo ' + _jlN(st.saldo)} → ${_jlN(st.saldo - g.q)}`);
+      st.saldo -= g.q;
+    } else {
+      if (!st) {
+        if (!L.ret) { problemas.push(`${rot}: não existe — diga se é retalho para eu criar`); continue; }
+        const p = novoPayload(g, 0), tok = 'N' + (++nNovo); passos.push({ metodo: 'POST', url: '/api/chapas_estoque', patch: p, comEmpresa: true, guardar: tok, rotulo: `🆕 Retalho ${g.nom} ${g.tam} · ${p.fornecedor} · ${p.gramatura || '—'} g · R$ ${String(p.valor_unitario.toFixed(2)).replace('.', ',')} cadastrado` });
+        st = { id: '@@' + tok + '@@', saldo: 0, forn: p.fornecedor, novo: true }; estado.set(k, st);
+      }
+      passos.push({ metodo: 'POST', url: '/api/chapas_estoque/' + st.id + '/movimento', patch: { tipo: 'entrada', delta: g.q, obs: 'Entrada pelo Jarvis (lote)' }, rotulo: `➕ ${g.nom} ${g.tam}: +${_jlN(g.q)} → saldo ${_jlN(st.saldo + g.q)}` });
+      linhasE.push(`• ${rot} +${_jlN(g.q)} · ${st.novo && st.saldo === 0 ? '🆕 novo (' + (st.forn || '') + ')' : 'saldo ' + _jlN(st.saldo)} → ${_jlN(st.saldo + g.q)}`);
+      st.saldo += g.q;
+    }
+  }
+  const tipo = L.ret ? 'retalhos' : 'chapas';
+  const corpo = (linhasS.length ? `➖ Saídas (${linhasS.length}) — feitas primeiro:\n${linhasS.join('\n')}\n` : '') + (linhasE.length ? `➕ Entradas (${linhasE.length}):\n${linhasE.join('\n')}\n` : '') + (problemas.length ? `⚠️ Não vou lançar (${problemas.length}):\n• ${problemas.join('\n• ')}\n` : '');
+  if (!passos.length) return fim(`📦 Nada para gravar dessa lista de ${tipo}:\n${corpo}`.trim(), { origem: 'acao:chapas_lote' });
+  return fim(`📦 Confere antes de eu gravar (${tipo}, linhas repetidas já somadas):\n${corpo}Confirma? (sim / não)`, { acao: { tipo: 'chapa_estoque_of', passos }, origem: 'acao:chapas_lote' });
+}
 async function _jvRotaChapas(perg, nn, ctx, c, fim) {
   const L = _jvChLer(perg, nn); if (!L) return null;
   const cat = await _jvChapasCatalogo(); c.usadas.push('chapas_acao');
@@ -38346,6 +38428,8 @@ async function _jarvisCerebro({ pergunta, historico, user, fin, contexto, semIA 
   let perg = pergunta;
   // 04/12: memória — ensinar/esquecer/listar, automações em linguagem natural e apelidos/pronúncias aprendidos
   let mem = [];
+  // 11/12: lista de chapas/retalhos colada (várias medidas com quantidade) — antes de tudo, para nenhuma outra rota pegar
+  if (!semIA) { try { const rl = await _jvRotaChapasLote(pergunta, c, fim); if (rl) return rl; } catch (e) { console.warn('[JARVIS-CHAPAS-LOTE]', e && e.message); } }
   if (!semIA) {
     try { const r = await _jvMetaConversa(n, user, fin); if (r) return fim(r, { origem: 'meta' }); } catch (e) { console.warn('[JARVIS-META]', e && e.message); }
     try { const r = await _jvAvisoConversa(pergunta, n, user, ctx); if (r) return fim(r, { origem: 'aviso' }); } catch (e) { console.warn('[JARVIS-AVISO]', e && e.message); }
