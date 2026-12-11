@@ -58777,6 +58777,8 @@ function _ocultarGraficoComissoes() {
         });
         if (!tipoCaixaEl) return;
         var atual = String(of && (of.tipo_caixa_id || of.tipoCaixaId || '') || '').trim();
+        // 11/12: o tipo de caixa SALVO NO PRODUTO vale primeiro (evita troca na conclusão)
+        try { var prodT = typeof window.dsProdutoDaOf === 'function' ? window.dsProdutoDaOf(of) : null; if (prodT && (prodT.tipo_caixa_id || prodT.tipo_caixa)) { var hitP = tiposCaixaLista.find(function (it) { return String(it.id) === String(prodT.tipo_caixa_id || '') || String(it.nome || '').trim().toLowerCase() === String(prodT.tipo_caixa || '').trim().toLowerCase(); }); if (hitP) { atual = String(hitP.id); backdrop.__prodTipoId = atual; backdrop.__prodTipoNome = hitP.nome; } } } catch (_) {}
         if (!atual) {
           var nomeAtual = String(of && (of.tipo_caixa || of.tipoCaixa || '') || '').trim().toLowerCase();
           if (nomeAtual) {
@@ -58799,6 +58801,8 @@ function _ocultarGraficoComissoes() {
           return g && g.ativo && !g.fallback && (String(g.option_value || '').trim() || String(g.id || '').trim());
         });
         var atual = String(of && (of.gramatura_id || of.gramaturaId || '') || '').trim();
+        // 11/12: a gramatura SALVA NO PRODUTO vale primeiro
+        try { var prodG = typeof window.dsProdutoDaOf === 'function' ? window.dsProdutoDaOf(of) : null; if (prodG && prodG.gramatura_id && (gramaturasLista || []).some(function (g) { return String(g && (g.id || g.option_value) || '') === String(prodG.gramatura_id); })) { atual = String(prodG.gramatura_id); backdrop.__prodGramId = atual; backdrop.__prodGramNome = prodG.gramatura_nome || ''; } } catch (_) {}
         if (!atual || !(gramaturasLista || []).some(function(g) { return String(g && (g.id || g.option_value) || '') === atual; })) atual = '';
         gramaturaSelecionadaAtual = (gramaturasLista || []).find(function(g) {
           return String(g && (g.id || g.option_value) || '') === atual || String(g && (g.option_value || g.id) || '') === atual;
@@ -58815,7 +58819,21 @@ function _ocultarGraficoComissoes() {
         try { if (typeof window.__erpRuntimeDebug === 'function') window.__erpRuntimeDebug('B', 'select de gramaturas renderizado', { totalGramaturas: gramaturasLista.length, selectedAtual: atual, domOptions: gramEl && gramEl.options ? gramEl.options.length : 0, firstOption: gramEl && gramEl.options && gramEl.options[0] ? String(gramEl.options[0].text || '') : '' }); } catch (_) {}
         // #endregion
       }
+      function avisoProdutoConclusao() {
+        try {
+          var prod = typeof window.dsProdutoDaOf === 'function' ? window.dsProdutoDaOf(of) : null; if (!prod) return;
+          var nota = backdrop.querySelector('#conc-prod-nota'); if (!nota) { nota = document.createElement('div'); nota.id = 'conc-prod-nota'; nota.style.cssText = 'margin:6px 0 10px;padding:8px 10px;border-radius:10px;font-size:12.5px;line-height:1.4'; var alvo = tipoCaixaEl && tipoCaixaEl.closest('.com-conc-field'); if (alvo && alvo.parentNode) alvo.parentNode.insertBefore(nota, alvo); else return; }
+          var tSel = currentTipoCaixa(), gSel = currentGramatura();
+          var difT = backdrop.__prodTipoId && tSel && String(tSel.id) !== String(backdrop.__prodTipoId);
+          var difG = backdrop.__prodGramId && gSel && !gSel.fallback && String(gSel.id || gSel.option_value || '') !== String(backdrop.__prodGramId);
+          if (!backdrop.__prodTipoId && !backdrop.__prodGramId) { nota.style.background = 'rgba(148,163,184,.1)'; nota.style.border = '1px solid rgba(148,163,184,.3)'; nota.style.color = '#cbd5e1'; nota.innerHTML = '📦 O produto <b>' + String(prod.nome).replace(/</g, '&lt;') + '</b> ainda não tem tipo de caixa/gramatura salvos — o que você escolher aqui fica salvo nele.'; return; }
+          var base = '📦 Do cadastro do produto <b>' + String(prod.nome).replace(/</g, '&lt;') + '</b>: ' + [backdrop.__prodTipoNome, backdrop.__prodGramNome].filter(Boolean).map(function (x) { return String(x).replace(/</g, '&lt;'); }).join(' · ');
+          if (difT || difG) { nota.style.background = 'rgba(245,158,11,.14)'; nota.style.border = '1px solid #f59e0b'; nota.style.color = '#fbbf24'; nota.innerHTML = base + '<br>⚠️ Você escolheu ' + (difT ? 'outro tipo de caixa' : '') + (difT && difG ? ' e ' : '') + (difG ? 'outra gramatura' : '') + ' — confira antes de concluir.'; }
+          else { nota.style.background = 'rgba(16,185,129,.1)'; nota.style.border = '1px solid rgba(16,185,129,.4)'; nota.style.color = '#6ee7b7'; nota.innerHTML = base + ' ✓'; }
+        } catch (_) {}
+      }
       function updateResumo() {
+        try { avisoProdutoConclusao(); } catch (_) {}
         var qtdProduzidasAtual = Math.trunc(Number(qtdEl && qtdEl.value || 0) || 0);
         var materia = _calcularResumoMateriaPrimaConclusao(of, qtdProduzidasAtual, currentGramatura());
         var resumo = _getResumoConclusao(of, qtdProduzidasAtual, collectPerdas(), materia.gramatura, materia.areaUnitM2, currentValorUnitario());
@@ -59089,6 +59107,8 @@ function _ocultarGraficoComissoes() {
           });
           var j1 = await r1.json().catch(function() { return null; });
           if (!j1 || !j1.ok) throw new Error(String(j1 && (j1.error || j1.message) || 'Falha ao concluir OF'));
+          // 11/12: o produto aprende o tipo de caixa e a gramatura quando ainda não tem
+          try { var prodA = typeof window.dsProdutoDaOf === 'function' ? window.dsProdutoDaOf(of) : null; if (prodA && prodA.id) { var upP = {}; if (!prodA.tipo_caixa_id && body.tipo_caixa_id) { upP.tipo_caixa_id = body.tipo_caixa_id; upP.tipo_caixa = body.tipo_caixa || ''; } if (!prodA.gramatura_id && body.gramatura_id) { upP.gramatura_id = body.gramatura_id; upP.gramatura_nome = body.gramatura_nome || ''; } if (Object.keys(upP).length) { fetch('/api/produtos-cadastro/' + encodeURIComponent(prodA.id), { method: 'PUT', headers: Object.assign({ 'Content-Type': 'application/json' }, token ? { Authorization: 'Bearer ' + token } : {}), body: JSON.stringify(upP) }).then(function () { Object.assign(prodA, upP); }).catch(function () {}); } } } catch (_) {}
           if (j1 && String(j1.caixas_perdidas_erro || '').trim()) {
             try {
               var ignored = Array.isArray(j1.ignored_columns_perda) ? j1.ignored_columns_perda.join(', ') : String(j1.ignored_columns_perda || '').trim();
@@ -77418,7 +77438,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     setTimeout(barraMesclar, 0);
     var c = document.querySelector('#dsp-raiz .dsp-cont'); if (c) c.textContent = l.length + ' de ' + P.lista.length;
     box.innerHTML = l.length ? '<div class="dsp-tw"><table class="dsp-t" data-no-mobile-cards="1"><thead><tr><th class="dsp-ck"></th><th>Produto</th><th>Medidas / máquina</th><th>Valor un.</th><th>Cores</th><th>Clientes</th><th></th></tr></thead><tbody>'
-      + l.map(function (p) { return '<tr data-id="' + esc(p.id) + '"><td class="dsp-ck"><input type="checkbox" data-mck="' + esc(p.id) + '"' + (SEL.cad[p.id] ? ' checked' : '') + ' aria-label="Selecionar para mesclar"></td><td data-l="Produto"><b>' + esc(p.nome) + '</b>' + (aliasesDe(p).length ? '<small class="dsp-al">também: ' + esc(aliasesDe(p).join(' · ')) + '</small>' : '') + '</td><td data-l="Medidas">' + (esc(medidasTxt(p)) || '—') + (p.maquina ? '<small class="dsp-al">Máquina: ' + esc(p.maquina) + '</small>' : '') + '</td><td data-l="Valor un.">' + (esc(valorTxt(p)) || '—') + '</td><td data-l="Cores">' + (esc(medida(p)) || '—') + '</td><td data-l="Clientes">' + (esc(clientesDe(p).map(function (c) { return c.nome; }).join(', ')) || '<span class="dsp-mut">Qualquer cliente</span>') + '</td><td class="dsp-ac"><button type="button" class="dsp-btn" data-a="editar">Editar</button><button type="button" class="dsp-btn dsp-no" data-a="excluir">Excluir</button></td></tr>'; }).join('') + '</tbody></table></div>'
+      + l.map(function (p) { return '<tr data-id="' + esc(p.id) + '"><td class="dsp-ck"><input type="checkbox" data-mck="' + esc(p.id) + '"' + (SEL.cad[p.id] ? ' checked' : '') + ' aria-label="Selecionar para mesclar"></td><td data-l="Produto"><b>' + esc(p.nome) + '</b>' + (aliasesDe(p).length ? '<small class="dsp-al">também: ' + esc(aliasesDe(p).join(' · ')) + '</small>' : '') + '</td><td data-l="Medidas">' + (esc(medidasTxt(p)) || '—') + (p.maquina ? '<small class="dsp-al">Máquina: ' + esc(p.maquina) + '</small>' : '') + (p.tipo_caixa || p.gramatura_nome ? '<small class="dsp-al">' + esc([p.tipo_caixa, p.gramatura_nome].filter(Boolean).join(' · ')) + '</small>' : '<small class="dsp-al" style="color:#f59e0b">sem tipo/gramatura</small>') + '</td><td data-l="Valor un.">' + (esc(valorTxt(p)) || '—') + '</td><td data-l="Cores">' + (esc(medida(p)) || '—') + '</td><td data-l="Clientes">' + (esc(clientesDe(p).map(function (c) { return c.nome; }).join(', ')) || '<span class="dsp-mut">Qualquer cliente</span>') + '</td><td class="dsp-ac"><button type="button" class="dsp-btn" data-a="editar">Editar</button><button type="button" class="dsp-btn dsp-no" data-a="excluir">Excluir</button></td></tr>'; }).join('') + '</tbody></table></div>'
       : '<div class="dsp-vazio">' + (P.lista.length ? 'Nenhum produto encontrado.' : 'Nenhum produto cadastrado ainda. Use “Novo produto” ou “Trazer produtos das OFs”.') + '</div>';
   }
   // 11/11: máquinas para o produto (as mesmas da OF Rápida)
@@ -77435,6 +77455,25 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     return l;
   }
   setTimeout(carregarMaquinas, 6000);
+  // 11/12: tipo de caixa e gramatura de cada produto (vêm do cadastro de Tipos de Caixa e de Gramaturas)
+  var TIPOS = [], GRAMS = [];
+  function carregarTiposGrams() {
+    var pT = TIPOS.length ? Promise.resolve() : req('GET', '/api/tipos-caixa').then(function (j) { var l = Array.isArray(j) ? j : (j && j.data) || []; TIPOS = l.filter(function (t) { return t && t.nome; }).map(function (t) { return { id: String(t.id), nome: String(t.nome).trim() }; }).sort(function (a, b) { return a.nome.localeCompare(b.nome, 'pt-BR'); }); }).catch(function () {});
+    var pG = GRAMS.length ? Promise.resolve() : req('GET', '/api/gramaturas').then(function (j) { var l = Array.isArray(j) ? j : (j && j.data) || []; GRAMS = l.filter(function (g) { return g && g.nome && g.ativo !== false; }).map(function (g) { return { id: String(g.id), nome: String(g.nome).trim() }; }).sort(function (a, b) { return a.nome.localeCompare(b.nome, 'pt-BR'); }); }).catch(function () {});
+    return Promise.all([pT, pG]);
+  }
+  setTimeout(carregarTiposGrams, 7000);
+  setTimeout(function () { try { carregar(false); } catch (_) {} }, 8000); // 11/12: lista de produtos pronta para a conclusão da OF usar tipo/gramatura
+  function opcoesTG(lista, atualId, atualNome, vazio) {
+    var tem = lista.some(function (x) { return x.id === String(atualId || ''); });
+    return '<option value="">' + vazio + '</option>' + (atualId && !tem ? '<option value="' + esc(atualId) + '" selected>' + esc(atualNome || atualId) + '</option>' : '') + lista.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === String(atualId || '') ? ' selected' : '') + '>' + esc(x.nome) + '</option>'; }).join('');
+  }
+  // produto da OF (pelo nome ou por um nome juntado nele) — usado na OF e na conclusão
+  window.dsProdutoDaOf = function (o) {
+    var n = norm(o && (o.descricao || o.produto || o.prodDesc) || ''); if (!n) return null;
+    return (P.lista || []).find(function (p) { return norm(p.nome) === n || aliasesDe(p).some(function (a) { return norm(a) === n; }); }) || null;
+  };
+  window.dsProdutosRecarregar = function () { return carregar(true); };
   function formulario(p) {
     E.ed = p || {};
     var ant = document.getElementById('dsp-ov'); if (ant) ant.remove();
@@ -77444,14 +77483,17 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       + '<div class="dsp-g3"><label class="dsp-f"><span>Largura (mm)</span><input class="dsp-in" name="largura" inputmode="decimal" value="' + esc(p && p.largura ? String(p.largura) : '') + '" placeholder="Ex.: 510"></label>'
       + '<label class="dsp-f"><span>Comprimento (mm)</span><input class="dsp-in" name="comprimento" inputmode="decimal" value="' + esc(p && p.comprimento ? String(p.comprimento) : '') + '" placeholder="Ex.: 1020"></label>'
       + '<label class="dsp-f"><span>Valor unitário (R$)</span><input class="dsp-in" name="valor_unitario" inputmode="decimal" value="' + esc(p && p.valor_unitario ? String(p.valor_unitario).replace('.', ',') : '') + '" placeholder="0,00"></label></div>'
+      + '<div class="dsp-g3" style="grid-template-columns:1fr 1fr"><label class="dsp-f"><span>Tipo de caixa</span><select class="dsp-in" name="tipo_caixa_id">' + opcoesTG(TIPOS, p && p.tipo_caixa_id, p && p.tipo_caixa, '— escolher —') + '</select></label>'
+      + '<label class="dsp-f"><span>Gramatura (papelão)</span><select class="dsp-in" name="gramatura_id">' + opcoesTG(GRAMS, p && p.gramatura_id, p && p.gramatura_nome, '— escolher —') + '</select></label></div>'
       + '<label class="dsp-f"><span>Máquina em que o produto passa (opcional)</span><select class="dsp-in" name="maquina"><option value="">— sem máquina fixa —</option>' + maquinasLista(p && p.maquina).map(function (m) { return '<option value="' + esc(m) + '"' + (p && p.maquina && norm(p.maquina) === norm(m) ? ' selected' : '') + '>' + esc(m) + '</option>'; }).join('') + '</select></label>'
-      + '<p class="dsp-dica">Ao escolher este produto na OF, as medidas, as cores, o valor unitário e a máquina já vêm preenchidos (a máquina pode ser trocada na OF).</p>'
+      + '<p class="dsp-dica">Ao escolher este produto na OF, as medidas, as cores, o valor unitário, o tipo de caixa, a gramatura e a máquina já vêm preenchidos (a máquina pode ser trocada na OF). Na conclusão da OF o tipo de caixa e a gramatura vêm do produto, para não trocar.</p>'
       + (p && p.nome && typeof window.dsTemposHtml === 'function' ? window.dsTemposHtml(p.nome) : '')
       + (p && p.id && aliasesDe(p).length ? '<div class="dsp-f"><span>Nomes juntados neste produto (os pedidos com esses nomes contam como dele — tire um nome para separá-lo de novo)</span><div class="dsp-als"></div></div>' : '')
       + '<div class="dsp-f"><span>Cores (opcional)</span><div class="dsp-cores">' + coresDisp().map(function (c) { var on = coresDe(p).some(function (x) { return norm(x) === norm(c.nome); }); return '<button type="button" class="dsp-cor' + (on ? ' on' : '') + '" data-cor="' + esc(c.nome) + '"><i style="background:' + esc(c.hex || 'transparent') + '"></i>' + esc(c.nome) + '</button>'; }).join('') + '</div></div>'
       + '<div class="dsp-f"><span>Clientes (opcional — vazio serve para qualquer cliente)</span><div class="dsp-clis"></div><input class="dsp-in" name="cli_add" list="dsp-cli-list" placeholder="Digite o cliente e tecle Enter para adicionar" autocomplete="off"><datalist id="dsp-cli-list">' + clientes().slice(0, 3000).map(function (c) { return '<option value="' + esc(c.nome || c.rs || '') + '">'; }).join('') + '</datalist></div>'
       + '<footer><button type="button" class="dsp-btn" data-x="1">Cancelar</button><button type="submit" class="dsp-btn dsp-pri">Salvar</button></footer></form>';
     document.body.appendChild(ov);
+    if (!TIPOS.length || !GRAMS.length) carregarTiposGrams().then(function () { var st = ov.querySelector('[name="tipo_caixa_id"]'), sg = ov.querySelector('[name="gramatura_id"]'); if (st && !st.value) st.innerHTML = opcoesTG(TIPOS, p && p.tipo_caixa_id, p && p.tipo_caixa, '— escolher —'); if (sg && !sg.value) sg.innerHTML = opcoesTG(GRAMS, p && p.gramatura_id, p && p.gramatura_nome, '— escolher —'); });
     E.clis = clientesDe(p || {}).slice();
     E.als = aliasesDe(p || {}).slice();
     function desenharAls() { var b = ov.querySelector('.dsp-als'); if (b) b.innerHTML = E.als.map(function (a, i) { return '<span class="dsp-chip">' + esc(a) + '<button type="button" data-rmal="' + i + '" aria-label="Tirar">×</button></span>'; }).join('') || '<span class="dsp-mut">Nenhum</span>'; }
@@ -77478,6 +77520,8 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     var d = { nome: f.querySelector('[name="nome"]').value };
     ['largura', 'comprimento', 'valor_unitario'].forEach(function (k) { var i = f.querySelector('[name="' + k + '"]'); if (i) d[k] = numIn(i.value); });
     var mqSel = f.querySelector('[name="maquina"]'); if (mqSel) d.maquina = mqSel.value || null;
+    var tSel = f.querySelector('[name="tipo_caixa_id"]'); if (tSel) { d.tipo_caixa_id = tSel.value || ''; d.tipo_caixa = tSel.value ? tSel.options[tSel.selectedIndex].text : ''; }
+    var gSel = f.querySelector('[name="gramatura_id"]'); if (gSel) { d.gramatura_id = gSel.value || ''; d.gramatura_nome = gSel.value ? gSel.options[gSel.selectedIndex].text : ''; }
     if (E.ed && E.ed.id && Array.isArray(E.als)) d.aliases = E.als.slice();
     var pend = f.querySelector('[name="cli_add"]'); if (pend && String(pend.value || '').trim()) { var cp = clientes().find(function (x) { return norm(x.nome || x.rs) === norm(pend.value); }); var nm = cp ? (cp.nome || cp.rs) : String(pend.value).trim(); if (!E.clis.some(function (x) { return norm(x.nome) === norm(nm); })) E.clis.push({ id: cp ? String(cp.id) : null, nome: nm }); }
     d.clientes = (E.clis || []).slice(); d.cliente_nome = d.clientes.length === 1 ? d.clientes[0].nome : null; d.cliente_id = d.clientes.length === 1 ? d.clientes[0].id : null;
@@ -85895,6 +85939,8 @@ window.__perTxt = function (p) {
   function nz(v) { return String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim(); }
   function tipoDoProduto(prod, cli) {
     var P = nz(prod); if (!P) return '';
+    // 11/12: o tipo SALVO NO CADASTRO DO PRODUTO vale primeiro
+    try { var pc = typeof window.dsProdutoDaOf === 'function' ? window.dsProdutoDaOf({ descricao: prod }) : null; if (pc && pc.tipo_caixa) return String(pc.tipo_caixa).trim(); } catch (_) {}
     var C = nz(cli), melhor = null, melhorCli = null;
     [].concat(window.OFs || [], window.OFS_ARQUIVO || []).forEach(function (o) {
       if (!o || !o.tipo_caixa) return;
@@ -85918,7 +85964,7 @@ window.__perTxt = function (p) {
     if (!op) return;
     s.value = op.value; s.dataset.auto = '1'; s.style.borderColor = '#22c55e';
     var h = document.getElementById('of-r-tipo-auto'); if (!h) { h = document.createElement('div'); h.id = 'of-r-tipo-auto'; h.style.cssText = 'font-size:11px;color:#22c55e;margin-top:4px;font-weight:700'; s.parentElement.appendChild(h); }
-    h.textContent = '✓ Preenchido pelo produto (' + op.value + ') — pode trocar se precisar';
+    h.textContent = '✓ Preenchido pelo produto (' + op.value + ')' + (function () { try { var pc = window.dsProdutoDaOf && window.dsProdutoDaOf({ descricao: v }); return pc && pc.tipo_caixa ? ' — salvo no cadastro do produto' : ' — pode trocar se precisar'; } catch (_) { return ''; } })();
   }
   document.addEventListener('change', function (e) { if (e.target && e.target.id === 'of-r-tipo' && e.isTrusted) { AUTO.manual = !!e.target.value; e.target.dataset.auto = ''; var h = document.getElementById('of-r-tipo-auto'); if (h) h.remove(); } }, true);
   var abertoAntes = false;

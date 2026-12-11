@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261210181223';
-const SW_RUNTIME_VERSION = '20261210181223';
+const PATCH_RUNTIME_VERSION = '20261211101037';
+const SW_RUNTIME_VERSION = '20261211101037';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -46510,12 +46510,25 @@ app.get('/api/produtos-cadastro/por-cliente', authMiddleware, async (req, res) =
     return res.json({ ok: true, total_ofs: rows.length, produtos: lista });
   } catch (e) { return err(res, e); }
 });
+// 11/12: tipo de caixa e gramatura de cada produto (ficam em configurações "produtos_extra", por id do produto —
+// a tabela não tem essas colunas e não mexemos no banco). Usados na OF e na CONCLUSÃO para não trocar.
+const _PROD_EXTRA_CAMPOS = ['tipo_caixa_id', 'tipo_caixa', 'gramatura_id', 'gramatura_nome'];
+async function _prodExtras() { const v = await _jvCfgLer('produtos_extra', {}); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; }
+async function _prodExtraSalvar(id, b) {
+  if (!id || !b) return;
+  const tem = _PROD_EXTRA_CAMPOS.some((k) => Object.prototype.hasOwnProperty.call(b, k)); if (!tem) return;
+  const m = await _prodExtras(); const cur = Object.assign({}, m[id] || {});
+  _PROD_EXTRA_CAMPOS.forEach((k) => { if (Object.prototype.hasOwnProperty.call(b, k)) { const v = String(b[k] == null ? '' : b[k]).trim(); if (v) cur[k] = v.slice(0, 200); else delete cur[k]; } });
+  if (Object.keys(cur).length) m[id] = cur; else delete m[id];
+  await _jvCfgGravar('produtos_extra', m);
+}
 app.get('/api/produtos-cadastro', authMiddleware, async (req, res) => {
   try {
     setNoCache(res);
     const { data, error } = await supabase.from('produtos_cadastro').select('*').order('nome', { ascending: true }).limit(5000);
     if (error) throw error;
-    return ok(res, data || []);
+    let ex = {}; try { ex = await _prodExtras(); } catch (_) {}
+    return ok(res, (data || []).map((p) => Object.assign({}, p, ex[String(p.id)] || {})));
   } catch (e) { return err(res, e); }
 });
 app.post('/api/produtos-cadastro', authMiddleware, async (req, res) => {
@@ -46527,6 +46540,7 @@ app.post('/api/produtos-cadastro', authMiddleware, async (req, res) => {
     rows.forEach((r) => { r.criado_por = quem; r.updated_at = new Date().toISOString(); });
     const { data, error } = await supabase.from('produtos_cadastro').insert(rows).select('*');
     if (error) throw error;
+    try { for (let i = 0; i < (data || []).length; i++) await _prodExtraSalvar(String(data[i].id), lista[i] || {}); } catch (eX) { console.warn('[PRODUTOS] extra:', eX && eX.message); }
     return ok(res, Array.isArray(req.body?.lote) ? data : (data || [])[0]);
   } catch (e) { return err(res, e); }
 });
@@ -46538,7 +46552,9 @@ app.put('/api/produtos-cadastro/:id', authMiddleware, async (req, res) => {
     const { data, error } = await supabase.from('produtos_cadastro').update(up).eq('id', String(req.params.id)).select('*').maybeSingle();
     if (error) throw error;
     try { _prodAliasCache.t = 0; } catch (_) {}
-    return ok(res, data);
+    try { await _prodExtraSalvar(String(req.params.id), req.body || {}); } catch (eX) { console.warn('[PRODUTOS] extra:', eX && eX.message); }
+    let ex = {}; try { ex = (await _prodExtras())[String(req.params.id)] || {}; } catch (_) {}
+    return ok(res, data ? Object.assign({}, data, ex) : data);
   } catch (e) { return err(res, e); }
 });
 app.delete('/api/produtos-cadastro/:id', authMiddleware, async (req, res) => {
