@@ -73821,7 +73821,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       : (function () {
         // 09/12: depois de finalizar, a PRÓXIMA da fila já aparece com um botão grande para começar — ou ele escolhe outra na lista
         var px = bq ? null : fila[0];
-        var fim = E.opUltFin && Date.now() - E.opUltFin.t < 10 * 60000 ? '<div class="op-ok-fin">✅ OF ' + esc(E.opUltFin.of) + ' finalizada · tempo salvo (' + esc(E.opUltFin.tempo || '') + ')</div>' : '';
+        var fim = E.opUltFin && Date.now() - E.opUltFin.t < 10 * 60000 ? '<div class="op-ok-fin">✅ OF ' + esc(E.opUltFin.of) + (String(E.opUltFin.of).indexOf('+') >= 0 ? ' finalizadas' : ' finalizada') + ' · tempo salvo (' + esc(E.opUltFin.tempo || '') + ')</div>' : '';
         if (!px) return '<section class="op-atual op-livre">' + fim + '<span class="op-rot">Máquina livre</span><div class="op-info">Toque em <b>Iniciar</b> numa OF da fila.</div></section>';
         return '<section class="op-atual op-livre op-prox-box">' + fim + '<span class="op-rot">Próxima da fila</span><div class="op-of">OF ' + esc(numOf(px)) + (urg(px) ? ' <span class="dom-tag t-red">Urgente</span>' : '') + '</div><div class="op-cli">' + esc(cliOf(px)) + '</div>' + linhaTP(px) + '<div class="op-prod"><b>' + qtdOf(px).toLocaleString('pt-BR') + ' caixas</b> · previsto ' + fmtMin(minutosPrevistos(px, m)) + '</div>'
           + '<div class="op-botoes"><button type="button" class="op-btn op-fin op-ini-prox" data-o="iniciar" data-id="' + esc(px.id) + '">▶ Iniciar OF ' + esc(numOf(px)) + '</button><button type="button" class="op-btn op-junta" data-o="juntar" data-s="">➕ Passar várias OFs juntas</button></div><div class="op-info">ou escolha outra OF na lista abaixo</div></section>';
