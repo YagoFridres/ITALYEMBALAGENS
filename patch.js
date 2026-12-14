@@ -73918,8 +73918,8 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       reqOp('/api/operador/retomar', { sessao_id: sidR, quando: new Date(Date.now() + (E.skew || 0)).toISOString() }).then(function (s2) { if (E.opPend && E.opPend[sidR]) E.opPend[sidR].ok = Date.now(); var jr = {}; (s2.juntas || []).forEach(function (j) { jr[j.id] = j.pausa; }); E.sessoes = E.sessoes.map(function (z) { return z.id === sidR ? Object.assign({}, z, { pausa: s2.pausa }) : (jr[z.id] ? Object.assign({}, z, { pausa: jr[z.id] }) : z); }); try { var ap = window.dsOfmaqApi; if (ap) ap.render(); } catch (_) {} }).catch(function (e) { opPend(sidR, null); E.sessoes = E.sessoes.map(function (z) { return z.id === sidR ? Object.assign({}, z, { pausa: antesR }) : z; }); toast('Não consegui continuar: ' + e.message, 'var(--red)'); renderOp(); });
       return;
     }
-    if (a === 'cancelar') {
-      if (!window.confirm('Cancelar o início desta OF? O tempo marcado será descartado.')) return;
+    if (a === 'cancelar') { confirmarCancelar(b.getAttribute('data-s')); return; }
+    if (a === 'cancelar-ok') {
       var sid = b.getAttribute('data-s');
       var sC = E.sessoes.find(function (z) { return z.id === sid; });
       E.sessoes = E.sessoes.filter(function (z) { return z.id !== sid; }); toast('Início cancelado'); renderOp();
@@ -73928,6 +73928,15 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     }
     if (a === 'finalizar') { pedirQuantidadeGrupo(b.getAttribute('data-s')); }
     if (a === 'juntar') { juntarOfs(b.getAttribute('data-s')); }
+  }
+  // 14/12: "Cancelar início" sempre pergunta antes (janela na própria tela)
+  function confirmarCancelar(sid) {
+    var s = E.sessoes.find(function (z) { return z.id === sid; }); if (!s) return;
+    var gr = grupoDe(s), dlg = document.createElement('div'); dlg.className = 'op-dlg';
+    dlg.innerHTML = '<div class="op-dlg-box"><h3>Cancelar o início da OF ' + esc(s.of_numero) + '?</h3><p>' + (gr.length > 1 ? 'Só a OF ' + esc(s.of_numero) + ' sai da passagem — as outras ' + (gr.length - 1) + ' continuam contando.' : 'O tempo marcado desta OF será <b>descartado</b> e ela volta para a fila.') + '</p>'
+      + '<div class="op-botoes"><button type="button" class="op-btn op-sec" data-c="nao">Não, voltar</button><button type="button" class="op-btn op-canc-sim" data-c="sim">Sim, cancelar</button></div></div>';
+    op.appendChild(dlg);
+    dlg.addEventListener('click', function (ev) { var x = ev.target.closest('[data-c]'); if (!x) return; dlg.remove(); if (x.getAttribute('data-c') !== 'sim') return; var f = document.createElement('button'); f.setAttribute('data-o', 'cancelar-ok'); f.setAttribute('data-s', sid); op.appendChild(f); f.click(); f.remove(); });
   }
   function pedirPausa(sid) {
     var s = E.sessoes.find(function (z) { return z.id === sid; }); if (!s) return;
@@ -74055,35 +74064,54 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     var s0 = E.sessoes.find(function (z) { return z.id === sid; }); var m = E.opMaq; var G = grupos();
     var ja = {}; grupoDe(m).forEach(function (z) { ja[z.of_id] = 1; });
     var lista = (G.g[m] || []).filter(function (o) { return !ja[o.id] && !(E.opFeitas || {})[o.id + '|' + m]; });
+    var deM = {}; G.ord.forEach(function (m2) { (G.g[m2] || []).forEach(function (o) { if (!deM[o.id]) deM[o.id] = m2; }); });
+    var todas = ofsBase().filter(function (o) { return !ja[o.id] && !o.deleted_at && !/conclu|cancel|entreg|despach/i.test(String(o.status || '')); });
     var dlg = document.createElement('div'); dlg.className = 'op-dlg';
     var desenha = function (filtro) {
-      var f = norm(filtro || ''); var l = f ? lista.filter(function (o) { return norm([numOf(o), cliOf(o), prodOf(o)].join(' ')).indexOf(f) >= 0; }) : lista;
-      return l.slice(0, 80).map(function (o) { return '<label class="op-grp-it"><input type="checkbox" value="' + esc(o.id) + '"><span><b>OF ' + esc(numOf(o)) + '</b> · ' + esc(cliOf(o)) + '<small>' + (tipoOp(o) ? esc(tipoOp(o)) + ' · ' : '') + esc(prodOf(o)) + ' · ' + qtdOf(o).toLocaleString('pt-BR') + ' caixas</small></span></label>'; }).join('') || '<div class="dom-vazio">Nenhuma OF na fila desta máquina' + (f ? ' com “' + esc(filtro) + '”' : '') + '.</div>';
+      var f = norm(filtro || ''), num = /^\d+$/.test(f), l;
+      if (!f) l = lista;
+      else { l = todas.filter(function (o) { return num ? norm(numOf(o)).indexOf(f) === 0 : norm([numOf(o), cliOf(o), prodOf(o)].join(' ')).indexOf(f) >= 0; }); l.sort(function (a2, b2) { var x = deM[a2.id] === m ? 0 : 1, y = deM[b2.id] === m ? 0 : 1; return (num ? (norm(numOf(a2)) === f ? 0 : 1) - (norm(numOf(b2)) === f ? 0 : 1) : 0) || x - y; }); }
+      return l.slice(0, 80).map(function (o) { var mm = deM[o.id]; return '<label class="op-grp-it"><input type="checkbox" value="' + esc(o.id) + '"' + (marc[o.id] ? ' checked' : '') + '><span><b>OF ' + esc(numOf(o)) + '</b> · ' + esc(cliOf(o)) + (mm && mm !== m ? ' <em class="op-grp-out">na ' + esc(mm) + '</em>' : (!mm ? ' <em class="op-grp-out">sem fila</em>' : '')) + '<small>' + (tipoOp(o) ? esc(tipoOp(o)) + ' · ' : '') + esc(prodOf(o)) + ' · ' + qtdOf(o).toLocaleString('pt-BR') + ' caixas</small></span></label>'; }).join('') || '<div class="dom-vazio">' + (f ? 'Nenhuma OF em aberto com “' + esc(filtro) + '”.' : 'Nenhuma OF na fila desta máquina — digite o número da OF acima.') + '</div>';
     };
+    var marc = {};
     dlg.innerHTML = '<div class="op-dlg-box op-grp-box"><h3>Passar mais OFs junto' + (s0 ? ' com a OF ' + esc(s0.of_numero) : '') + '</h3><p>Marque as OFs que estão sendo feitas <b>ao mesmo tempo</b>. O tempo conta junto e, no fim, é dividido pela quantidade de cada uma.</p>'
-      + '<input type="search" class="op-grp-busca" placeholder="Buscar OF, cliente ou produto…"><div class="op-grp-l op-grp-esc">' + desenha('') + '</div>'
+      + '<div class="op-grp-bw"><input type="text" inputmode="numeric" pattern="[0-9]*" class="op-grp-busca" placeholder="🔎 Número da OF…" autocomplete="off"><button type="button" class="op-btn op-sec op-grp-abc" data-k="abc">ABC</button></div><div class="op-grp-sel" hidden></div><div class="op-grp-l op-grp-esc">' + desenha('') + '</div>'
       + '<div class="op-botoes"><button type="button" class="op-btn op-fin" data-d="ok">Juntar</button><button type="button" class="op-btn op-sec" data-d="nao">Voltar</button></div></div>';
     op.appendChild(dlg);
-    var marc = {}; var bx = dlg.querySelector('.op-grp-esc');
-    dlg.querySelector('.op-grp-busca').addEventListener('input', function (ev) { bx.innerHTML = desenha(ev.target.value); bx.querySelectorAll('input').forEach(function (c) { c.checked = !!marc[c.value]; }); });
-    bx.addEventListener('change', function (ev) { var c = ev.target; if (c && c.type === 'checkbox') marc[c.value] = c.checked; });
+    var bx = dlg.querySelector('.op-grp-esc'), bi = dlg.querySelector('.op-grp-busca'), selBox = dlg.querySelector('.op-grp-sel');
+    var mostraSel = function () { var ids = Object.keys(marc).filter(function (k) { return marc[k]; }); selBox.hidden = !ids.length; selBox.innerHTML = ids.length ? '<b>' + ids.length + ' marcada' + (ids.length > 1 ? 's' : '') + ':</b> ' + ids.map(function (id) { var o = ofsBase().find(function (x) { return x.id === id; }); return 'OF ' + esc(o ? numOf(o) : '?'); }).join(', ') : ''; var ok = dlg.querySelector('[data-d="ok"]'); if (ok) ok.textContent = ids.length ? 'Juntar ' + ids.length + ' OF' + (ids.length > 1 ? 's' : '') : 'Juntar'; };
+    bi.addEventListener('input', function () { bx.innerHTML = desenha(bi.value); });
+    dlg.querySelector('[data-k="abc"]').addEventListener('click', function (ev) { ev.preventDefault(); var num = bi.getAttribute('inputmode') === 'numeric'; if (num) { bi.setAttribute('inputmode', 'text'); bi.removeAttribute('pattern'); bi.placeholder = '🔎 Cliente ou produto…'; this.textContent = '123'; } else { bi.setAttribute('inputmode', 'numeric'); bi.setAttribute('pattern', '[0-9]*'); bi.placeholder = '🔎 Número da OF…'; this.textContent = 'ABC'; } bi.value = ''; bx.innerHTML = desenha(''); bi.blur(); setTimeout(function () { bi.focus(); }, 30); });
+    bx.addEventListener('change', function (ev) { var c = ev.target; if (c && c.type === 'checkbox') { marc[c.value] = c.checked; mostraSel(); } });
     dlg.addEventListener('click', function (ev) {
       var x = ev.target.closest('[data-d]'); if (!x) return;
       if (x.getAttribute('data-d') === 'nao') { dlg.remove(); return; }
       var ids = Object.keys(marc).filter(function (k) { return marc[k]; }); if (!ids.length) { toast('Marque pelo menos uma OF', 'var(--red)'); return; }
       x.disabled = true; x.textContent = 'Juntando…';
       var base = s0, feitas = 0, p0 = Promise.resolve();
-      if (!base) { var pri = ids.shift(); p0 = req('POST', '/api/operador/iniciar', { of_id: pri, maquina: m, operador: opQuem(m) }).then(function (s1) { E.sessoes.push(s1); base = s1; feitas++; }); }
-      ids.forEach(function (id) { p0 = p0.then(function () { return req('POST', '/api/operador/iniciar', { of_id: id, maquina: m, operador: opQuem(m), junto_de: base.id }).then(function (s2) { if (!E.sessoes.some(function (z) { return z.id === s2.id; })) E.sessoes.push(s2); feitas++; }); }); });
+      if (!base) { var pri = ids.shift(); p0 = moverSeOutra(pri, m).then(function () { return req('POST', '/api/operador/iniciar', { of_id: pri, maquina: m, operador: opQuem(m) }); }).then(function (s1) { E.sessoes.push(s1); base = s1; feitas++; }); }
+      ids.forEach(function (id) { p0 = p0.then(function () { return moverSeOutra(id, m).then(function () { return req('POST', '/api/operador/iniciar', { of_id: id, maquina: m, operador: opQuem(m), junto_de: base.id }); }).then(function (s2) { if (!E.sessoes.some(function (z) { return z.id === s2.id; })) E.sessoes.push(s2); feitas++; }); }); });
       p0.then(function () { dlg.remove(); toast(feitas + ' OF' + (feitas > 1 ? 's' : '') + ' entraram na passagem — o tempo conta junto'); renderOp(); recarregarOfs(); })
         .catch(function (e) { dlg.remove(); toast('Não consegui juntar todas: ' + e.message, 'var(--red)'); carregarApoio(true).then(renderOp); });
     });
+  }
+  // OF que está na fila de outra máquina (ou sem fila) passa para esta antes de entrar na passagem — o PCP vê a troca
+  function moverSeOutra(id, paraM) {
+    var G = grupos(), naMinha = (G.g[paraM] || []).some(function (o) { return o.id === id; }); if (naMinha) return Promise.resolve();
+    var oP = ofsBase().find(function (x) { return x.id === id; }); if (!oP) return Promise.resolve();
+    var deM = ''; G.ord.forEach(function (m2) { if (!deM && (G.g[m2] || []).some(function (o) { return o.id === id; })) deM = m2; });
+    var arrP = function (v) { if (Array.isArray(v)) return v; if (typeof v === 'string') { try { var j = JSON.parse(v); if (Array.isArray(j)) return j; } catch (_) {} return v.trim() ? [v.trim()] : []; } return []; };
+    var fl = arrP(oP.fluxo_maquinas != null ? oP.fluxo_maquinas : oP.maq), i0 = Math.trunc(Number(oP.maquina_atual_index) || 0), idx = fl.length ? Math.max(0, Math.min(i0, fl.length - 1)) : 0;
+    var flNovo = (fl.length ? fl.slice() : [paraM]).map(function (it, p) { return p !== idx ? it : (it && typeof it === 'object' ? Object.assign({}, it, { nome: paraM, maquina: paraM, name: paraM }) : paraM); });
+    var patchP = { maquina: paraM, maq: [paraM], maquina_agendada: paraM, fluxo_maquinas: flNovo, maquina_atual_index: idx, motivo: 'Passada junto com outras OFs na ' + paraM + (deM ? ' (estava na ' + deM + ')' : '') };
+    return req('PATCH', '/api/ofs/' + encodeURIComponent(id), patchP).then(function () { Object.assign(oP, { maquina: paraM, maq: [paraM], maquina_agendada: paraM, fluxo_maquinas: flNovo, maquina_atual_index: idx }); });
   }
   (function () { if (document.getElementById('op-grp-css')) return; var st = document.createElement('style'); st.id = 'op-grp-css'; st.textContent = '.op-grp-box{max-width:620px;width:100%}.op-grp-l{display:flex;flex-direction:column;gap:8px;max-height:52vh;overflow:auto;margin:8px 0}.op-grp-l label{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--border,#2a2d33);border-radius:12px}.op-grp-l label span{display:flex;flex-direction:column;text-align:left;font-size:16px}.op-grp-l label small{font-size:12.5px;opacity:.75}.op-grp-l label input[type=text]{width:120px;font-size:22px;font-weight:800;text-align:center;padding:8px;border-radius:10px}.op-grp-it{justify-content:flex-start!important;cursor:pointer}.op-grp-it input{width:26px;height:26px;flex:0 0 auto}.op-grp-busca{width:100%;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid var(--border,#2a2d33);background:transparent;color:inherit;margin-top:6px}.op-grp-obs{font-size:13px;opacity:.8}.op-juntas{margin:6px 0 4px;font-size:15px;font-weight:700;color:#38bdf8}.op-btn.op-junta{background:transparent;border:2px dashed #38bdf8;color:#38bdf8}'
     + '.op-dlg .op-grp-l label{display:flex!important;flex-direction:row!important;align-items:center!important;font-size:15px;color:var(--text,#fff)}.op-dlg .op-grp-l label span{flex:1;min-width:0}'
     + '.op-dlg .op-grp-it input[type=checkbox]{display:block!important;width:26px!important;height:26px!important;margin:0!important;flex:0 0 26px;accent-color:#22c55e;border:0!important}'
     + '.op-dlg .op-grp-l label input[type=text]{display:block;width:110px!important;flex:0 0 110px;margin:0!important;height:48px}'
-    + '.op-dlg input.op-grp-busca{height:44px;font-size:16px;font-weight:500;text-align:left;padding:0 12px}'; document.head.appendChild(st); })();
+    + '.op-dlg input.op-grp-busca{height:48px;font-size:18px;font-weight:600;text-align:left;padding:0 12px;margin:0!important;flex:1}'
+    + '.op-grp-bw{display:flex;gap:8px;align-items:center;margin-top:8px}.op-grp-bw .op-grp-abc{flex:0 0 auto;min-height:48px;padding:0 14px}.op-grp-sel{font-size:13.5px;margin-top:8px;color:#22c55e}.op-grp-out{font-style:normal;font-size:12px;font-weight:700;color:#f59e0b;margin-left:4px}.op-btn.op-canc-sim{background:#dc2626!important;border-color:#dc2626!important;color:#fff!important}'; document.head.appendChild(st); })();
 
   /* ---------- ciclo ---------- */
   var assAnt = '';
