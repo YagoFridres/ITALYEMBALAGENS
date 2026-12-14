@@ -73038,7 +73038,40 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
   function req(m, url, body) {
     var h = { 'Content-Type': 'application/json' }; var t = ''; try { t = localStorage.getItem('token') || ''; } catch (_) {}
     if (t) h.Authorization = 'Bearer ' + t;
-    return fetch((window.API_BASE || '') + url, { method: m, headers: h, body: body ? JSON.stringify(body) : undefined }).then(function (r) { try { var dh = r.headers.get('date'); if (dh) { var sk = new Date(dh).getTime() + 500 - Date.now(); if (isFinite(sk)) E.skew = sk; } } catch (_) {} return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok || j.ok === false) throw new Error(j.error || ('HTTP ' + r.status)); return j.data !== undefined ? j.data : j; }); });
+    return fetch((window.API_BASE || '') + url, { method: m, headers: h, body: body ? JSON.stringify(body) : undefined }).then(function (r) { try { var dh = r.headers.get('date'); if (dh) { var sk = new Date(dh).getTime() + 500 - Date.now(); if (isFinite(sk)) E.skew = sk; } } catch (_) {} return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok || j.ok === false) { var er = new Error(j.error || ('HTTP ' + r.status)); er.status = r.status; throw er; } return j.data !== undefined ? j.data : j; }); });
+  }
+  // 14/12: ações do operador (pausar, continuar, finalizar) — se a internet do celular/tablet falhar ou o servidor estiver
+  // reiniciando, reenvia sozinho por até ~2 min (com a hora em que o operador tocou), em vez de desfazer na tela.
+  var opVoando = 0;
+  window.dsOpOcupado = function () { return opVoando > 0; };
+  function reqOp(url, body) {
+    var esperas = [2000, 3000, 5000, 8000, 12000, 20000, 30000, 40000], n = 0, avisou = false;
+    opVoando++;
+    function tentar() {
+      return req('POST', url, body).catch(function (e) {
+        var rede = !e || !e.status || e.status >= 500 || e.status === 408 || e.status === 429;
+        if (!rede || n >= esperas.length) throw e;
+        if (!avisou) { avisou = true; toast('Sem conexão com o servidor — tentando de novo sozinho…', 'var(--yellow,#f59e0b)'); }
+        return new Promise(function (r) { setTimeout(r, esperas[n++]); }).then(tentar);
+      });
+    }
+    return tentar().then(function (v) { opVoando--; if (avisou) toast('✓ Gravado'); return v; }, function (e) { opVoando--; throw e; });
+  }
+  // o que o operador acabou de fazer vale na tela até o servidor confirmar — a recarga das sessões (a cada 30 s)
+  // não pode trazer de volta a OF já finalizada nem tirar a pausa (era isso que fazia parecer que "não funcionou")
+  function opPend(sid, v) { E.opPend = E.opPend || {}; if (v) E.opPend[sid] = Object.assign({ t: Date.now() }, v); else delete E.opPend[sid]; }
+  function aplicarPend(l, t0) {
+    var P = E.opPend || {}, agora = Date.now();
+    Object.keys(P).forEach(function (sid) {
+      var p = P[sid]; if (agora - p.t > 4 * 60000) { delete P[sid]; return; }
+      var i = l.findIndex(function (z) { return z.id === sid; });
+      if (p.tipo === 'fim') { if (i >= 0) l.splice(i, 1); else if (p.ok && t0 > p.ok) delete P[sid]; return; }
+      if (i < 0) return;
+      var srvPaus = !!(l[i].pausa && l[i].pausa.pausada_desde);
+      if (p.ok && t0 > p.ok && srvPaus === (p.tipo === 'pausa')) { delete P[sid]; return; }
+      l[i] = Object.assign({}, l[i], { pausa: p.pausa });
+    });
+    return l;
   }
   function toast(msg, cor) { try { if (typeof window.toast === 'function') return window.toast(msg, cor || 'var(--green)'); } catch (_) {} }
   function ofsBase() {
@@ -73124,7 +73157,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       req('GET', '/api/maquinas').then(function (l) { E.maquinas = (l || []).filter(function (m) { return m.ativa !== false; }).sort(function (a, b) { return (a.ordem || 99) - (b.ordem || 99); }).map(function (m) { return String(m.nome || m.col || '').trim(); }).filter(Boolean); }).catch(function () {}),
       req('GET', '/api/ofmaq/sequencia').then(function (l) { var s = {}, t = {}; (l || []).forEach(function (x) { (s[x.maquina] = s[x.maquina] || {})[x.of_id] = Number(x.posicao) || 0; (t[x.maquina] = t[x.maquina] || {})[x.of_id] = String(x.updated_at || ''); }); E.seq = s; E.seqT = t; }).catch(function () {}),
       req('GET', '/api/operador/velocidades').then(function (v) { E.vel = v || {}; }).catch(function () {}),
-      req('GET', '/api/operador/sessoes').then(function (l) { E.sessoes = l || []; }).catch(function () {}),
+      (function () { var t0 = Date.now(); return req('GET', '/api/operador/sessoes').then(function (l) { E.sessoes = aplicarPend(l || [], t0); }).catch(function () {}); })(),
       req('GET', '/api/configuracoes/op_operadores_maquina').then(function (c) { var v = c && c.valor !== undefined ? c.valor : c; if (typeof v === 'string') { try { v = JSON.parse(v); } catch (_) { v = null; } } E.opCfg = (v && typeof v === 'object') ? v : {}; }).catch(function () {}),
       carregarAmostras()
     ]);
@@ -73850,7 +73883,8 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       var sidR = b.getAttribute('data-s'), sR = E.sessoes.find(function (z) { return z.id === sidR; }) || {}, antesR = sR.pausa || null;
       if (antesR && antesR.pausada_desde) { var agR = Date.now(), pzR = Object.assign({}, antesR, { pausado_seg: Math.round((Number(antesR.pausado_seg) || 0) + Math.max(0, (agR - new Date(antesR.pausada_desde).getTime()) / 1000)), pausada_desde: null, motivo: null }); E.sessoes = E.sessoes.map(function (z) { return z.id === sidR ? Object.assign({}, z, { pausa: pzR }) : z; }); }
       toast('OF ' + (sR.of_numero || '') + ' continuando — o tempo voltou a contar'); renderOp();
-      req('POST', '/api/operador/retomar', { sessao_id: sidR }).then(function (s2) { E.sessoes = E.sessoes.map(function (z) { return z.id === sidR ? Object.assign({}, z, { pausa: s2.pausa }) : z; }); try { var ap = window.dsOfmaqApi; if (ap) ap.render(); } catch (_) {} }).catch(function (e) { E.sessoes = E.sessoes.map(function (z) { return z.id === sidR ? Object.assign({}, z, { pausa: antesR }) : z; }); toast('Não consegui continuar: ' + e.message, 'var(--red)'); renderOp(); });
+      var pzLocR = (E.sessoes.find(function (z) { return z.id === sidR; }) || {}).pausa || null; opPend(sidR, { tipo: 'retomar', pausa: pzLocR });
+      reqOp('/api/operador/retomar', { sessao_id: sidR, quando: new Date(Date.now() + (E.skew || 0)).toISOString() }).then(function (s2) { if (E.opPend && E.opPend[sidR]) E.opPend[sidR].ok = Date.now(); E.sessoes = E.sessoes.map(function (z) { return z.id === sidR ? Object.assign({}, z, { pausa: s2.pausa }) : z; }); try { var ap = window.dsOfmaqApi; if (ap) ap.render(); } catch (_) {} }).catch(function (e) { opPend(sidR, null); E.sessoes = E.sessoes.map(function (z) { return z.id === sidR ? Object.assign({}, z, { pausa: antesR }) : z; }); toast('Não consegui continuar: ' + e.message, 'var(--red)'); renderOp(); });
       return;
     }
     if (a === 'cancelar') {
@@ -73876,7 +73910,8 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       // 10/12: responde NA HORA (a tela já mostra pausada); o servidor grava em segundo plano e, se falhar, volta atrás
       var antes = s.pausa || null, pz0 = Object.assign({ pausado_seg: 0, pausas: [] }, antes || {}, { pausada_desde: new Date().toISOString(), motivo: mt });
       E.sessoes = E.sessoes.map(function (z) { return z.id === sid ? Object.assign({}, z, { pausa: pz0 }) : z; }); dlg.remove(); toast('OF ' + (s.of_numero || '') + ' pausada (' + mt + ') — o tempo parou'); renderOp();
-      req('POST', '/api/operador/pausar', { sessao_id: sid, motivo: mt }).then(function (s2) { E.sessoes = E.sessoes.map(function (z) { return z.id === sid ? Object.assign({}, z, { pausa: s2.pausa }) : z; }); try { var ap = window.dsOfmaqApi; if (ap) ap.render(); } catch (_) {} }).catch(function (e) { E.sessoes = E.sessoes.map(function (z) { return z.id === sid ? Object.assign({}, z, { pausa: antes }) : z; }); toast('Não consegui pausar: ' + e.message, 'var(--red)'); renderOp(); });
+      opPend(sid, { tipo: 'pausa', pausa: pz0 });
+      reqOp('/api/operador/pausar', { sessao_id: sid, motivo: mt, quando: new Date(Date.now() + (E.skew || 0)).toISOString() }).then(function (s2) { if (E.opPend && E.opPend[sid]) E.opPend[sid].ok = Date.now(); E.sessoes = E.sessoes.map(function (z) { return z.id === sid ? Object.assign({}, z, { pausa: s2.pausa }) : z; }); try { var ap = window.dsOfmaqApi; if (ap) ap.render(); } catch (_) {} }).catch(function (e) { opPend(sid, null); E.sessoes = E.sessoes.map(function (z) { return z.id === sid ? Object.assign({}, z, { pausa: antes }) : z; }); toast('Não consegui pausar: ' + e.message, 'var(--red)'); renderOp(); });
     });
   }
   function pedirQuantidade(sid) {
@@ -73918,10 +73953,13 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       E.opUltFin = { of: s.of_numero, tempo: tempoTela, t: Date.now() }; E.opBusca = '';
       (E.opFeitas = E.opFeitas || {})[s.of_id + '|' + s.maquina] = 1;
       dlg.remove(); toast('OF ' + s.of_numero + ' finalizada · ' + qtd.toLocaleString('pt-BR') + ' caixas'); renderOp();
-      req('POST', '/api/operador/finalizar', { sessao_id: sid, quantidade: qtd, operador: s.operador || '', previsto_min: prevMin }).then(function (r) {
+      opPend(sid, { tipo: 'fim' });
+      reqOp('/api/operador/finalizar', { sessao_id: sid, quantidade: qtd, operador: s.operador || '', previsto_min: prevMin, quando: new Date(Date.now() + (E.skew || 0)).toISOString() }).then(function (r) {
+        if (E.opPend && E.opPend[sid]) E.opPend[sid].ok = Date.now();
         try { window.dsTemposRecarregar && setTimeout(window.dsTemposRecarregar, 1500); } catch (_) {}
+        if (r && r.ja_finalizada) throw null; // já tinha sido finalizada (2º toque/reenvio): não lança a passagem de novo
         return r;
-      }, function (e) { E.sessoes.push(s); E.opUltFin = null; try { delete E.opFeitas[s.of_id + '|' + s.maquina]; } catch (_) {} renderOp(); toast('Não consegui finalizar a OF ' + s.of_numero + ': ' + e.message + ' — tente de novo', 'var(--red)'); throw null; })
+      }, function (e) { opPend(sid, null); E.sessoes.push(s); E.opUltFin = null; try { delete E.opFeitas[s.of_id + '|' + s.maquina]; } catch (_) {} renderOp(); toast('Não consegui finalizar a OF ' + s.of_numero + ': ' + e.message + ' — tente de novo', 'var(--red)'); throw null; })
         .then(function () { return req('POST', '/api/ofs/' + encodeURIComponent(s.of_id) + '/passou-maquina', { maquina_nome: s.maquina, maquina: s.maquina, quantidade: qtd, operador: s.operador || '' }); })
         .then(function () {
           // próxima máquina do fluxo da OF: a OF entra na fila dela; se era a última, sai das filas (aguarda conclusão)

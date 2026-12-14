@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261214100801';
-const SW_RUNTIME_VERSION = '20261214100801';
+const PATCH_RUNTIME_VERSION = '20261214102644';
+const SW_RUNTIME_VERSION = '20261214102644';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -45913,6 +45913,8 @@ async function _opPausasDe(ids) {
   return out;
 }
 async function _opPausaGravar(id, v) { if (v) await supabase.from('configuracoes').upsert({ chave: 'op_pausa_' + id, valor: v }, { onConflict: 'chave' }); else await supabase.from('configuracoes').delete().eq('chave', 'op_pausa_' + id); }
+// 14/12: hora em que o operador TOCOU no botão (o celular reenvia sozinho quando a internet falha) — vale se for recente e depois do início
+function _opQuando(b, s) { const t = new Date(b && b.quando).getTime(), agora = Date.now(); if (!Number.isFinite(t) || t > agora + 60e3 || t < agora - 30 * 60e3 || (s && s.inicio && t < new Date(s.inicio).getTime())) return new Date(); return new Date(Math.min(t, agora)); }
 function _opPausadoSeg(p, agora) { if (!p) return 0; let t = Number(p.pausado_seg) || 0; if (p.pausada_desde) t += Math.max(0, ((agora || Date.now()) - new Date(p.pausada_desde).getTime()) / 1000); return t; }
 app.get('/api/operador/sessoes', authMiddleware, async (req, res) => {
   try {
@@ -45967,7 +45969,7 @@ app.post('/api/operador/pausar', authMiddleware, async (req, res) => {
     const { data: s } = await supabase.from('producao_sessoes').select('*').eq('id', id).maybeSingle();
     if (!s || s.status !== 'aberta') return res.status(404).json({ ok: false, error: 'Sessão não encontrada ou já finalizada' });
     const p = (await _opPausasDe([id]))[id] || { pausado_seg: 0, pausas: [] };
-    if (!p.pausada_desde) { p.pausada_desde = new Date().toISOString(); p.motivo = String(b.motivo || 'Pausa').slice(0, 60); p.por = _opNome(req); await _opPausaGravar(id, p); }
+    if (!p.pausada_desde) { p.pausada_desde = _opQuando(b, s).toISOString(); p.motivo = String(b.motivo || 'Pausa').slice(0, 60); p.por = _opNome(req); await _opPausaGravar(id, p); }
     return ok(res, Object.assign({}, s, { pausa: p }));
   } catch (e) { return err(res, e); }
 });
@@ -45978,7 +45980,8 @@ app.post('/api/operador/retomar', authMiddleware, async (req, res) => {
     if (!s || s.status !== 'aberta') return res.status(404).json({ ok: false, error: 'Sessão não encontrada ou já finalizada' });
     const p = (await _opPausasDe([id]))[id];
     if (p && p.pausada_desde) {
-      const agora = new Date(), seg = Math.max(0, (agora - new Date(p.pausada_desde)) / 1000);
+      let agora = _opQuando(req.body || {}, s); if (agora < new Date(p.pausada_desde)) agora = new Date(p.pausada_desde);
+      const seg = Math.max(0, (agora - new Date(p.pausada_desde)) / 1000);
       p.pausado_seg = Math.round((Number(p.pausado_seg) || 0) + seg);
       p.pausas = (p.pausas || []).concat([{ ini: p.pausada_desde, fim: agora.toISOString(), motivo: p.motivo || 'Pausa', por: p.por || '' }]).slice(-50);
       p.pausada_desde = null; p.motivo = null; await _opPausaGravar(id, p);
@@ -46009,8 +46012,8 @@ app.post('/api/operador/finalizar', authMiddleware, async (req, res) => {
     const { data: s, error: es } = await supabase.from('producao_sessoes').select('*').eq('id', id).maybeSingle();
     if (es) throw es;
     if (!s) return res.status(404).json({ ok: false, error: 'Sessão não encontrada' });
-    if (s.status !== 'aberta') return ok(res, s);
-    const fim = new Date();
+    if (s.status !== 'aberta') return ok(res, Object.assign({}, s, { ja_finalizada: true })); // 14/12: 2º toque/reenvio não lança de novo
+    const fim = _opQuando(b, s);
     const _pz = (await _opPausasDe([id]))[id], _pzSeg = _opPausadoSeg(_pz, fim.getTime());
     const minutos = Math.max(1, Math.round(((fim - new Date(s.inicio)) / 1000 - _pzSeg) / 60)); // 08/12: desconta as pausas
     const qtd = Math.max(0, Math.trunc(Number(b.quantidade) || 0));
