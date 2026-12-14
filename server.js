@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261214095751';
-const SW_RUNTIME_VERSION = '20261214095751';
+const PATCH_RUNTIME_VERSION = '20261214100801';
+const SW_RUNTIME_VERSION = '20261214100801';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -46521,8 +46521,27 @@ async function _temposDadosCalc() {
     _temposCache = { ok: true, criterio: 'Tempo de cada produção do Modo Operador (do início ao fim, contando o acerto). Média = total de caixas ÷ total de horas.',
       produtos: Array.from(grupos.values()).map(fecha), maquinas: Array.from(maqs.values()).map(fecha), aliases, tipos, maquinas_tempos: maqManual, evolucao: _temposEvolucao };
     _temposCacheEm = Date.now();
+    _prodTemposGravar(_temposCache.produtos).catch((e) => console.warn('[TEMPOS] salvar nos produtos:', e && e.message));
     return _temposCache;
   }
+}
+// 14/12: o tempo de cada PRODUTO em cada máquina fica SALVO (config "produtos_tempos", por nome principal do produto).
+// Atualiza a cada recálculo; máquina que sumiu do cálculo continua com o último valor salvo.
+async function _prodTemposGravar(lista) {
+  if (!Array.isArray(lista) || !lista.length) return;
+  const atual = await _jvCfgLer('produtos_tempos', {}); const m = atual && typeof atual === 'object' && !Array.isArray(atual) ? JSON.parse(JSON.stringify(atual)) : {};
+  const hoje = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+  lista.forEach((g) => {
+    if (!g || !g.produto || !g.maquina || !(g.media_cx_hora > 0)) return;
+    const kp = _prodNorm(g.produto), km = _prodNorm(g.maquina);
+    const p = m[kp] = m[kp] || { produto: g.produto, maquinas: {} }; p.produto = g.produto; p.maquinas = p.maquinas || {};
+    const ant = p.maquinas[km] || {};
+    const novo = { maquina: g.maquina, cx_hora: g.media_cx_hora, min_medio: g.media_minutos, caixas_media: g.producoes ? Math.round(g.caixas / g.producoes) : 0, producoes: g.producoes,
+      melhor_cx_hora: g.melhor ? g.melhor.cx_hora : null, ultima: g.ultima ? { data: g.ultima.data, of: g.ultima.of, minutos: Math.round(g.ultima.minutos), caixas: g.ultima.caixas } : null };
+    const mudou = ['cx_hora', 'min_medio', 'producoes', 'caixas_media'].some((k) => ant[k] !== novo[k]);
+    p.maquinas[km] = Object.assign(novo, { atualizado: mudou ? hoje : (ant.atualizado || hoje) });
+  });
+  if (JSON.stringify(m) !== JSON.stringify(atual || {})) await _jvCfgGravar('produtos_tempos', m);
 }
 app.get('/api/produtos-cadastro/tempos', authMiddleware, async (req, res) => {
   try {
@@ -46612,7 +46631,10 @@ app.get('/api/produtos-cadastro', authMiddleware, async (req, res) => {
     const { data, error } = await supabase.from('produtos_cadastro').select('*').order('nome', { ascending: true }).limit(5000);
     if (error) throw error;
     let ex = {}; try { ex = await _prodExtras(); } catch (_) {}
-    return ok(res, (data || []).map((p) => Object.assign({}, p, ex[String(p.id)] || {})));
+    // 14/12: tempo salvo do produto em cada máquina
+    let tp = {}, am = new Map(); try { tp = await _jvCfgLer('produtos_tempos', {}) || {}; am = await _prodAliasMap(); } catch (_) {}
+    const tempoDe = (nome) => { try { const e = tp[_prodNorm(_prodNomePrincipal(am, String(nome || '').trim()))] || tp[_prodNorm(nome)]; return e && e.maquinas ? Object.values(e.maquinas).sort((a, b) => (b.producoes || 0) - (a.producoes || 0)) : []; } catch (_) { return []; } };
+    return ok(res, (data || []).map((p) => { const t = tempoDe(p.nome); return Object.assign({}, p, ex[String(p.id)] || {}, t.length ? { tempos_maquinas: t } : {}); }));
   } catch (e) { return err(res, e); }
 });
 app.post('/api/produtos-cadastro', authMiddleware, async (req, res) => {
