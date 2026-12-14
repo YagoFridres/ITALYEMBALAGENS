@@ -9620,6 +9620,8 @@ window._compraPapelaoBuildCompraPrintHtmlFromPayload = function(payload, compra)
       }).join('');
       return '<div style="display:flex;flex-wrap:nowrap;gap:3px;justify-content:flex-start">' + badges + '</div>';
     })();
+    // 14/12: só no botão "Imprimir c/ cliente" — nome do cliente do item em destaque (a impressão normal não mostra)
+    if (window.__ccpxComCliente) { var cliNm = String(item && item.ped_cliente || '').trim(); po = '<div style="display:block;background:#fef3c7;border:1.5px solid #b45309;color:#78350f;font-weight:900;font-size:10.5px;line-height:1.2;padding:3px 5px;border-radius:5px;margin:0 0 5px 0;white-space:normal;-webkit-print-color-adjust:exact;print-color-adjust:exact">CLIENTE: ' + window._compraPapelaoEsc(cliNm || '—') + '</div>' + po; }
     var resina = !!(item && (item.resina_interna === true || item.resina_interna === 'true' || item.resina_interna === 1));
     // 11/11: selo "Resina interna" — palavras inteiras (sem quebrar no meio), borda forte para aparecer até em impressão preto e branco
     if (resina) po = '<div style=\"display:block;background:#dc2626;color:#fff;border:2px solid #7f1d1d;font-weight:900;font-size:10px;line-height:1.2;letter-spacing:.02em;text-align:center;padding:3px 4px;border-radius:5px;margin:0 0 5px 0;white-space:normal;word-break:normal!important;overflow-wrap:normal!important;hyphens:none;-webkit-print-color-adjust:exact;print-color-adjust:exact\">RESINA<br>INTERNA</div>' + po;
@@ -10189,6 +10191,10 @@ window._compraPapelaoPrintCompra = async function(id) {
     console.error('[COMPRA-PAPELAO]', e);
     alert('Erro ao imprimir compra: ' + String(e && e.message || e));
   }
+};
+window._compraPapelaoPrintCompraCliente = async function(id) {
+  window.__ccpxComCliente = true;
+  try { await window._compraPapelaoPrintCompra(id); } finally { window.__ccpxComCliente = false; }
 };
 window._compraPapelaoExportCompraExcel = async function(id) {
   try {
@@ -65266,6 +65272,9 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     Array.prototype.slice.call(host.querySelectorAll('[data-cmpx-print]')).forEach(function(btn) {
       btn.onclick = function() { window._compraPapelaoPrintCompra(String(btn.getAttribute('data-cmpx-print') || '')); };
     });
+    Array.prototype.slice.call(host.querySelectorAll('[data-cmpx-print-cli]')).forEach(function(btn) {
+      btn.onclick = function() { window._compraPapelaoPrintCompraCliente(String(btn.getAttribute('data-cmpx-print-cli') || '')); };
+    });
     Array.prototype.slice.call(host.querySelectorAll('[data-cmpx-excel]')).forEach(function(btn) {
       btn.onclick = function() { window._compraPapelaoExportCompraExcel(String(btn.getAttribute('data-cmpx-excel') || '')); };
     });
@@ -65470,7 +65479,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
               + '  <td class="cmpx-num">' + escHtml(fmtNum(totals.qtd || 0, 0)) + '</td>'
               + '  <td class="cmpx-num">' + escHtml(fmtNum(totals.area || 0, 4)) + ' m²</td>'
               + '  <td class="cmpx-num">' + escHtml(fmtMoney(totals.valor || 0)) + '</td>'
-              + '  <td><div class="cmpx-actions-row"><button type="button" class="primary is-edit" data-cmpx-edit="' + escAttr(id) + '">✏ Editar</button><button type="button" class="is-folder" data-cmpx-folder-move="' + escAttr(id) + '">🗂 Pasta</button><button type="button" class="is-print" data-cmpx-print="' + escAttr(id) + '">🖨 Imprimir</button><button type="button" class="is-versions" data-ccpx-versoes="' + escAttr(id) + '" title="Ver, imprimir ou voltar a usar versões antigas desta compra">🕘 Versões</button><button type="button" class="is-versions" data-cmpx-excel="' + escAttr(id) + '">📥 Excel</button><button type="button" class="is-copy" data-cmpx-clone="' + escAttr(id) + '">⧉ Clonar</button><button type="button" class="danger" data-cmpx-delete="' + escAttr(id) + '">🗑 Excluir</button></div></td>'
+              + '  <td><div class="cmpx-actions-row"><button type="button" class="primary is-edit" data-cmpx-edit="' + escAttr(id) + '">✏ Editar</button><button type="button" class="is-folder" data-cmpx-folder-move="' + escAttr(id) + '">🗂 Pasta</button><button type="button" class="is-print" data-cmpx-print="' + escAttr(id) + '">🖨 Imprimir</button><button type="button" class="is-print" data-cmpx-print-cli="' + escAttr(id) + '" title="Imprime a compra mostrando o nome do cliente de cada item (a impressão normal não mostra)">🖨 Imprimir c/ cliente</button><button type="button" class="is-versions" data-ccpx-versoes="' + escAttr(id) + '" title="Ver, imprimir ou voltar a usar versões antigas desta compra">🕘 Versões</button><button type="button" class="is-versions" data-cmpx-excel="' + escAttr(id) + '">📥 Excel</button><button type="button" class="is-copy" data-cmpx-clone="' + escAttr(id) + '">⧉ Clonar</button><button type="button" class="danger" data-cmpx-delete="' + escAttr(id) + '">🗑 Excluir</button></div></td>'
               + '</tr>'
               + expandHtml;
           } catch (e) {
@@ -81185,7 +81194,7 @@ window.__perTxt = function (p) {
     + 'html[data-ds] body #page-compras td .cmpx-actions-row button[data-dcs]{background:#f59e0b!important;border-color:#d97706!important;color:#1f1300!important}'
     + 'html[data-ds] body #page-compras td .cmpx-actions-row button[data-cmpx-edit]{background:#2563eb!important;border-color:#1d4ed8!important;color:#fff!important}'
     + 'html[data-ds] body #page-compras td .cmpx-actions-row button[data-cmpx-folder-move]{background:#7c3aed!important;border-color:#6d28d9!important;color:#fff!important}'
-    + 'html[data-ds] body #page-compras td .cmpx-actions-row button[data-cmpx-print]{background:#475569!important;border-color:#334155!important;color:#fff!important}'
+    + 'html[data-ds] body #page-compras td .cmpx-actions-row button[data-cmpx-print],html[data-ds] body #page-compras td .cmpx-actions-row button[data-cmpx-print-cli]{background:#475569!important;border-color:#334155!important;color:#fff!important}'
     + 'html[data-ds] body #page-compras td .cmpx-actions-row button[data-dsce-email]{background:#0891b2!important;border-color:#0e7490!important;color:#fff!important}'
     + 'html[data-ds] body #page-compras td .cmpx-actions-row button[data-cmpx-excel]{background:#16a34a!important;border-color:#15803d!important;color:#fff!important}'
     + 'html[data-ds] body #page-compras td .cmpx-actions-row button[data-cmpx-clone]{background:#db2777!important;border-color:#be185d!important;color:#fff!important}'
@@ -81207,7 +81216,7 @@ window.__perTxt = function (p) {
     + '@media (max-width:760px){.dcs-m.dcs-g{padding:14px}.dcs-g .dcs-t{font-size:15px}.dcs-amp{display:none}}';
   var st = document.createElement('style'); st.id = 'ds-cmp-cores-css'; st.textContent = css; (document.head || document.documentElement).appendChild(st);
   // outro trecho do sistema põe a cor do texto direto no botão (ex.: Excluir vermelho sobre vermelho); aqui a cor do texto vence
-  var COR = { 'data-dcs': '#1f1300', 'data-cmpx-edit': '#fff', 'data-cmpx-folder-move': '#fff', 'data-cmpx-print': '#fff', 'data-dsce-email': '#fff', 'data-cmpx-excel': '#fff', 'data-cmpx-clone': '#fff', 'data-cmpx-delete': '#fff' };
+  var COR = { 'data-dcs': '#1f1300', 'data-cmpx-edit': '#fff', 'data-cmpx-folder-move': '#fff', 'data-cmpx-print': '#fff', 'data-cmpx-print-cli': '#fff', 'data-dsce-email': '#fff', 'data-cmpx-excel': '#fff', 'data-cmpx-clone': '#fff', 'data-cmpx-delete': '#fff' };
   function corTexto() {
     var pg = document.getElementById('page-compras'); if (!pg || !pg.classList.contains('active')) return;
     pg.querySelectorAll('.cmpx-actions-row button').forEach(function (b) {
