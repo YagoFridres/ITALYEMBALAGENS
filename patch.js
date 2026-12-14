@@ -1863,6 +1863,10 @@ try {
     qs.push('data_inicio=' + encodeURIComponent(ref.data_inicio || rrCurrentRange().data_inicio));
     qs.push('data_fim=' + encodeURIComponent(ref.data_fim || rrCurrentRange().data_fim));
     var json = await rrFetchJson('/api/relatorios/lucratividade-por-maquina?' + qs.join('&'));
+    // 14/12: tempo médio que cada máquina leva para fazer um pedido (salvo pelos tempos do Modo Operador)
+    var tMaq = {}; try { var jt = await rrFetchJson('/api/configuracoes/maquinas_tempos_pedido'); var vt = jt && jt.data !== undefined ? jt.data : jt; if (vt && vt.valor !== undefined) vt = vt.valor; if (typeof vt === 'string') vt = JSON.parse(vt); Object.keys(vt || {}).forEach(function (k) { var x = vt[k]; if (x && x.maquina) tMaq[String(x.maquina).toUpperCase().replace(/\s+/g, ' ').trim()] = x; }); } catch (_) {}
+    var hmT = function (m) { m = Math.round(Number(m) || 0); var h = Math.floor(m / 60), r = m % 60; return h ? h + 'h' + String(r).padStart(2, '0') : m + ' min'; };
+    var tempoTxt = function (row) { var x = tMaq[String(row && row.maquina || '').toUpperCase().replace(/\s+/g, ' ').trim()]; return x && x.min_medio_of ? '~' + hmT(x.min_medio_of) + ' · ' + rrFmtNum(x.cx_hora || 0, 0) + ' cx/h (' + rrFmtNum(x.passagens || 0, 0) + ' med.)' : 'sem medição'; };
     var resumo = json && json.resumo || {};
     var rows = rrList(json, ['rows', 'maquinas']);
     var details = rrList(json, ['detail_rows', 'detalhamento']);
@@ -1898,12 +1902,13 @@ try {
         { label: 'Custos Totais', value: rrFmtMoney(resumo.custos_totais || 0), sub: 'Papelão estimado: área × valor do m² da gramatura × qtd' }
       ],
       summaryTitle: 'Resumo por máquina',
-      summaryHeaders: ['Máquina', 'Passagens', 'OFs', 'Venda', 'Caixas', 'Toneladas', 'Cx Perdidas', 'Valor Perdido', 'Custos', 'Cliente Top', 'Tipo Top', 'Cores Top'],
+      summaryHeaders: ['Máquina', 'Passagens', 'OFs', 'Tempo médio por pedido', 'Venda', 'Caixas', 'Toneladas', 'Cx Perdidas', 'Valor Perdido', 'Custos', 'Cliente Top', 'Tipo Top', 'Cores Top'],
       summaryRows: rows.map(function(row) {
         return [
           rrEsc(String(row && row.maquina || '—')),
           rrEsc(rrFmtNum(row && row.total_passagens || 0, 0)),
           rrEsc(rrFmtNum(row && row.total_ofs || 0, 0)),
+          rrEsc(tempoTxt(row)),
           rrEsc(rrFmtMoney(row && row.valor_vendido || 0)),
           rrEsc(rrFmtNum(row && row.caixas_produzidas || 0, 0)),
           rrEsc(fmtTon(row && row.toneladas_produzidas || 0)),
@@ -1933,7 +1938,7 @@ try {
           rrEsc((Array.isArray(row && row.cores_impressao) ? row.cores_impressao : []).join(', ') || '—')
         ];
       }),
-      emptySummaryCols: 12,
+      emptySummaryCols: 13,
       emptyDetailCols: 12
     });
   }
@@ -79717,6 +79722,7 @@ window.__perTxt = function (p) {
       + '<div class="dsch-kpi"><small>Ticket médio</small><b>' + R(ticket) + '</b><span>Por OF concluída</span></div>'
       + '<div class="dsch-kpi"><small>OFs em aberto</small><b style="color:#f59e0b">' + N(abertas.length) + '</b><span>' + N(r.ofs_canceladas) + ' canceladas no total</span></div>'
       + '<div class="dsch-kpi"><small>Última compra</small><b>' + D(ultima) + '</b><span>' + (r.frequencia_media_dias ? 'Compra a cada ~' + N(r.frequencia_media_dias) + ' dias' : 'Frequência ainda sem dados') + '</span></div></div>'
+      + '<section class="dsch-sec dscf-tempo" data-tempos hidden></section>'
       + '<section class="dsch-sec"><h3><span>🪪</span>Cadastro</h3><div class="dscf-info">'
       + info('Vendedor', c.vendedor_nome || 'Sem vendedor') + info('Telefone', c.telefone) + info('E-mail', c.email) + info('Contato', c.contato)
       + info('Endereço', c.endereco) + info('Cidade', [c.cidade, c.uf].filter(Boolean).join(' / ')) + info('Ramo', c.ramo) + info('CNPJ', c.cnpj)
@@ -79748,7 +79754,25 @@ window.__perTxt = function (p) {
     corpo.querySelector('[data-qof]').oninput = function () { desenharOfs(this.value); };
     corpo.querySelectorAll('[data-tab]').forEach(function (b) { b.onclick = function () { var t = b.getAttribute('data-tab'); corpo.querySelectorAll('[data-tab]').forEach(function (x) { x.classList.toggle('on', x === b); }); corpo.querySelectorAll('[data-p]').forEach(function (p) { p.hidden = p.getAttribute('data-p') !== t; }); }; });
     var vp = corpo.querySelector('[data-verprod]'); if (vp) vp.onclick = function () { var cc = cliMem(cid) || { id: cid, nome: c.nome }; ov.remove(); try { window.dsProdutosPorCliente(cc); } catch (_) {} };
+    tempoCliente(corpo, cid, c.nome || cm.nome || '');
   }
+  // 14/12: quanto tempo leva um pedido deste cliente (salvo pelos tempos do Modo Operador — config "clientes_tempos")
+  function hmC(m) { m = Math.round(Number(m) || 0); var h = Math.floor(m / 60), r = m % 60; return h ? h + 'h' + String(r).padStart(2, '0') : r + ' min'; }
+  function nC(t) { var x = String(t || '').toUpperCase().trim(); try { x = x.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); } catch (_) {} return x.replace(/\s+/g, ' '); }
+  function tempoCliente(corpo, cid, nome) {
+    var box = corpo.querySelector('[data-tempos]'); if (!box) return;
+    get('/api/configuracoes/clientes_tempos').then(function (j) {
+      var v = j && j.data !== undefined ? j.data : j; if (v && v.valor !== undefined) v = v.valor; if (typeof v === 'string') { try { v = JSON.parse(v); } catch (_) { v = {}; } } v = v && typeof v === 'object' ? v : {};
+      var t = v[cid] || Object.keys(v).map(function (k) { return v[k]; }).filter(function (x) { return x && nome && nC(x.cliente) === nC(nome); })[0];
+      box.hidden = false;
+      if (!t) { box.innerHTML = '<h3><span>⏱</span>Tempo de produção dos pedidos</h3><div class="dscf-mut">Ainda sem medição — aparece aqui sozinho quando um pedido dele for feito no Modo Operador.</div>'; return; }
+      box.innerHTML = '<h3><span>⏱</span>Tempo de produção dos pedidos</h3>'
+        + '<div class="dscf-tp-top"><b>~' + hmC(t.min_medio_of) + '</b><span>é quanto leva, em média, um pedido (OF) dele — soma do tempo em todas as máquinas<small>média de ' + N(t.caixas_media) + ' caixas por pedido · ' + N(t.ofs) + ' pedido' + (t.ofs > 1 ? 's' : '') + ' medido' + (t.ofs > 1 ? 's' : '') + (t.atualizado ? ' · atualizado em ' + D(t.atualizado) : '') + '</small></span></div>'
+        + '<div class="dscf-tp-maq">' + (t.maquinas || []).map(function (m) { return '<span class="dscf-chip"><b>' + esc(m.maquina) + '</b> ~' + hmC(m.min_medio) + ' por pedido · ' + N(m.cx_hora) + ' cx/h <i>' + N(m.passagens) + '×</i></span>'; }).join('') + '</div>'
+        + (t.ultima ? '<div class="dscf-mut" style="margin-top:6px">Último medido: OF ' + esc(t.ultima.of || '') + ' em ' + D(t.ultima.data) + ' — ' + hmC(t.ultima.minutos) + ' para ' + N(t.ultima.caixas) + ' caixas</div>' : '');
+    }).catch(function () { box.hidden = true; });
+  }
+  (function () { if (document.getElementById('dscf-tp-css')) return; var st = document.createElement('style'); st.id = 'dscf-tp-css'; st.textContent = '.dscf-tp-top{display:flex;align-items:center;gap:14px;margin:4px 0 10px}.dscf-tp-top>b{font-size:30px;font-weight:900;color:#38bdf8;white-space:nowrap}.dscf-tp-top span{font-weight:700;font-size:14px}.dscf-tp-top small{display:block;font-weight:500;font-size:12px;opacity:.75;margin-top:2px}.dscf-tp-maq{display:flex;flex-wrap:wrap;gap:6px}body.light .dscf-tp-top>b,[data-theme="light"] .dscf-tp-top>b{color:#0369a1}'; document.head.appendChild(st); })();
 
   // Painel e Ficha Técnica abrem a mesma ficha
   function instalar() {
@@ -87115,6 +87139,43 @@ window.__perTxt = function (p) {
         detailTitle: 'OFs (as que mais comem margem primeiro)', detailHeaders: ['OF', 'Cliente', 'Produto', 'Caixas', 'Máquinas', 'Tempo', 'Valor', 'Custo de máquina', 'Custo/caixa', '% do valor'],
         detailRows: l.map(function (g) { return [esc(g.of), esc(g.cli), esc(g.prod), esc(g.qtd ? n0(g.qtd) : '—'), esc(Object.keys(g.maqs).map(function (m) { return m + ' ' + hmR(g.maqs[m]); }).join(' · ')), esc(hmR(g.min)), esc(g.valor ? rs(g.valor) : '—'), esc(g.custo ? rs(g.custo) + (g.sem ? ' *' : '') : '—'), esc(g.custo && g.qtd ? rs(g.custo / g.qtd) : '—'), esc(pct(g.pct))]; }),
         emptySummaryCols: 6, emptyDetailCols: 10 });
+    } });
+  /* ---------- 14/12: Relatório de Tempos das OFs (Modo Operador) ---------- */
+  X.push({ id: 'x-tempos-ofs', cat: 'producao', novo: true, icon: '⏱', label: 'Tempos das OFs (previsto × real)',
+    desc: 'Cada OF medida no Modo Operador: previsto, real, diferença e se ficou no ideal (até 15 min para mais ou para menos). Por máquina: tempo médio por pedido, caixas/hora, % no ideal e paradas. Mostra quem mais toma tempo.',
+    run: async function () {
+      var r = A().range();
+      var h = await A().fetch('/api/operador/historico?de=' + r.data_inicio + '&ate=' + r.data_fim); h = (h && h.data) || h || {};
+      var ses = (h.sessoes || []).filter(function (s) { return s.status === 'finalizada' && Number(s.minutos) > 0 && !String(s.of_id || '').startsWith('amostra:'); });
+      var dif = function (s) { return Number(s.previsto_min) > 0 ? Number(s.minutos) - Number(s.previsto_min) : null; };
+      var faixa = function (s) { var d = dif(s); if (d == null) return 'Sem previsão'; return Math.abs(d) <= 15 ? '✅ No ideal' : (d > 0 ? '🐢 Acima' : '⚡ Abaixo'); };
+      var pzMin = function (s) { var m = String(s.pausas_txt || '').match(/(\d+)\s*min/); return m ? Number(m[1]) : 0; };
+      var cxh = function (q, m) { return m > 0 && q > 0 ? Math.round(q / (m / 60)) : 0; };
+      var comPrev = ses.filter(function (s) { return dif(s) != null; }), ideal = comPrev.filter(function (s) { return Math.abs(dif(s)) <= 15; });
+      var tMin = soma(ses, function (s) { return Number(s.minutos); }), tCx = soma(ses, function (s) { return Number(s.quantidade) || 0; }), tPz = soma(ses, pzMin);
+      var porMaq = agrupar(ses, function (s) { return s.maquina || '—'; });
+      var porCli = agrupar(ses, function (s) { return s.cliente_nome || '—'; });
+      var cliTop = Array.from(porCli.entries()).map(function (e) { return { k: e[0], m: soma(e[1], function (s) { return Number(s.minutos); }) }; }).sort(function (a, b) { return b.m - a.m; })[0];
+      var ofsDist = {}; ses.forEach(function (s) { ofsDist[s.of_id] = 1; });
+      var linhaMaq = function (k, l) {
+        var m = soma(l, function (s) { return Number(s.minutos); }), q = soma(l, function (s) { return Number(s.quantidade) || 0; }), cp = l.filter(function (s) { return dif(s) != null; }), id = cp.filter(function (s) { return Math.abs(dif(s)) <= 15; });
+        var ac = cp.filter(function (s) { return dif(s) > 15; }).length, ab = cp.filter(function (s) { return dif(s) < -15; }).length;
+        return [esc(k), esc(n0(l.length)), esc(hmR(m / l.length)), esc(n0(Math.round(q / l.length))), esc(n0(cxh(q, m))), esc(hmR(m)), esc(cp.length ? Math.round(id.length / cp.length * 100) + '% (' + id.length + ' de ' + cp.length + ')' : '—'), esc(ac + ' / ' + ab), esc(hmR(soma(l, pzMin)))];
+      };
+      var maqRows = Array.from(porMaq.entries()).sort(function (a, b) { return String(a[0]).localeCompare(String(b[0]), 'pt-BR', { numeric: true }); }).map(function (e) { return linhaMaq(e[0], e[1]); });
+      var cliRows = Array.from(porCli.entries()).map(function (e) { var l = e[1], m = soma(l, function (s) { return Number(s.minutos); }), q = soma(l, function (s) { return Number(s.quantidade) || 0; }), of = {}; l.forEach(function (s) { of[s.of_id] = 1; }); var nOf = Object.keys(of).length; return { k: e[0], m: m, row: ['<i>Cliente</i> ' + esc(e[0]), esc(n0(nOf) + ' OF' + (nOf > 1 ? 's' : '')), esc(hmR(m / nOf)), esc(n0(Math.round(q / nOf))), esc(n0(cxh(q, m))), esc(hmR(m)), '', '', ''] }; }).sort(function (a, b) { return b.m - a.m; }).slice(0, 15).map(function (x) { return x.row; });
+      return imprimir({ title: 'Tempos das OFs — previsto × real', periodo: r.titulo,
+        cards: [{ label: 'OFs medidas', value: n0(Object.keys(ofsDist).length), sub: n0(ses.length) + ' passagens por máquina' },
+          { label: 'No ideal (±15 min)', value: comPrev.length ? Math.round(ideal.length / comPrev.length * 100) + '%' : '—', sub: ideal.length + ' de ' + comPrev.length + ' com previsão' },
+          { label: 'Tempo de máquina', value: hmR(tMin), sub: 'média de ' + hmR(ses.length ? tMin / ses.length : 0) + ' por passagem' },
+          { label: 'Caixas por hora', value: n0(cxh(tCx, tMin)), sub: n0(tCx) + ' caixas no período' },
+          { label: 'Paradas (pausas)', value: hmR(tPz), sub: 'Intervalo, almoço, manutenção…' },
+          { label: 'Cliente que mais tomou tempo', value: cliTop ? cliTop.k : '—', sub: cliTop ? hmR(cliTop.m) + ' de máquina' : '' }],
+        summaryTitle: 'Por máquina (e os 15 clientes que mais tomam tempo)', summaryHeaders: ['Máquina / cliente', 'Passagens', 'Tempo médio por pedido', 'Caixas por pedido', 'Cx/hora', 'Tempo total', 'No ideal ±15 min', 'Acima / abaixo', 'Paradas'],
+        summaryRows: maqRows.concat(cliRows.length ? [['<b>Clientes</b>', '', '', '', '', '', '', '', '']].concat(cliRows) : []),
+        detailTitle: 'Cada OF (da mais recente para a mais antiga)', detailHeaders: ['Data', 'Máquina', 'OF', 'Cliente', 'Produto', 'Tipo', 'Caixas', 'Previsto', 'Real', 'Diferença', 'Faixa', 'Cx/h', 'Paradas', 'Operadores'],
+        detailRows: ses.slice().sort(function (a, b) { return String(b.inicio).localeCompare(String(a.inicio)); }).map(function (s) { var d = dif(s), q = Number(s.quantidade) || 0; return [esc(String(s.inicio || '').slice(8, 10) + '/' + String(s.inicio || '').slice(5, 7)), esc(s.maquina || '—'), esc(s.of_numero || '—'), esc(s.cliente_nome || '—'), esc(s.produto || '—'), esc(s.tipo_caixa || '—'), esc(q ? n0(q) : '—'), esc(Number(s.previsto_min) > 0 ? hmR(s.previsto_min) : '—'), esc(hmR(s.minutos)), esc(d == null ? '—' : (d > 0 ? '+' : d < 0 ? '−' : '') + hmR(Math.abs(d))), esc(faixa(s)), esc(q ? n0(cxh(q, Number(s.minutos))) : '—'), esc(s.pausas_txt || '—'), esc(s.operador || '—')]; }),
+        emptySummaryCols: 9, emptyDetailCols: 14 });
     } });
   window.__dsRelExtras = X;
 
