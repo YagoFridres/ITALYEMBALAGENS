@@ -81585,8 +81585,9 @@ window.__perTxt = function (p) {
       var gs = Object.keys(dias[d]).map(function (k) { return dias[d][k]; });
       gs.sort(function (a, b) { return a.pos - b.pos || norm(a.cid).localeCompare(norm(b.cid)) || norm(a.cli).localeCompare(norm(b.cli)) || (a.tipo ? 0 : 1) - (b.tipo ? 0 : 1) || norm(a.tipo).localeCompare(norm(b.tipo)); });
       gs.forEach(function (g) { g.ents.sort(); g.ofs.sort(function (a, b) { return (Number(a) || 0) - (Number(b) || 0); }); });
-      // 24/11: cliente com mais de um nº de pedido → uma linha por pedido, cada uma com a sua quantidade de OFs
-      var sep = [], vistos = {}; gs.forEach(function (g) { porPedido(g).forEach(function (x) { var kc = norm(x.cli) + '|' + norm(x.cid); x.cont = !!vistos[kc]; vistos[kc] = 1; sep.push(x); }); });
+      // 14/12: tudo do mesmo cliente para o MESMO DIA DE ENTREGA fica numa linha só (por tipo, na Ripke), mesmo tirado em vezes
+      // diferentes / com nº de pedido diferente — os nº de pedido aparecem juntos na coluna "Nº Pedido"
+      var sep = [], vistos = {}; gs.forEach(function (x) { var kc = norm(x.cli) + '|' + norm(x.cid); x.cont = !!vistos[kc]; vistos[kc] = 1; sep.push(x); });
       return { dia: d, grupos: sep };
     });
   }
@@ -81720,7 +81721,7 @@ window.__perTxt = function (p) {
     ov.innerHTML = '<div class="dsrs-m" role="dialog" aria-modal="true"><div class="dsrs-hd"><h2>📋 Pedidos da semana</h2>'
       + '<div class="dsrs-sem"><button type="button" data-s="-1" aria-label="Semana anterior">‹</button><b></b><button type="button" data-s="1" aria-label="Próxima semana">›</button><button type="button" data-s="0">Esta semana</button></div>'
       + '<button type="button" class="az" data-imp>🖨 Imprimir</button><button type="button" class="vd" data-xls>⬇ Excel</button><button type="button" class="x" data-x>✕ Fechar</button></div>'
-      + '<div class="dsrs-op"><span>Segunda a sexta pela <b>data de entrega</b> da OF · só OFs em aberto e no prazo (sem concluídas e sem atrasadas) · Modelos = quantidade de OFs do cliente no dia, separada por tipo de caixa e nº de pedido · dentro do dia, na ordem das cidades do roteiro</span></div>'
+      + '<div class="dsrs-op"><span>Segunda a sexta pela <b>data de entrega</b> da OF · só OFs em aberto e no prazo (sem concluídas e sem atrasadas) · Modelos = quantidade de OFs do cliente no dia de entrega (tudo junto, mesmo tirado em vezes diferentes) · dentro do dia, na ordem das cidades do roteiro</span></div>'
       + '<div class="dsrs-bd"><div class="dsrs-vz">Carregando…</div></div></div>';
     document.body.appendChild(ov);
     ov.addEventListener('click', function (e) {
