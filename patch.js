@@ -73826,7 +73826,10 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       })();
     op.innerHTML = '<div class="op-caixa"><header class="op-head"><div><h1>' + esc(m) + '</h1><p>Modo Operador</p></div><div class="op-head-b"><button type="button" class="op-fechar" data-o="tema" title="Trocar cor da tela">' + (opClaro() ? '🌙 Escuro' : '☀️ Claro') + '</button><button type="button" class="op-fechar" data-o="trocar">Trocar máquina</button><button type="button" class="op-fechar" data-o="sair">Sair</button></div></header>'
       + bloco
-      + '<label class="op-busca"><span>🔎</span><input type="search" data-op-busca placeholder="Buscar OF, cliente ou produto…" value="' + esc(E.opBusca || '') + '" autocomplete="off">' + (bq ? '<button type="button" class="op-fechar" data-o="limparbusca">Limpar</button>' : '') + '</label>'
+      + '<label class="op-busca"><span>🔎</span>' + (E.opBuscaAbc
+        ? '<input type="search" data-op-busca placeholder="Buscar cliente ou produto…" value="' + esc(E.opBusca || '') + '" autocomplete="off">'
+        : '<input type="text" inputmode="numeric" pattern="[0-9]*" data-op-busca placeholder="Número da OF…" value="' + esc(E.opBusca || '') + '" autocomplete="off" enterkeyhint="search">')
+        + (bq ? '<button type="button" class="op-fechar" data-o="limparbusca">Limpar</button>' : '') + '<button type="button" class="op-fechar" data-o="buscaabc" title="Trocar o teclado">' + (E.opBuscaAbc ? '123' : 'ABC') + '</button></label>'
       + '<h2 class="op-h2">' + (bq ? 'Encontradas nesta máquina' : (E.opTodos ? 'Fila completa' : 'Para fazer hoje · ' + fmtData(alvoOp))) + ' <small>' + fila.length + ' OFs</small> <button type="button" class="op-fechar" data-o="optodos" style="margin-left:8px;font-size:13px">' + (E.opTodos ? 'Só hoje' : 'Ver próximos dias' + (restam ? ' (+' + restam + ')' : '')) + '</button></h2><ol class="op-fila">'
       + fila.map(function (o, i) {
         var e = entOf(o);
@@ -73870,6 +73873,8 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     if (a === 'tema') { var cl = !opClaro(); try { localStorage.setItem('ds_op_tema', cl ? 'claro' : 'escuro'); } catch (_) {} op.classList.toggle('op-claro', cl); return renderOp(); }
     if (a === 'opchip') { var nm = b.getAttribute('data-n'), sl = opSel(E.opMaq); sl = sl.indexOf(nm) >= 0 ? sl.filter(function (x) { return x !== nm; }) : sl.concat([nm]); try { localStorage.setItem('ds_op_sel_' + norm(E.opMaq), JSON.stringify(sl)); } catch (_) {} return renderOp(); }
     if (a === 'limparbusca') { E.opBusca = ''; return renderOp(); }
+    // 14/12: busca abre o teclado só de números (número da OF); "ABC" troca para letras (cliente/produto)
+    if (a === 'buscaabc') { E.opBuscaAbc = !E.opBuscaAbc; E.opBusca = ''; renderOp(); var ni = op.querySelector('[data-op-busca]'); if (ni) ni.focus(); return; }
     if (a === 'trocar') { E.opMaq = ''; try { localStorage.removeItem('ds_operador_maq'); } catch (_) {} return renderOp(); }
     if (a === 'maq') { E.opMaq = b.getAttribute('data-maq'); try { localStorage.setItem('ds_operador_maq', E.opMaq); } catch (_) {} return renderOp(); }
     if (a === 'iniciar') {
