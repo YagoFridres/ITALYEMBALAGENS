@@ -9621,7 +9621,9 @@ window._compraPapelaoBuildCompraPrintHtmlFromPayload = function(payload, compra)
       return '<div style="display:flex;flex-wrap:nowrap;gap:3px;justify-content:flex-start">' + badges + '</div>';
     })();
     // 14/12: só no botão "Imprimir c/ cliente" — nome do cliente do item em destaque (a impressão normal não mostra)
-    if (window.__ccpxComCliente) { var cliNm = String(item && item.ped_cliente || '').trim(); po = '<div style="display:block;background:#fef3c7;border:1.5px solid #b45309;color:#78350f;font-weight:900;font-size:10.5px;line-height:1.2;padding:3px 5px;border-radius:5px;margin:0 0 5px 0;white-space:normal;-webkit-print-color-adjust:exact;print-color-adjust:exact">CLIENTE: ' + window._compraPapelaoEsc(cliNm || '—') + '</div>' + po; }
+    // faixa própria embaixo do item, na largura toda da tabela
+    var linhaCli = '';
+    if (window.__ccpxComCliente) { var cliNm = String(item && item.ped_cliente || '').trim(); linhaCli = '<tr style="display:table-row!important;page-break-before:avoid"><td colspan="13" style="display:table-cell!important;padding:6px 12px;border:1px solid #0f172a;border-top:0;background:#fef3c7;color:#78350f;font-size:13px;font-weight:800;text-align:left;-webkit-print-color-adjust:exact;print-color-adjust:exact"><span style="font-size:10px;letter-spacing:.06em;color:#92400e;margin-right:8px">CLIENTE DO ITEM ' + seq + '</span>' + window._compraPapelaoEsc(cliNm || '— (não informado)') + '</td></tr>'; }
     var resina = !!(item && (item.resina_interna === true || item.resina_interna === 'true' || item.resina_interna === 1));
     // 11/11: selo "Resina interna" — palavras inteiras (sem quebrar no meio), borda forte para aparecer até em impressão preto e branco
     if (resina) po = '<div style=\"display:block;background:#dc2626;color:#fff;border:2px solid #7f1d1d;font-weight:900;font-size:10px;line-height:1.2;letter-spacing:.02em;text-align:center;padding:3px 4px;border-radius:5px;margin:0 0 5px 0;white-space:normal;word-break:normal!important;overflow-wrap:normal!important;hyphens:none;-webkit-print-color-adjust:exact;print-color-adjust:exact\">RESINA<br>INTERNA</div>' + po;
@@ -9641,7 +9643,8 @@ window._compraPapelaoBuildCompraPrintHtmlFromPayload = function(payload, compra)
       + '<td style=\"display:table-cell!important;padding:10px 12px;border:1px solid #0f172a;font-size:12px;font-weight:900;text-align:right;background:#fff3cd;vertical-align:middle\" class=\"num\">' + vtotal + '</td>'
       + '<td style=\"display:table-cell!important;padding:10px 12px;border:1px solid #0f172a;font-size:12px;text-align:left;background:#fff;vertical-align:top\">' + obs + '</td>'
       + '<td style=\"display:table-cell!important;padding:10px 12px;border:1px solid #0f172a;font-size:12px;text-align:left;background:#fff;white-space:normal;word-wrap:break-word;overflow-wrap:anywhere;line-height:1.45;vertical-align:middle\">' + pedForn + '</td>'
-      + '</tr>';
+      + '</tr>'
+      + linhaCli;
   }).join('');
   var geradoEm = typeof window._printGeradoEmBr === 'function' ? window._printGeradoEmBr() : new Date().toLocaleString('pt-BR');
   return '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Pedido de Chapas ' + window._compraPapelaoEsc(window._compraPapelaoNumeroLabel(data.numero_compra)) + ' — ' + window._compraPapelaoEsc(data.fornecedor || 'Fornecedor') + '</title>'
