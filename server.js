@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261214162228';
-const SW_RUNTIME_VERSION = '20261214162228';
+const PATCH_RUNTIME_VERSION = '20261214174305';
+const SW_RUNTIME_VERSION = '20261214174305';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -45915,6 +45915,14 @@ async function _opPausasDe(ids) {
 async function _opPausaGravar(id, v) { if (v) await supabase.from('configuracoes').upsert({ chave: 'op_pausa_' + id, valor: v }, { onConflict: 'chave' }); else await supabase.from('configuracoes').delete().eq('chave', 'op_pausa_' + id); }
 // 14/12: hora em que o operador TOCOU no botão (o celular reenvia sozinho quando a internet falha) — vale se for recente e depois do início
 function _opQuando(b, s) { const t = new Date(b && b.quando).getTime(), agora = Date.now(); if (!Number.isFinite(t) || t > agora + 60e3 || t < agora - 30 * 60e3 || (s && s.inicio && t < new Date(s.inicio).getTime())) return new Date(); return new Date(Math.min(t, agora)); }
+// 14/12: OFs passadas juntas — as outras sessões abertas do mesmo grupo (mesma máquina)
+async function _opDoGrupo(s, p) {
+  if (!p || !p.grupo) return [];
+  const { data } = await supabase.from('producao_sessoes').select('*').eq('maquina', s.maquina).eq('status', 'aberta');
+  const outros = (data || []).filter((x) => x.id !== s.id); if (!outros.length) return [];
+  const ps = await _opPausasDe(outros.map((x) => x.id));
+  return outros.filter((x) => ps[x.id] && ps[x.id].grupo === p.grupo).map((x) => ({ s: x, p: ps[x.id] }));
+}
 function _opPausadoSeg(p, agora) { if (!p) return 0; let t = Number(p.pausado_seg) || 0; if (p.pausada_desde) t += Math.max(0, ((agora || Date.now()) - new Date(p.pausada_desde).getTime()) / 1000); return t; }
 app.get('/api/operador/sessoes', authMiddleware, async (req, res) => {
   try {
@@ -45954,9 +45962,18 @@ app.post('/api/operador/iniciar', authMiddleware, async (req, res) => {
     const { data: of, error: eOf } = await supabase.from('ofs').select('id,numero,of,status').eq('id', ofId).maybeSingle();
     if (eOf) throw eOf;
     if (!of) return res.status(404).json({ ok: false, error: 'OF não encontrada' });
-    const row = { of_id: ofId, of_numero: String(of.numero || of.of || ''), maquina, operador: String(b.operador || '').trim().slice(0, 120) || _opNome(req), inicio: new Date().toISOString(), status: 'aberta', status_anterior: of.status || null };
+    // 14/12: VÁRIAS OFs JUNTAS — a OF entra na passagem que já está rodando (mesmo início e mesmas pausas); no fim o tempo é dividido pela quantidade
+    let junto = null, pzJ = null;
+    if (b.junto_de) {
+      const { data: sj } = await supabase.from('producao_sessoes').select('*').eq('id', String(b.junto_de)).maybeSingle();
+      if (!sj || sj.status !== 'aberta') return res.status(409).json({ ok: false, error: 'A passagem que você quer juntar já terminou' });
+      junto = sj; pzJ = (await _opPausasDe([sj.id]))[sj.id] || { pausado_seg: 0, pausas: [] };
+      if (!pzJ.grupo) { pzJ.grupo = sj.id; await _opPausaGravar(sj.id, pzJ); }
+    }
+    const row = { of_id: ofId, of_numero: String(of.numero || of.of || ''), maquina: junto ? junto.maquina : maquina, operador: String(b.operador || '').trim().slice(0, 120) || _opNome(req), inicio: junto ? junto.inicio : new Date().toISOString(), status: 'aberta', status_anterior: of.status || null };
     const { data, error } = await supabase.from('producao_sessoes').insert([row]).select('*').single();
     if (error) throw error;
+    if (junto) { const pz = JSON.parse(JSON.stringify(pzJ)); await _opPausaGravar(data.id, pz); data.pausa = pz; }
     let up = await supabase.from('ofs').update({ status: 'Em produção', updated_at: new Date().toISOString() }).eq('id', ofId);
     if (up.error) console.warn('[OPERADOR] status em produção falhou:', up.error.message);
     try { _clearOfsCaches(); } catch (_) {}
@@ -45970,7 +45987,10 @@ app.post('/api/operador/pausar', authMiddleware, async (req, res) => {
     if (!s || s.status !== 'aberta') return res.status(404).json({ ok: false, error: 'Sessão não encontrada ou já finalizada' });
     const p = (await _opPausasDe([id]))[id] || { pausado_seg: 0, pausas: [] };
     if (!p.pausada_desde) { p.pausada_desde = _opQuando(b, s).toISOString(); p.motivo = String(b.motivo || 'Pausa').slice(0, 60); p.por = _opNome(req); await _opPausaGravar(id, p); }
-    return ok(res, Object.assign({}, s, { pausa: p }));
+    // 14/12: OFs passadas juntas pausam juntas
+    const grp = await _opDoGrupo(s, p); const juntas = [];
+    for (const g of grp) { if (!g.p.pausada_desde) { g.p.pausada_desde = p.pausada_desde; g.p.motivo = p.motivo; g.p.por = p.por; await _opPausaGravar(g.s.id, g.p); } juntas.push({ id: g.s.id, pausa: g.p }); }
+    return ok(res, Object.assign({}, s, { pausa: p, juntas }));
   } catch (e) { return err(res, e); }
 });
 app.post('/api/operador/retomar', authMiddleware, async (req, res) => {
@@ -45986,7 +46006,10 @@ app.post('/api/operador/retomar', authMiddleware, async (req, res) => {
       p.pausas = (p.pausas || []).concat([{ ini: p.pausada_desde, fim: agora.toISOString(), motivo: p.motivo || 'Pausa', por: p.por || '' }]).slice(-50);
       p.pausada_desde = null; p.motivo = null; await _opPausaGravar(id, p);
     }
-    return ok(res, Object.assign({}, s, { pausa: p || null }));
+    // 14/12: OFs passadas juntas continuam juntas (mesmo tempo de pausa)
+    const juntas = [];
+    for (const g of await _opDoGrupo(s, p)) { if (g.p.pausada_desde) { g.p.pausado_seg = p.pausado_seg; g.p.pausas = (p.pausas || []).slice(); g.p.pausada_desde = null; g.p.motivo = null; await _opPausaGravar(g.s.id, g.p); } juntas.push({ id: g.s.id, pausa: g.p }); }
+    return ok(res, Object.assign({}, s, { pausa: p || null, juntas }));
   } catch (e) { return err(res, e); }
 });
 app.post('/api/operador/cancelar', authMiddleware, async (req, res) => {
@@ -46015,7 +46038,11 @@ app.post('/api/operador/finalizar', authMiddleware, async (req, res) => {
     if (s.status !== 'aberta') return ok(res, Object.assign({}, s, { ja_finalizada: true })); // 14/12: 2º toque/reenvio não lança de novo
     const fim = _opQuando(b, s);
     const _pz = (await _opPausasDe([id]))[id], _pzSeg = _opPausadoSeg(_pz, fim.getTime());
-    const minutos = Math.max(1, Math.round(((fim - new Date(s.inicio)) / 1000 - _pzSeg) / 60)); // 08/12: desconta as pausas
+    const minTot = Math.max(1, Math.round(((fim - new Date(s.inicio)) / 1000 - _pzSeg) / 60)); // 08/12: desconta as pausas
+    // 14/12: OFs passadas juntas — cada OF fica com a sua parte do tempo (proporcional à quantidade)
+    const fator = Number(b.fator), emGrupo = fator > 0 && fator < 1;
+    const minutos = emGrupo ? Math.max(1, Math.round(minTot * fator)) : minTot;
+    const juntoTxt = emGrupo ? 'Passada junto com ' + String(b.junto_txt || 'outras OFs').slice(0, 200) + ' (' + minTot + ' min no total, divididos pela quantidade)' : '';
     const qtd = Math.max(0, Math.trunc(Number(b.quantidade) || 0));
     const { data: fechada, error: eu } = await supabase.from('producao_sessoes')
       .update({ status: 'finalizada', fim: fim.toISOString(), minutos, quantidade: qtd || null, operador_fim: String(b.operador || '').trim().slice(0, 120) || _opNome(req) })
@@ -46039,7 +46066,7 @@ app.post('/api/operador/finalizar', authMiddleware, async (req, res) => {
       const tipoI = String(ofI.tipo_caixa || '').trim(), prodI = String(ofI.descricao || ofI.produto || '').trim();
       const tr = { maquina_id: maqId, maquina_nome: s.maquina, tempo_minutos: minutos, of_id: s.of_id, quantidade: qtd || null, producao_min: minutos, tipo_caixa: tipoI || prodI || null,
         velocidade_cxh: qtd ? Math.round(qtd / (minutos / 60)) : null, data: new Date(fim.getTime() - 3 * 3600e3).toISOString().slice(0, 10),
-        obs: ['Modo operador · OF ' + (s.of_numero || ''), cliN ? 'Cliente: ' + cliN : '', prodI ? 'Produto: ' + prodI : '', 'Início: ' + hhmm(s.inicio), 'Fim: ' + hhmm(fim), Number(b.previsto_min) > 0 ? 'Previsto: ' + Math.round(Number(b.previsto_min)) + ' min' : '', _pzSeg > 59 ? 'Pausas: ' + Math.round(_pzSeg / 60) + ' min' + (() => { try { const l = ((_pz && _pz.pausas) || []).concat(_pz && _pz.pausada_desde ? [{ ini: _pz.pausada_desde, fim: fim.toISOString(), motivo: _pz.motivo }] : []).filter((x) => new Date(x.fim) - new Date(x.ini) >= 60000); return l.length ? ' (' + l.map((x) => (x.motivo || 'Pausa') + ' ' + hhmm(x.ini) + '–' + hhmm(x.fim)).join('; ') + ')' : ''; } catch (_) { return ''; } })() : '', s.operador ? 'Operadores (' + s.operador + ')' : ''].filter(Boolean).join(' · ') };
+        obs: ['Modo operador · OF ' + (s.of_numero || ''), cliN ? 'Cliente: ' + cliN : '', prodI ? 'Produto: ' + prodI : '', 'Início: ' + hhmm(s.inicio), 'Fim: ' + hhmm(fim), Number(b.previsto_min) > 0 ? 'Previsto: ' + Math.round(Number(b.previsto_min)) + ' min' : '', _pzSeg > 59 ? 'Pausas: ' + Math.round(_pzSeg / 60) + ' min' + (() => { try { const l = ((_pz && _pz.pausas) || []).concat(_pz && _pz.pausada_desde ? [{ ini: _pz.pausada_desde, fim: fim.toISOString(), motivo: _pz.motivo }] : []).filter((x) => new Date(x.fim) - new Date(x.ini) >= 60000); return l.length ? ' (' + l.map((x) => (x.motivo || 'Pausa') + ' ' + hhmm(x.ini) + '–' + hhmm(x.fim)).join('; ') + ')' : ''; } catch (_) { return ''; } })() : '', s.operador ? 'Operadores (' + s.operador + ')' : '', juntoTxt].filter(Boolean).join(' · ') };
       let r = await supabase.from('tempos_reais').insert([tr]);
       if (r.error) { delete tr.maquina_id; r = await supabase.from('tempos_reais').insert([tr]); }
       if (r.error) console.warn('[OPERADOR] tempos_reais:', r.error.message);

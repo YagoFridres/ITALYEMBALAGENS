@@ -73801,14 +73801,15 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       E.__opFora = foraOp.map(function (o) { var st = String(o.status || ''); return 'OF ' + numOf(o) + ' · ' + cliOf(o) + ' — ' + (o.passou_maquina ? 'já passou pela ' + (o.passou_maquina_nome || 'máquina') : (/conclu|despach|entreg/i.test(st) ? 'concluída' : (/cancel/i.test(st) ? 'cancelada' : 'sem máquina programada'))) + ' (' + (st || '—') + ')'; });
     } else E.__opFora = [];
     var bloco = s
-      ? '<section class="op-atual"><span class="op-rot">Produzindo agora</span><div class="op-of">' + (String(s.of_id || '').indexOf('amostra:') === 0 ? '🧪 ' : 'OF ') + esc(s.of_numero) + '</div>'
+      ? '<section class="op-atual"><span class="op-rot">Produzindo agora' + (grupoDe(m).length > 1 ? ' · ' + grupoDe(m).length + ' OFs juntas' : '') + '</span><div class="op-of">' + (String(s.of_id || '').indexOf('amostra:') === 0 ? '🧪 ' : 'OF ') + esc(s.of_numero) + '</div>'
+        + (grupoDe(m).length > 1 ? '<div class="op-juntas">+ ' + grupoDe(m).filter(function (z) { return z.id !== s.id; }).map(function (z) { return 'OF ' + esc(z.of_numero); }).join(' + ') + '</div>' : '')
         + (atual ? '<div class="op-cli">' + esc(cliOf(atual)) + '</div>' + linhaTP(atual) + '<div class="op-prod"><b>' + qtdOf(atual).toLocaleString('pt-BR') + ' caixas</b></div>' : '')
         + '<div class="op-relogio' + (pausada(s) ? ' op-rel-pausa' : '') + '" data-relogio="' + esc(s.id) + '">' + decorrido(s) + '</div>'
         + (pausada(s) ? '<div class="op-pausa-av">⏸ Pausada · ' + esc(s.pausa.motivo || 'Pausa') + ' desde ' + new Date(s.pausa.pausada_desde).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + ' — o tempo está parado</div>' : '')
         + '<div class="op-info">Iniciada às ' + new Date(s.inicio).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + (atual ? ' · previsto ' + fmtMin(minutosPrevistos(atual, m)) : '') + (s.pausa && Number(s.pausa.pausado_seg) > 59 ? ' · pausas: ' + fmtMin(Math.round(Number(s.pausa.pausado_seg) / 60)) : '') + '</div>'
         + '<div class="op-botoes">' + (pausada(s)
           ? '<button type="button" class="op-btn op-fin op-cont" data-o="retomar" data-s="' + esc(s.id) + '">▶ Continuar OF</button>'
-          : '<button type="button" class="op-btn op-fin" data-o="finalizar" data-s="' + esc(s.id) + '">Finalizar OF</button><button type="button" class="op-btn op-pau" data-o="pausar" data-s="' + esc(s.id) + '">⏸ Pausar</button>')
+          : '<button type="button" class="op-btn op-fin" data-o="finalizar" data-s="' + esc(s.id) + '">' + (grupoDe(m).length > 1 ? 'Finalizar as ' + grupoDe(m).length + ' OFs' : 'Finalizar OF') + '</button><button type="button" class="op-btn op-pau" data-o="pausar" data-s="' + esc(s.id) + '">⏸ Pausar</button>' + (String(s.of_id || '').indexOf('amostra:') === 0 ? '' : '<button type="button" class="op-btn op-junta" data-o="juntar" data-s="' + esc(s.id) + '">➕ Juntar mais OFs</button>'))
         + '<button type="button" class="op-btn op-sec" data-o="cancelar" data-s="' + esc(s.id) + '">Cancelar início</button></div></section>'
       : (function () {
         // 09/12: depois de finalizar, a PRÓXIMA da fila já aparece com um botão grande para começar — ou ele escolhe outra na lista
@@ -73816,7 +73817,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
         var fim = E.opUltFin && Date.now() - E.opUltFin.t < 10 * 60000 ? '<div class="op-ok-fin">✅ OF ' + esc(E.opUltFin.of) + ' finalizada · tempo salvo (' + esc(E.opUltFin.tempo || '') + ')</div>' : '';
         if (!px) return '<section class="op-atual op-livre">' + fim + '<span class="op-rot">Máquina livre</span><div class="op-info">Toque em <b>Iniciar</b> numa OF da fila.</div></section>';
         return '<section class="op-atual op-livre op-prox-box">' + fim + '<span class="op-rot">Próxima da fila</span><div class="op-of">OF ' + esc(numOf(px)) + (urg(px) ? ' <span class="dom-tag t-red">Urgente</span>' : '') + '</div><div class="op-cli">' + esc(cliOf(px)) + '</div>' + linhaTP(px) + '<div class="op-prod"><b>' + qtdOf(px).toLocaleString('pt-BR') + ' caixas</b> · previsto ' + fmtMin(minutosPrevistos(px, m)) + '</div>'
-          + '<div class="op-botoes"><button type="button" class="op-btn op-fin op-ini-prox" data-o="iniciar" data-id="' + esc(px.id) + '">▶ Iniciar OF ' + esc(numOf(px)) + '</button></div><div class="op-info">ou escolha outra OF na lista abaixo</div></section>';
+          + '<div class="op-botoes"><button type="button" class="op-btn op-fin op-ini-prox" data-o="iniciar" data-id="' + esc(px.id) + '">▶ Iniciar OF ' + esc(numOf(px)) + '</button><button type="button" class="op-btn op-junta" data-o="juntar" data-s="">➕ Passar várias OFs juntas</button></div><div class="op-info">ou escolha outra OF na lista abaixo</div></section>';
       })();
     op.innerHTML = '<div class="op-caixa"><header class="op-head"><div><h1>' + esc(m) + '</h1><p>Modo Operador</p></div><div class="op-head-b"><button type="button" class="op-fechar" data-o="tema" title="Trocar cor da tela">' + (opClaro() ? '🌙 Escuro' : '☀️ Claro') + '</button><button type="button" class="op-fechar" data-o="trocar">Trocar máquina</button><button type="button" class="op-fechar" data-o="sair">Sair</button></div></header>'
       + bloco
@@ -73901,10 +73902,10 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     if (a === 'pausar') { pedirPausa(b.getAttribute('data-s')); return; }
     if (a === 'retomar') {
       var sidR = b.getAttribute('data-s'), sR = E.sessoes.find(function (z) { return z.id === sidR; }) || {}, antesR = sR.pausa || null;
-      if (antesR && antesR.pausada_desde) { var agR = Date.now(), pzR = Object.assign({}, antesR, { pausado_seg: Math.round((Number(antesR.pausado_seg) || 0) + Math.max(0, (agR - new Date(antesR.pausada_desde).getTime()) / 1000)), pausada_desde: null, motivo: null }); E.sessoes = E.sessoes.map(function (z) { return z.id === sidR ? Object.assign({}, z, { pausa: pzR }) : z; }); }
+      if (antesR && antesR.pausada_desde) { var agR = Date.now(), pzR = Object.assign({}, antesR, { pausado_seg: Math.round((Number(antesR.pausado_seg) || 0) + Math.max(0, (agR - new Date(antesR.pausada_desde).getTime()) / 1000)), pausada_desde: null, motivo: null }); var gR = grupoDe(sR.maquina ? sR : E.opMaq).map(function (z) { return z.id; }); E.sessoes = E.sessoes.map(function (z) { return z.id === sidR || gR.indexOf(z.id) >= 0 ? Object.assign({}, z, { pausa: pzR }) : z; }); }
       toast('OF ' + (sR.of_numero || '') + ' continuando — o tempo voltou a contar'); renderOp();
       var pzLocR = (E.sessoes.find(function (z) { return z.id === sidR; }) || {}).pausa || null; opPend(sidR, { tipo: 'retomar', pausa: pzLocR });
-      reqOp('/api/operador/retomar', { sessao_id: sidR, quando: new Date(Date.now() + (E.skew || 0)).toISOString() }).then(function (s2) { if (E.opPend && E.opPend[sidR]) E.opPend[sidR].ok = Date.now(); E.sessoes = E.sessoes.map(function (z) { return z.id === sidR ? Object.assign({}, z, { pausa: s2.pausa }) : z; }); try { var ap = window.dsOfmaqApi; if (ap) ap.render(); } catch (_) {} }).catch(function (e) { opPend(sidR, null); E.sessoes = E.sessoes.map(function (z) { return z.id === sidR ? Object.assign({}, z, { pausa: antesR }) : z; }); toast('Não consegui continuar: ' + e.message, 'var(--red)'); renderOp(); });
+      reqOp('/api/operador/retomar', { sessao_id: sidR, quando: new Date(Date.now() + (E.skew || 0)).toISOString() }).then(function (s2) { if (E.opPend && E.opPend[sidR]) E.opPend[sidR].ok = Date.now(); var jr = {}; (s2.juntas || []).forEach(function (j) { jr[j.id] = j.pausa; }); E.sessoes = E.sessoes.map(function (z) { return z.id === sidR ? Object.assign({}, z, { pausa: s2.pausa }) : (jr[z.id] ? Object.assign({}, z, { pausa: jr[z.id] }) : z); }); try { var ap = window.dsOfmaqApi; if (ap) ap.render(); } catch (_) {} }).catch(function (e) { opPend(sidR, null); E.sessoes = E.sessoes.map(function (z) { return z.id === sidR ? Object.assign({}, z, { pausa: antesR }) : z; }); toast('Não consegui continuar: ' + e.message, 'var(--red)'); renderOp(); });
       return;
     }
     if (a === 'cancelar') {
@@ -73915,7 +73916,8 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       req('POST', '/api/operador/cancelar', { sessao_id: sid }).then(function () { return recarregarOfs(); }).then(renderOp).catch(function (e) { if (sC) E.sessoes.push(sC); toast('Não consegui cancelar: ' + e.message, 'var(--red)'); renderOp(); });
       return;
     }
-    if (a === 'finalizar') { pedirQuantidade(b.getAttribute('data-s')); }
+    if (a === 'finalizar') { pedirQuantidadeGrupo(b.getAttribute('data-s')); }
+    if (a === 'juntar') { juntarOfs(b.getAttribute('data-s')); }
   }
   function pedirPausa(sid) {
     var s = E.sessoes.find(function (z) { return z.id === sid; }); if (!s) return;
@@ -73929,9 +73931,9 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       var mt = x.getAttribute('data-pm'); if (!mt) return dlg.remove();
       // 10/12: responde NA HORA (a tela já mostra pausada); o servidor grava em segundo plano e, se falhar, volta atrás
       var antes = s.pausa || null, pz0 = Object.assign({ pausado_seg: 0, pausas: [] }, antes || {}, { pausada_desde: new Date().toISOString(), motivo: mt });
-      E.sessoes = E.sessoes.map(function (z) { return z.id === sid ? Object.assign({}, z, { pausa: pz0 }) : z; }); dlg.remove(); toast('OF ' + (s.of_numero || '') + ' pausada (' + mt + ') — o tempo parou'); renderOp();
+      var gP = grupoDe(s).map(function (z) { return z.id; }); E.sessoes = E.sessoes.map(function (z) { return z.id === sid || gP.indexOf(z.id) >= 0 ? Object.assign({}, z, { pausa: Object.assign({}, z.pausa || {}, pz0, { pausado_seg: (z.pausa && z.pausa.pausado_seg) || pz0.pausado_seg }) }) : z; }); dlg.remove(); toast((gP.length > 1 ? gP.length + ' OFs pausadas' : 'OF ' + (s.of_numero || '') + ' pausada') + ' (' + mt + ') — o tempo parou'); renderOp();
       opPend(sid, { tipo: 'pausa', pausa: pz0 });
-      reqOp('/api/operador/pausar', { sessao_id: sid, motivo: mt, quando: new Date(Date.now() + (E.skew || 0)).toISOString() }).then(function (s2) { if (E.opPend && E.opPend[sid]) E.opPend[sid].ok = Date.now(); E.sessoes = E.sessoes.map(function (z) { return z.id === sid ? Object.assign({}, z, { pausa: s2.pausa }) : z; }); try { var ap = window.dsOfmaqApi; if (ap) ap.render(); } catch (_) {} }).catch(function (e) { opPend(sid, null); E.sessoes = E.sessoes.map(function (z) { return z.id === sid ? Object.assign({}, z, { pausa: antes }) : z; }); toast('Não consegui pausar: ' + e.message, 'var(--red)'); renderOp(); });
+      reqOp('/api/operador/pausar', { sessao_id: sid, motivo: mt, quando: new Date(Date.now() + (E.skew || 0)).toISOString() }).then(function (s2) { if (E.opPend && E.opPend[sid]) E.opPend[sid].ok = Date.now(); var jp = {}; (s2.juntas || []).forEach(function (j) { jp[j.id] = j.pausa; }); E.sessoes = E.sessoes.map(function (z) { return z.id === sid ? Object.assign({}, z, { pausa: s2.pausa }) : (jp[z.id] ? Object.assign({}, z, { pausa: jp[z.id] }) : z); }); try { var ap = window.dsOfmaqApi; if (ap) ap.render(); } catch (_) {} }).catch(function (e) { opPend(sid, null); E.sessoes = E.sessoes.map(function (z) { return z.id === sid ? Object.assign({}, z, { pausa: antes }) : z; }); toast('Não consegui pausar: ' + e.message, 'var(--red)'); renderOp(); });
     });
   }
   function pedirQuantidade(sid) {
@@ -73965,41 +73967,109 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
           .catch(function (e) { dlg.style.display = ''; x.disabled = false; x.textContent = 'Confirmar'; toast('Erro ao finalizar: ' + e.message, 'var(--red)'); });
         return;
       }
-      // 09/12: o tempo é salvo e a tela já mostra "finalizada" e a próxima da fila na hora; a passagem da OF para a próxima máquina segue em segundo plano
-      var prevMin = null; try { var oPv = ofsBase().find(function (z) { return String(z.id) === String(s.of_id); }); if (oPv) prevMin = minutosPrevistos(oPv, s.maquina) || null; } catch (_) {}
-      // 10/12: a tela responde NA HORA (finalizada + próxima da fila); o servidor grava em segundo plano; se falhar, a OF volta para a tela
-      var tempoTela = decorrido(s);
-      E.sessoes = E.sessoes.filter(function (z) { return z.id !== sid; });
-      E.opUltFin = { of: s.of_numero, tempo: tempoTela, t: Date.now() }; E.opBusca = '';
-      (E.opFeitas = E.opFeitas || {})[s.of_id + '|' + s.maquina] = 1;
-      dlg.remove(); toast('OF ' + s.of_numero + ' finalizada · ' + qtd.toLocaleString('pt-BR') + ' caixas'); renderOp();
-      opPend(sid, { tipo: 'fim' });
-      reqOp('/api/operador/finalizar', { sessao_id: sid, quantidade: qtd, operador: s.operador || '', previsto_min: prevMin, quando: new Date(Date.now() + (E.skew || 0)).toISOString() }).then(function (r) {
-        if (E.opPend && E.opPend[sid]) E.opPend[sid].ok = Date.now();
-        try { window.dsTemposRecarregar && setTimeout(window.dsTemposRecarregar, 1500); } catch (_) {}
-        if (r && r.ja_finalizada) throw null; // já tinha sido finalizada (2º toque/reenvio): não lança a passagem de novo
-        return r;
-      }, function (e) { opPend(sid, null); E.sessoes.push(s); E.opUltFin = null; try { delete E.opFeitas[s.of_id + '|' + s.maquina]; } catch (_) {} renderOp(); toast('Não consegui finalizar a OF ' + s.of_numero + ': ' + e.message + ' — tente de novo', 'var(--red)'); throw null; })
-        .then(function () { return req('POST', '/api/ofs/' + encodeURIComponent(s.of_id) + '/passou-maquina', { maquina_nome: s.maquina, maquina: s.maquina, quantidade: qtd, operador: s.operador || '' }); })
-        .then(function () {
-          // próxima máquina do fluxo da OF: a OF entra na fila dela; se era a última, sai das filas (aguarda conclusão)
-          var fluxo = o ? arr(o.fluxo_maquinas).map(nomeMaq).filter(Boolean) : [];
-          if (!fluxo.length && o) fluxo = arr(o.maq).map(nomeMaq).filter(Boolean);
-          var i = fluxo.findIndex(function (x) { return norm(x) === norm(s.maquina); });
-          var prox = i >= 0 ? fluxo[i + 1] : '';
-          s.__prox = prox;
-          return req('POST', '/api/operador/pos-passagem', { of_id: s.of_id, status_anterior: s.status_anterior, proxima_maquina: prox, indice: i + 1 }).catch(function () {});
-        })
-        .then(function () {
-          if (s.__prox) toast('OF ' + s.of_numero + ' foi para a ' + s.__prox);
-          return recarregarOfs().then(function () { return carregarApoio(true); });
-        })
-        .then(function () { E.opFeitas = {}; renderOp(); })
-        .catch(function (e) { if (e === null) return; E.opFeitas = {}; toast('Tempo salvo, mas a passagem da OF ' + s.of_numero + ' para a próxima máquina falhou: ' + e.message, 'var(--red)'); recarregarOfs(); renderOp(); });
+      dlg.remove(); finalizarUm(s, o, qtd, null);
     });
     // Enter confirma
     inp.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { var okB = dlg.querySelector('[data-d="ok"]'); if (okB && !okB.disabled) okB.click(); } });
   }
+  // 14/12: grava o fim de UMA OF (sozinha ou parte de várias passadas juntas) — tela responde na hora, servidor em segundo plano
+  function finalizarUm(s, o, qtd, extra) {
+    var sid = s.id;
+    // 09/12: o tempo é salvo e a tela já mostra "finalizada" e a próxima da fila na hora; a passagem da OF para a próxima máquina segue em segundo plano
+    var prevMin = null; try { var oPv = ofsBase().find(function (z) { return String(z.id) === String(s.of_id); }); if (oPv) prevMin = minutosPrevistos(oPv, s.maquina) || null; } catch (_) {}
+    // 10/12: a tela responde NA HORA (finalizada + próxima da fila); o servidor grava em segundo plano; se falhar, a OF volta para a tela
+    var tempoTela = decorrido(s);
+    E.sessoes = E.sessoes.filter(function (z) { return z.id !== sid; });
+    E.opUltFin = { of: s.of_numero, tempo: tempoTela, t: Date.now() }; E.opBusca = '';
+    (E.opFeitas = E.opFeitas || {})[s.of_id + '|' + s.maquina] = 1;
+    if (!extra || extra.ultimo) toast((extra && extra.txt) || ('OF ' + s.of_numero + ' finalizada · ' + qtd.toLocaleString('pt-BR') + ' caixas')); renderOp();
+    opPend(sid, { tipo: 'fim' });
+    reqOp('/api/operador/finalizar', { sessao_id: sid, quantidade: qtd, operador: s.operador || '', previsto_min: prevMin, quando: (extra && extra.quando) || new Date(Date.now() + (E.skew || 0)).toISOString(), fator: extra ? extra.fator : undefined, junto_txt: extra ? extra.junto_txt : undefined }).then(function (r) {
+      if (E.opPend && E.opPend[sid]) E.opPend[sid].ok = Date.now();
+      try { window.dsTemposRecarregar && setTimeout(window.dsTemposRecarregar, 1500); } catch (_) {}
+      if (r && r.ja_finalizada) throw null; // já tinha sido finalizada (2º toque/reenvio): não lança a passagem de novo
+      return r;
+    }, function (e) { opPend(sid, null); E.sessoes.push(s); E.opUltFin = null; try { delete E.opFeitas[s.of_id + '|' + s.maquina]; } catch (_) {} renderOp(); toast('Não consegui finalizar a OF ' + s.of_numero + ': ' + e.message + ' — tente de novo', 'var(--red)'); throw null; })
+      .then(function () { return req('POST', '/api/ofs/' + encodeURIComponent(s.of_id) + '/passou-maquina', { maquina_nome: s.maquina, maquina: s.maquina, quantidade: qtd, operador: s.operador || '' }); })
+      .then(function () {
+        // próxima máquina do fluxo da OF: a OF entra na fila dela; se era a última, sai das filas (aguarda conclusão)
+        var fluxo = o ? arr(o.fluxo_maquinas).map(nomeMaq).filter(Boolean) : [];
+        if (!fluxo.length && o) fluxo = arr(o.maq).map(nomeMaq).filter(Boolean);
+        var i = fluxo.findIndex(function (x) { return norm(x) === norm(s.maquina); });
+        var prox = i >= 0 ? fluxo[i + 1] : '';
+        s.__prox = prox;
+        return req('POST', '/api/operador/pos-passagem', { of_id: s.of_id, status_anterior: s.status_anterior, proxima_maquina: prox, indice: i + 1 }).catch(function () {});
+      })
+      .then(function () {
+        if (s.__prox) toast('OF ' + s.of_numero + ' foi para a ' + s.__prox);
+        return recarregarOfs().then(function () { return carregarApoio(true); });
+      })
+      .then(function () { E.opFeitas = {}; renderOp(); })
+      .catch(function (e) { if (e === null) return; E.opFeitas = {}; toast('Tempo salvo, mas a passagem da OF ' + s.of_numero + ' para a próxima máquina falhou: ' + e.message, 'var(--red)'); recarregarOfs(); renderOp(); });
+  }
+
+  // 14/12: VÁRIAS OFs JUNTAS — todas as sessões abertas desta máquina formam a passagem; finalizar pede a quantidade de cada
+  function grupoDe(sOuMaq) { var m = typeof sOuMaq === 'string' ? sOuMaq : sOuMaq.maquina; return E.sessoes.filter(function (z) { return z.maquina === m && String(z.of_id || '').indexOf('amostra:') !== 0; }); }
+  function pedirQuantidadeGrupo(sid) {
+    var s0 = E.sessoes.find(function (z) { return z.id === sid; }); if (!s0) return;
+    var gr = grupoDe(s0); if (gr.length < 2) return pedirQuantidade(sid);
+    var dlg = document.createElement('div'); dlg.className = 'op-dlg';
+    dlg.innerHTML = '<div class="op-dlg-box op-grp-box"><h3>Finalizar ' + gr.length + ' OFs juntas</h3><p>Tempo: <b>' + decorrido(s0) + '</b> — ele é dividido entre as OFs pela quantidade de cada uma.</p><div class="op-grp-l">'
+      + gr.map(function (z) { var o = ofsBase().find(function (x) { return x.id === z.of_id; }); return '<label><span><b>OF ' + esc(z.of_numero) + '</b>' + (o ? '<small>' + esc(cliOf(o)) + ' · ' + esc(prodOf(o)) + '</small>' : '') + '</span><input type="text" inputmode="numeric" pattern="[0-9]*" data-g="' + esc(z.id) + '" value="' + (o ? qtdOf(o) : '') + '" placeholder="caixas"></label>'; }).join('')
+      + '</div><p class="op-grp-obs">Digite quantas caixas de cada OF foram feitas. Se uma OF não foi feita, deixe 0 — ela volta para a fila.</p><div class="op-botoes"><button type="button" class="op-btn op-fin" data-d="ok">Confirmar</button><button type="button" class="op-btn op-sec" data-d="nao">Voltar</button></div></div>';
+    op.appendChild(dlg);
+    var ins = [].slice.call(dlg.querySelectorAll('[data-g]'));
+    ins.forEach(function (inp) { inp.addEventListener('focus', function () { setTimeout(function () { try { inp.select(); } catch (_) {} }, 0); }); inp.addEventListener('input', function () { var v = String(inp.value).replace(/\D/g, ''); if (v !== inp.value) inp.value = v; }); });
+    setTimeout(function () { if (ins[0]) { ins[0].focus(); try { ins[0].select(); } catch (_) {} } }, 50);
+    dlg.addEventListener('click', function (ev) {
+      var x = ev.target.closest('[data-d]'); if (!x) return;
+      if (x.getAttribute('data-d') === 'nao') { dlg.remove(); return; }
+      var itens = ins.map(function (inp) { var z = E.sessoes.find(function (y) { return y.id === inp.getAttribute('data-g'); }); var o = z && ofsBase().find(function (y) { return y.id === z.of_id; }); return { s: z, o: o, q: Math.trunc(Number(String(inp.value).replace(/\D/g, '')) || 0) }; }).filter(function (it) { return it.s; });
+      var feitos = itens.filter(function (it) { return it.q > 0; }), tot = feitos.reduce(function (a, it) { return a + it.q; }, 0);
+      if (!feitos.length) { toast('Digite quantas caixas de cada OF foram feitas', 'var(--red)'); return; }
+      var exag = feitos.filter(function (it) { var qo = it.o ? qtdOf(it.o) : 0; return qo > 0 && it.q > qo * 2 + 50; });
+      if (exag.length && !window.confirm(exag.map(function (it) { return 'OF ' + it.s.of_numero + ': ' + it.q.toLocaleString('pt-BR') + ' caixas (a OF é de ' + qtdOf(it.o).toLocaleString('pt-BR') + ')'; }).join('\n') + '\n\nEstá certo?')) return;
+      dlg.remove();
+      var quando = new Date(Date.now() + (E.skew || 0)).toISOString(), nomes = feitos.map(function (it) { return 'OF ' + it.s.of_numero; });
+      // OF com 0: não foi feita — cancela só o início dela (volta para a fila)
+      itens.filter(function (it) { return !(it.q > 0); }).forEach(function (it) { E.sessoes = E.sessoes.filter(function (z) { return z.id !== it.s.id; }); req('POST', '/api/operador/cancelar', { sessao_id: it.s.id }).catch(function () {}); });
+      feitos.forEach(function (it, k) {
+        var outras = nomes.filter(function (n) { return n !== 'OF ' + it.s.of_numero; }).join(', ');
+        finalizarUm(it.s, it.o, it.q, { fator: feitos.length > 1 ? it.q / tot : 1, junto_txt: outras, quando: quando, ultimo: k === feitos.length - 1, txt: feitos.length + ' OFs finalizadas juntas · ' + tot.toLocaleString('pt-BR') + ' caixas' });
+      });
+      if (feitos.length > 1) E.opUltFin = { of: nomes.map(function (n) { return n.replace('OF ', ''); }).join(' + '), tempo: E.opUltFin && E.opUltFin.tempo, t: Date.now() };
+      renderOp();
+    });
+  }
+  function juntarOfs(sid) {
+    var s0 = E.sessoes.find(function (z) { return z.id === sid; }); var m = E.opMaq; var G = grupos();
+    var ja = {}; grupoDe(m).forEach(function (z) { ja[z.of_id] = 1; });
+    var lista = (G.g[m] || []).filter(function (o) { return !ja[o.id] && !(E.opFeitas || {})[o.id + '|' + m]; });
+    var dlg = document.createElement('div'); dlg.className = 'op-dlg';
+    var desenha = function (filtro) {
+      var f = norm(filtro || ''); var l = f ? lista.filter(function (o) { return norm([numOf(o), cliOf(o), prodOf(o)].join(' ')).indexOf(f) >= 0; }) : lista;
+      return l.slice(0, 80).map(function (o) { return '<label class="op-grp-it"><input type="checkbox" value="' + esc(o.id) + '"><span><b>OF ' + esc(numOf(o)) + '</b> · ' + esc(cliOf(o)) + '<small>' + (tipoOp(o) ? esc(tipoOp(o)) + ' · ' : '') + esc(prodOf(o)) + ' · ' + qtdOf(o).toLocaleString('pt-BR') + ' caixas</small></span></label>'; }).join('') || '<div class="dom-vazio">Nenhuma OF na fila desta máquina' + (f ? ' com “' + esc(filtro) + '”' : '') + '.</div>';
+    };
+    dlg.innerHTML = '<div class="op-dlg-box op-grp-box"><h3>Passar mais OFs junto' + (s0 ? ' com a OF ' + esc(s0.of_numero) : '') + '</h3><p>Marque as OFs que estão sendo feitas <b>ao mesmo tempo</b>. O tempo conta junto e, no fim, é dividido pela quantidade de cada uma.</p>'
+      + '<input type="search" class="op-grp-busca" placeholder="Buscar OF, cliente ou produto…"><div class="op-grp-l op-grp-esc">' + desenha('') + '</div>'
+      + '<div class="op-botoes"><button type="button" class="op-btn op-fin" data-d="ok">Juntar</button><button type="button" class="op-btn op-sec" data-d="nao">Voltar</button></div></div>';
+    op.appendChild(dlg);
+    var marc = {}; var bx = dlg.querySelector('.op-grp-esc');
+    dlg.querySelector('.op-grp-busca').addEventListener('input', function (ev) { bx.innerHTML = desenha(ev.target.value); bx.querySelectorAll('input').forEach(function (c) { c.checked = !!marc[c.value]; }); });
+    bx.addEventListener('change', function (ev) { var c = ev.target; if (c && c.type === 'checkbox') marc[c.value] = c.checked; });
+    dlg.addEventListener('click', function (ev) {
+      var x = ev.target.closest('[data-d]'); if (!x) return;
+      if (x.getAttribute('data-d') === 'nao') { dlg.remove(); return; }
+      var ids = Object.keys(marc).filter(function (k) { return marc[k]; }); if (!ids.length) { toast('Marque pelo menos uma OF', 'var(--red)'); return; }
+      x.disabled = true; x.textContent = 'Juntando…';
+      var base = s0, feitas = 0, p0 = Promise.resolve();
+      if (!base) { var pri = ids.shift(); p0 = req('POST', '/api/operador/iniciar', { of_id: pri, maquina: m, operador: opQuem(m) }).then(function (s1) { E.sessoes.push(s1); base = s1; feitas++; }); }
+      ids.forEach(function (id) { p0 = p0.then(function () { return req('POST', '/api/operador/iniciar', { of_id: id, maquina: m, operador: opQuem(m), junto_de: base.id }).then(function (s2) { if (!E.sessoes.some(function (z) { return z.id === s2.id; })) E.sessoes.push(s2); feitas++; }); }); });
+      p0.then(function () { dlg.remove(); toast(feitas + ' OF' + (feitas > 1 ? 's' : '') + ' entraram na passagem — o tempo conta junto'); renderOp(); recarregarOfs(); })
+        .catch(function (e) { dlg.remove(); toast('Não consegui juntar todas: ' + e.message, 'var(--red)'); carregarApoio(true).then(renderOp); });
+    });
+  }
+  (function () { if (document.getElementById('op-grp-css')) return; var st = document.createElement('style'); st.id = 'op-grp-css'; st.textContent = '.op-grp-box{max-width:620px;width:100%}.op-grp-l{display:flex;flex-direction:column;gap:8px;max-height:52vh;overflow:auto;margin:8px 0}.op-grp-l label{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--border,#2a2d33);border-radius:12px}.op-grp-l label span{display:flex;flex-direction:column;text-align:left;font-size:16px}.op-grp-l label small{font-size:12.5px;opacity:.75}.op-grp-l label input[type=text]{width:120px;font-size:22px;font-weight:800;text-align:center;padding:8px;border-radius:10px}.op-grp-it{justify-content:flex-start!important;cursor:pointer}.op-grp-it input{width:26px;height:26px;flex:0 0 auto}.op-grp-busca{width:100%;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid var(--border,#2a2d33);background:transparent;color:inherit;margin-top:6px}.op-grp-obs{font-size:13px;opacity:.8}.op-juntas{margin:6px 0 4px;font-size:15px;font-weight:700;color:#38bdf8}.op-btn.op-junta{background:transparent;border:2px dashed #38bdf8;color:#38bdf8}'; document.head.appendChild(st); })();
 
   /* ---------- ciclo ---------- */
   var assAnt = '';
