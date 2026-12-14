@@ -9595,7 +9595,12 @@ window._compraPapelaoBuildCompraPrintHtmlFromPayload = function(payload, compra)
     var d = window._compraPapelaoDeriveItem(item);
     var seq = window._compraPapelaoEsc(String(item && item.seq != null ? item.seq : (idx + 1)));
     var entrega = window._compraPapelaoEsc(window._compraPapelaoFmtDate(item && item.data_entrega || ''));
-    var po = window._compraPapelaoEsc(String(item && item.po || item && item.nomenclatura || '—'));
+    var po = window._compraPapelaoEsc((function () {
+      // 14/12: o fornecedor já está no cabeçalho — tira o " - Trombini" do fim do nome do papel (cabe em 1 linha)
+      var t = String(item && item.po || item && item.nomenclatura || '—').replace(/\s+/g, ' ').trim(), f = String(data && data.fornecedor || '').trim();
+      if (f) { var fe = f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); t = t.replace(new RegExp('\\s*[-–·/]\\s*' + fe + '\\s*$', 'i'), '').trim() || t; }
+      return t;
+    })());
     var medidas = window._compraPapelaoEsc(window._compraPapelaoFmtNum(item && item.largura || 0, 0)) + ' × ' + window._compraPapelaoEsc(window._compraPapelaoFmtNum(item && item.comprimento || 0, 0));
     var qtd = window._compraPapelaoEsc(window._compraPapelaoFmtNum(item && item.quantidade || 0, 0));
     var lote = window._compraPapelaoEsc(window._compraPapelaoFmtNum(item && item.lote_minimo || 0, 0));
@@ -9609,16 +9614,17 @@ window._compraPapelaoBuildCompraPrintHtmlFromPayload = function(payload, compra)
       // Todos os vincos por inteiro (V1..Vn), sem cortar com reticências; quebram em linhas de 4.
       var arr = (window._compraVincosArrayFull(item) || []).map(function(s){ return String(s == null ? '' : s).trim(); });
       while (arr.length && (arr[arr.length - 1] === '' || arr[arr.length - 1] === '0')) arr.pop();
-      if (!arr.length) return '<div style="text-align:center;color:#94a3b8;font-weight:700">Sem vincos</div>';
+      if (!arr.length) return '<div style="text-align:center;color:#94a3b8;font-weight:700;font-size:9.5px">Sem vincos</div>';
       var soma = arr.reduce(function(t, v){ var n = parseFloat(String(v).replace(',', '.')); return t + (isFinite(n) ? n : 0); }, 0);
       var badges = arr.map(function(v, i){
         // todos os vincos na mesma linha (5º, 6º... não descem); a letra diminui quando são muitos
-        var fs = arr.length <= 4 ? 13 : (arr.length <= 6 ? 11.5 : 10);
-        return '<div style="flex:1 1 0;min-width:0;box-sizing:border-box;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:6px;padding:3px 1px;text-align:center">'
-          + '<div style="font-size:8px;font-weight:800;letter-spacing:.04em;color:#64748b;line-height:1.1">V' + (i + 1) + '</div>'
-          + '<div style="font-size:' + fs + 'px;font-weight:900;color:#0f172a;font-family:Consolas,\'Courier New\',monospace;line-height:1.25;white-space:nowrap">' + window._compraPapelaoEsc(v || '—') + '</div></div>';
+        // 14/12: cada vinco numa linha só ("V1 314") — a linha da compra fica baixa e cabe mais itens na folha
+        var fs = arr.length <= 4 ? 10.5 : (arr.length <= 6 ? 9.5 : 8.5);
+        return '<span class="vz" style="flex:1 1 0;min-width:0;box-sizing:border-box;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:4px;padding:0 2px;text-align:center;white-space:nowrap;line-height:1.35">'
+          + '<i style="font-style:normal;font-size:7px;font-weight:800;color:#64748b;margin-right:2px">V' + (i + 1) + '</i>'
+          + '<b style="font-size:' + fs + 'px;font-weight:900;color:#0f172a;font-family:Consolas,\'Courier New\',monospace">' + window._compraPapelaoEsc(v || '—') + '</b></span>';
       }).join('');
-      return '<div style="display:flex;flex-wrap:nowrap;gap:3px;justify-content:flex-start">' + badges + '</div>';
+      return '<div style="display:flex;flex-wrap:nowrap;gap:2px;justify-content:flex-start">' + badges + '</div>';
     })();
     // 14/12: só no botão "Imprimir c/ cliente" — nome do cliente do item em destaque (a impressão normal não mostra)
     // faixa própria embaixo do item, na largura toda da tabela
@@ -9626,7 +9632,7 @@ window._compraPapelaoBuildCompraPrintHtmlFromPayload = function(payload, compra)
     if (window.__ccpxComCliente) { var cliNm = String(item && item.ped_cliente || '').trim(); linhaCli = '<tr style="display:table-row!important;page-break-before:avoid"><td colspan="13" style="display:table-cell!important;padding:6px 12px;border:1px solid #0f172a;border-top:0;background:#fef3c7;color:#78350f;font-size:13px;font-weight:800;text-align:left;-webkit-print-color-adjust:exact;print-color-adjust:exact"><span style="font-size:10px;letter-spacing:.06em;color:#92400e;margin-right:8px">CLIENTE DO ITEM ' + seq + '</span><span style="font-size:15px;font-weight:900;color:#451a03">' + window._compraPapelaoEsc(cliNm || '— (não informado)') + '</span></td></tr>'; }
     var resina = !!(item && (item.resina_interna === true || item.resina_interna === 'true' || item.resina_interna === 1));
     // 11/11: selo "Resina interna" — palavras inteiras (sem quebrar no meio), borda forte para aparecer até em impressão preto e branco
-    if (resina) po = '<div style=\"display:block;background:#dc2626;color:#fff;border:2px solid #7f1d1d;font-weight:900;font-size:10px;line-height:1.2;letter-spacing:.02em;text-align:center;padding:3px 4px;border-radius:5px;margin:0 0 5px 0;white-space:normal;word-break:normal!important;overflow-wrap:normal!important;hyphens:none;-webkit-print-color-adjust:exact;print-color-adjust:exact\">RESINA<br>INTERNA</div>' + po;
+    if (resina) po = '<span style=\"display:inline-block;background:#dc2626;color:#fff;border:1.5px solid #7f1d1d;font-weight:900;font-size:8px;line-height:1.2;letter-spacing:.02em;padding:0 3px;border-radius:3px;margin:0 3px 0 0;white-space:nowrap;-webkit-print-color-adjust:exact;print-color-adjust:exact\">RESINA INT.</span>' + po;
     var linhaResina = resina ? '<tr style=\"display:table-row!important\" class=\"ccpx-linha-resina\">' : '<tr style=\"display:table-row!important\">';
     return ''
       + linhaResina
@@ -9707,6 +9713,20 @@ window._compraPapelaoBuildCompraPrintHtmlFromPayload = function(payload, compra)
     + '.hdr1{display:flex;align-items:center;gap:6px 18px;flex-wrap:wrap;background:#1e3a8a;color:#fff;padding:5px 12px;border-radius:6px;font-size:11.5px;-webkit-print-color-adjust:exact;print-color-adjust:exact}.hdr1 .t{font-size:13px;font-weight:900;letter-spacing:.02em;margin-right:auto}.hdr1 span{font-weight:800;white-space:nowrap}.hdr1 i{font-style:normal;font-weight:700;color:#bfdbfe;font-size:9px;text-transform:uppercase;letter-spacing:.08em;margin-right:3px}'
     + '.por-gram{display:flex;align-items:stretch;gap:8px;flex-wrap:wrap;break-inside:avoid;page-break-inside:avoid}.por-gram .pg-tit{font-size:9px;font-weight:900;letter-spacing:.12em;text-transform:uppercase;color:#475569;align-self:center;margin-right:2px}.por-gram .pg-lista{display:flex;gap:8px;flex-wrap:wrap;flex:1}'
     + '.pg-box{border:2px solid #1e3a8a;border-radius:7px;padding:4px 12px;background:#eff6ff;min-width:170px;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pg-box .pg-nome{font-size:10px;font-weight:900;color:#1e3a8a;letter-spacing:.03em}.pg-box .pg-area{font-size:16px;font-weight:900;color:#0f172a;line-height:1.2}.pg-box .pg-sub{font-size:9.5px;font-weight:700;color:#475569}'
+    // 14/12: folha única — 15 a 20 itens numa A4 deitada, sem nada encavalado
+    + '.sheet{padding:0!important;gap:5px!important}'
+    + 'table.planilha thead th{padding:3px 3px!important;font-size:8.5px!important;line-height:1.15!important;letter-spacing:.03em!important}'
+    + 'table.planilha td{padding:2px 4px!important;font-size:10px!important;line-height:1.2!important}'
+    + 'table.planilha tbody tr{page-break-inside:avoid;break-inside:avoid}'
+    + 'table.planilha tbody td:nth-child(3){white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis;word-break:normal!important;overflow-wrap:normal!important}'
+    + 'table.planilha tbody td:nth-child(2),table.planilha tbody td:nth-child(4),table.planilha tbody td.num{white-space:nowrap!important;word-break:normal!important;overflow-wrap:normal!important}'
+    + 'table.planilha td > div > span.vz{padding:0 2px!important}'
+    + '.hdr1{padding:3px 10px!important;font-size:10.5px!important}.hdr1 .t{font-size:12px!important}'
+    + '.rodape-l{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;break-inside:avoid;page-break-inside:avoid}.rodape-l .por-gram{flex:1 1 auto}'
+    + '.pg-box{padding:2px 8px!important;min-width:0!important}.pg-box .pg-area{font-size:13px!important}.pg-box .pg-nome,.pg-box .pg-sub{font-size:8.5px!important}'
+    + '.total-chip{min-width:110px!important;padding:2px 8px!important}.total-chip .val{font-size:12.5px!important}.total-chip .lbl{font-size:7.5px!important}'
+    + '.obs{padding:3px 8px!important;font-size:10px!important}.foot{font-size:8.5px!important;padding-top:2px!important}'
+    + '.ds-cmp-rodape{margin:4px 0 0!important;padding:3px 10px!important;font-size:10px!important;line-height:1.3!important}'
     + '</style></head><body><div class="sheet">'
     + '<div class="hdr1">'
     + '<b class="t">PEDIDO DE CHAPAS DE PAPELÃO</b>'
@@ -9715,16 +9735,16 @@ window._compraPapelaoBuildCompraPrintHtmlFromPayload = function(payload, compra)
     + '<span><i>Comprador</i> ' + window._compraPapelaoEsc(String(empresaInfo.fantasia || empresaInfo.nome || '—').toUpperCase()) + (empresaInfo.cnpj ? ' · CNPJ ' + window._compraPapelaoEsc(empresaInfo.cnpj) : '') + '</span>'
     + '<span><i>Fornecedor</i> ' + window._compraPapelaoEsc(data.fornecedor || '—') + '</span>'
     + '</div>'
-    + '<table class="planilha"><thead><tr><th style="width:3.0%!important">Nº</th><th style="width:7.2%!important">Entrega</th><th style="width:7.0%!important">PO / Nome</th><th style="width:9.0%!important">Larg × Comp (mm)</th><th style="width:20.0%!important">Posições dos Vincos (mm)</th><th style="width:5.2%!important">Qtd</th><th style="width:6.2%!important">Lote Min</th><th style="width:7.0%!important">Área m²</th><th style="width:7.0%!important">Valor m²</th><th style="width:7.2%!important">Valor / Mil</th><th style="width:8.0%!important">Total Item</th><th style="width:4.2%!important">Obs</th><th style="width:9.0%!important">Pedido Forn.</th></tr></thead><tbody>'
+    + '<table class="planilha"><thead><tr><th style="width:2.8%!important">Nº</th><th style="width:6.4%!important">Entrega</th><th style="width:11%!important">PO / Nome</th><th style="width:8.4%!important">Larg × Comp (mm)</th><th style="width:21%!important">Posições dos Vincos (mm)</th><th style="width:5%!important">Qtd</th><th style="width:4.6%!important">Lote Min</th><th style="width:7%!important">Área m²</th><th style="width:5.8%!important">Valor m²</th><th style="width:6.8%!important">Valor / Mil</th><th style="width:7.8%!important">Total Item</th><th style="width:5.4%!important">Obs</th><th style="width:8%!important">Pedido Forn.</th></tr></thead><tbody>'
     + (rowsHtml || '<tr><td colspan="13" style="text-align:center;padding:22px;color:#64748b">Nenhum item informado nesta compra.</td></tr>')
     + '</tbody></table>'
-    + gramHtml
+    + '<div class="rodape-l">' + gramHtml
     + '<div class="totais">'
     + '  <div class="total-chip"><div class="lbl">Qtd. Total de Chapas</div><div class="val">' + window._compraPapelaoEsc(window._compraPapelaoFmtNum(totals.qtd, 0)) + '</div></div>'
     + '  <div class="total-chip"><div class="lbl">Área Total</div><div class="val">' + window._compraPapelaoEsc(window._compraPapelaoFmtNum(totals.area, 4)) + ' m²</div></div>'
     + '  <div class="total-chip total-valor"><div class="lbl">Valor Total do Pedido</div><div class="val">' + window._compraPapelaoEsc(window._compraPapelaoFmtMoney(totals.valor)) + '</div></div>'
-    + '</div>'
-    + '<div><div style="font-size:11px;font-weight:900;letter-spacing:.14em;text-transform:uppercase;color:#475569;margin-bottom:6px;padding-left:4px">Observações Gerais</div><div class="obs">' + window._compraPapelaoEsc(data.observacao || 'Sem observações adicionais.') + '</div></div>'
+    + '</div></div>'
+    + (String(data.observacao || '').trim() ? '<div class="obs"><b style="font-size:8.5px;letter-spacing:.12em;text-transform:uppercase;color:#475569;margin-right:8px">Observações</b>' + window._compraPapelaoEsc(data.observacao) + '</div>' : '')
     + '<div class="foot"><div>Pedido preparado em formato de planilha para envio por e-mail e impressão · Gerado em ' + window._compraPapelaoEsc(geradoEm) + '</div><div class="cod">REF-CCP-' + window._compraPapelaoEsc(String(Date.now()).slice(-6)) + '-' + window._compraPapelaoEsc(window._compraPapelaoNumeroLabel(data.numero_compra)) + '</div></div>'
     + '</div><script>window.onload=function(){setTimeout(function(){try{window.focus()}catch(e){}try{window.print()}catch(e){}},500)}<\/script></body></html>';
 };
