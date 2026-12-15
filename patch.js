@@ -75552,7 +75552,8 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       var ob = e.target.closest('[data-o]'); if (ob) {
         var n = ob.closest('[data-of]').getAttribute('data-of'), o = ob.getAttribute('data-o');
         var D = window.dsCentral; if (!D || !D.acao) return;
-        if (o === 'acoes') { if (D.menu) D.menu(ob, n); else D.editar(n); setTimeout(function () { CACHE = {}; }, 2000); return; }
+        // 15/12: OF que veio do banco (não estava carregada na tela) entra na lista antes das ações — senão Concluir/Alterar não acham a OF
+        if (o === 'acoes') { try { var gO = (E.res || []).find(function (x) { return x[0][0] === 'ofs'; }), oo = gO && gO[1].find(function (x) { return String(x.of || x.numero) === String(n); }); if (oo && oo._doBanco && Array.isArray(window.OFs) && !window.OFs.some(function (x) { return String(x.id) === String(oo.id); })) { var cp = Object.assign({}, oo); delete cp._doBanco; window.OFs.push(cp); } } catch (_) {} if (D.menu) D.menu(ob, n); else D.editar(n); setTimeout(function () { CACHE = {}; }, 2000); return; }
         if (o === 'alterar') D.editar(n); else if (o === 'concluir') D.acao('d:concluir', n); else if (o === 'passou') D.acao('d:passoumaq', n); else if (o === 'cancelar') { confirmarCancelar(n); return; }
         // quando a OF mudar (ex.: concluída), refaz a busca
         setTimeout(function () { CACHE = {}; buscar(); }, 2500); setTimeout(buscar, 6000);
