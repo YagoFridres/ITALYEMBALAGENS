@@ -75416,7 +75416,17 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
   var TIPOS = [
     ['ofs', 'OFs', '📋', function () {
         // 10/11: garante o mapa de Nº do pedido antes de buscar
-        return new Promise(function (ok) { var fim = function () { ok(window.OFs || []); }; try { if (window.dsCarregarPedidosReset && !window.__dsPedMapCarregado) { window.dsCarregarPedidosReset(); } window.__dsPedMapCarregado = true; } catch (_) {} if (typeof window.apiFetch !== 'function') return fim(); window.apiFetch('/api/ofs-pedidos?_=' + Date.now()).then(function (r) { return r.json(); }).then(function (j) { var m = {}; ((j && j.data) || []).forEach(function (x) { m[String(x.id)] = String(x.num_pedido || '').trim(); }); window.__dsPedMap = m; }).catch(function () {}).then(fim); });
+        return new Promise(function (ok) { var fim = function () { ok(window.OFs || []); }; try { if (window.dsCarregarPedidosReset && !window.__dsPedMapCarregado) { window.dsCarregarPedidosReset(); } window.__dsPedMapCarregado = true; } catch (_) {} if (typeof window.apiFetch !== 'function') return fim(); window.apiFetch('/api/ofs-pedidos?_=' + Date.now()).then(function (r) { return r.json(); }).then(function (j) { var m = {}; ((j && j.data) || []).forEach(function (x) { m[String(x.id)] = String(x.num_pedido || '').trim(); }); window.__dsPedMap = m; }).catch(function () {}).then(fim); })
+          // 15/12: a tela só carrega as OFs mais recentes — procura também no banco (todas as OFs), pela palavra mais comprida
+          .then(function (locais) {
+            var ws = norm(E.termo || '').split(/\s+/).filter(Boolean).sort(function (a, b) { return b.length - a.length; }), w = ws[0];
+            if (!w || (w.length < 2 && !/^\d+$/.test(w))) return locais;
+            return remoto('/api/ofs?busca=' + encodeURIComponent(w) + '&limit=600').then(function (rem) {
+              var ids = {}; (locais || []).forEach(function (o) { ids[String(o.id)] = 1; });
+              var extra = (rem || []).filter(function (o) { return o && o.id && !ids[String(o.id)]; }).map(function (o) { return Object.assign({}, o, { of: o.of || o.numero, cliNome: o.cliNome || o.clinome || o.cliente_nome, produto: o.produto || o.prodDesc || o.descricao, _doBanco: true }); });
+              return (locais || []).concat(extra);
+            });
+          });
       },
       function (o) { var ped = (window.__dsPedMap && window.__dsPedMap[String(o.id)]) || o.num_pedido || ''; return [o.of, o.numero, o.cliNome || o.cliente, o.produto || o.prodDesc, o.ref || o.referencia, o.vendNome || o.vendedor, maqs(o), o.maquina_atual, o.status, o.obs, itensTxt(o), ped, ped ? 'pedido ' + ped : '', o.cidade_entrega].join(' '); }, null],
     ['clientes', 'Clientes', '🏢', function () { var l = glob('CLIENTES'); return l.length ? Promise.resolve(l) : remoto('/api/clientes?limit=5000'); },

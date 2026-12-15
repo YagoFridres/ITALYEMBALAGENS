@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261214175834';
-const SW_RUNTIME_VERSION = '20261214175834';
+const PATCH_RUNTIME_VERSION = '20261215095214';
+const SW_RUNTIME_VERSION = '20261215095214';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -6230,7 +6230,9 @@ app.get('/api/ofs', authMiddleware, async (req, res) => {
         query = query.or(orParts.join(','));
       }
       if (busca) {
-        query = query.or('numero.ilike.%' + busca + '%,descricao.ilike.%' + busca + '%');
+        // 15/12: também pelo nome do cliente (o buscador da Central procura em TODAS as OFs do banco, não só nas carregadas na tela)
+        const bq = String(busca).replace(/[,()%*\\]/g, ' ').trim();
+        if (bq) query = query.or(['numero', 'descricao', 'clinome', 'cliente_nome'].map((c) => c + '.ilike.%' + bq + '%').join(','));
       }
       if (afterIso) {
         query = query.gte('created_at', afterIso);
