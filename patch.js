@@ -31092,7 +31092,7 @@ try { window.__patchDiagCheckpoint && window.__patchDiagCheckpoint(20, 'antes pa
         window.OFS = canonArr.slice();
         window._ofmaqBaseList = canonArr.slice();
         window._ofmaqListaCompleta = canonArr.slice();
-        try { window.OFs = window.OFS; } catch (_) {}
+        // 16/12: não troca mais a lista GERAL de OFs (window.OFs) pela lista desta tela — ela trazia só as abertas e com status antigo
         try { window._ofmaqLastGroupOfs = canonArr.length; } catch (_) {}
         try { window.kbOfs = canonArr.slice(); } catch (_) {}
         try {
@@ -31102,7 +31102,6 @@ try { window.__patchDiagCheckpoint && window.__patchDiagCheckpoint(20, 'antes pa
               try { normArr.push(normalizeOF(window.OFS[i])); } catch (_) { normArr.push(window.OFS[i]); }
             }
             window.OFS = normArr;
-            window.OFs = normArr;
           }
         } catch (_) {}
         try {
@@ -76491,7 +76490,16 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
     var sel = r.querySelector('[data-f="maq"]'); var opts = '<option value="">Todas as máquinas</option>' + Object.keys(maqs).filter(ehMaq7).sort().map(function (m) { return '<option' + (m === E.maq ? ' selected' : '') + '>' + esc(m) + '</option>'; }).join(''); if (sel.__o !== opts) { sel.__o = opts; sel.innerHTML = opts; }
     var fz = r.querySelector('.dtr-fontes'); if (fz) fz.innerHTML = 'Registros: ' + [['sis', '📱 Modo Operador (sistema)'], ['papel', '📝 Anotações de papel (antigas)'], ['todos', 'Todos']].map(function (x) { return '<button type="button" data-fonte="' + x[0] + '" class="' + (E.fonte === x[0] ? 'on' : '') + '">' + x[1] + '</button>'; }).join('');
     // agora
-    r.querySelector('.dtr-agora').innerHTML = E.abertas.length ? '<h2>🟢 Produzindo agora</h2><div class="dtr-ag">' + E.abertas.map(function (s) { var o = ofDe(s.of_id), pz = s.pausa && s.pausa.pausada_desde; return '<div class="dtr-ag-c' + (pz ? ' pz' : '') + '"><b>' + esc(s.maquina) + '</b><span>OF ' + esc(s.of_numero || (o && o.of) || '') + (o ? ' · ' + esc(o.cliNome || o.cliente || '') : '') + '</span><span>' + esc(opReal(s.operador, s.maquina)) + '</span>' + (pz ? '<i class="dtr-pz">⏸ Pausada · ' + esc(s.pausa.motivo || 'Pausa') + ' desde ' + new Date(s.pausa.pausada_desde).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + '</i>' : '') + '<em data-sid="' + esc(s.id) + '">' + hm(minAberta(s)) + '</em></div>'; }).join('') + '</div>' : '';
+    r.querySelector('.dtr-agora').innerHTML = E.abertas.length ? '<h2>🟢 Produzindo agora</h2><div class="dtr-ag">' + E.abertas.map(function (s) { var o = ofDe(s.of_id), pz = s.pausa && s.pausa.pausada_desde; // 16/12: quadradinho mostra também caixas, tipo de caixa, produto e o tempo previsto (com quanto falta / quanto passou)
+      var qtdO = o ? Math.trunc(Number(o.qtd || o.quantidade) || 0) : 0, tipoO = '', prevO = 0;
+      try { tipoO = String((typeof window.dsTipoEstimado === 'function' && o && window.dsTipoEstimado(o)) || (o && o.tipo_caixa) || '').trim(); } catch (_) {}
+      try { var pvO = o && typeof window.dsPrevisaoTempo === 'function' ? window.dsPrevisaoTempo(o, s.maquina) : null; prevO = pvO && pvO.min > 0 ? Math.round(pvO.min) : 0; } catch (_) {}
+      var jaO = minAberta(s), restO = prevO ? prevO - jaO : 0;
+      return '<div class="dtr-ag-c' + (pz ? ' pz' : '') + '"><b>' + esc(s.maquina) + '</b><span>OF ' + esc(s.of_numero || (o && o.of) || '') + (o ? ' · ' + esc(o.cliNome || o.cliente || '') : '') + '</span>'
+        + '<span class="dtr-ag-inf">' + (qtdO ? '📦 <b>' + qtdO.toLocaleString('pt-BR') + '</b> caixas' : '') + (tipoO ? (qtdO ? ' · ' : '') + esc(tipoO) : '') + '</span>'
+        + (o && (o.produto || o.prodDesc || o.descricao) ? '<span class="dtr-ag-prod">' + esc(o.produto || o.prodDesc || o.descricao) + '</span>' : '')
+        + '<span>' + esc(opReal(s.operador, s.maquina)) + '</span>'
+        + '<span class="dtr-ag-prev' + (prevO && restO < -15 ? ' atr' : '') + '">' + (prevO ? '⏱ Previsto <b>' + hm(prevO) + '</b> · ' + (restO >= 0 ? 'falta ~' + hm(restO) : 'passou ' + hm(-restO)) : '⏱ Sem previsão') + '</span>' + (pz ? '<i class="dtr-pz">⏸ Pausada · ' + esc(s.pausa.motivo || 'Pausa') + ' desde ' + new Date(s.pausa.pausada_desde).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + '</i>' : '') + '<em data-sid="' + esc(s.id) + '">' + hm(minAberta(s)) + '</em></div>'; }).join('') + '</div>' : '';
     // resumo por máquina
     var por = {}; l.forEach(function (x) { var p = por[x.maq] = por[x.maq] || { n: 0, min: 0, qtd: 0, vel: [] }; p.n++; p.min += x.min; p.qtd += x.qtd; if (x.cxh) p.vel.push(x.cxh); });
     MAQS7.forEach(function (m) { if (!E.maq || E.maq === m) por[m] = por[m] || { n: 0, min: 0, qtd: 0, vel: [] }; });
@@ -76607,6 +76615,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
       + '#ds-tr tr.dtr-r-ideal td:first-child{box-shadow:inset 4px 0 0 #16a34a}#ds-tr tr.dtr-r-acima td:first-child{box-shadow:inset 4px 0 0 #dc2626}#ds-tr tr.dtr-r-abaixo td:first-child{box-shadow:inset 4px 0 0 #2563eb}'
       + '.dtr-fxbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:0 0 12px;padding:12px 14px;border:1px solid var(--border,rgba(148,163,184,.25));border-radius:14px;background:var(--bg2,rgba(148,163,184,.06))}.dtr-fxres{display:flex;align-items:center;gap:10px;min-width:220px}.dtr-fxres>b{font-size:28px;font-weight:900;color:#16a34a;line-height:1}.dtr-fxres span{font-weight:800;font-size:14px}.dtr-fxres small{display:block;font-weight:500;font-size:11.5px;opacity:.75;max-width:300px}'
       + '.dtr-fxch{display:flex;flex-wrap:wrap;gap:6px;flex:1}.dtr-fxch button{border:1.5px solid var(--border,rgba(148,163,184,.35));background:transparent;color:inherit;border-radius:999px;padding:6px 12px;font-weight:700;font-size:12.5px;cursor:pointer}.dtr-fxch button i{font-style:normal;font-weight:900;margin-left:4px;opacity:.85}.dtr-fxch button.on{background:#0f172a;color:#fff;border-color:#0f172a}.dtr-fxch button.ideal.on{background:#16a34a;border-color:#16a34a}.dtr-fxch button.acima.on{background:#dc2626;border-color:#dc2626}.dtr-fxch button.abaixo.on{background:#2563eb;border-color:#2563eb}'
+      + '.dtr-ag-c .dtr-ag-inf{font-size:13px;opacity:.95}.dtr-ag-c .dtr-ag-inf b{font-weight:800}.dtr-ag-c .dtr-ag-prod{font-size:12.5px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}.dtr-ag-c .dtr-ag-prev{font-size:12.5px;font-weight:600;opacity:.95}.dtr-ag-c .dtr-ag-prev.atr{color:#ef4444}'
       + '.dtr-dif{font-weight:700}.dtr-dif.ok{color:#16a34a}.dtr-dif.ruim{color:#dc2626}.dtr-dif small{display:inline!important;margin-left:4px;font-weight:600;opacity:.8}'
       + '.dtr-f input[type=search]{height:38px;border-radius:9px;border:1px solid var(--b2);background:var(--surface);color:var(--text);font:inherit;font-size:13.5px;padding:0 12px;min-width:230px}'
       + 'button.dtr-mc{text-align:left;font:inherit;color:inherit;cursor:pointer}button.dtr-mc.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}'
