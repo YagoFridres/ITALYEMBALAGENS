@@ -41827,6 +41827,12 @@ console.log('[PATCH] versão ' + Date.now() + ' carregado');
       + '<input type="checkbox" id="imp-todos" checked style="width:16px;height:16px">'
       + '<span style="color:var(--text1,#fff);font-weight:600">Todos os vendedores</span>'
       + '</label>'
+      + (function () {
+          var grp = {};
+          vends.forEach(function (v) { var n = String(v && v.nome || '').trim(); if (!n || n === 'Sem Vendedor') return; var k = n.split(/\s+/)[0].toUpperCase(); (grp[k] = grp[k] || []).push(n); });
+          var bts = Object.keys(grp).map(function (k) { return '<button type="button" class="imp-so" data-so="' + k.replace(/"/g, '&quot;') + '" style="padding:7px 12px;border-radius:999px;border:1px solid #6366f1;background:transparent;color:#a5b4fc;cursor:pointer;font-size:12px;font-weight:600">Só ' + k + (grp[k].length > 1 ? ' (' + grp[k].length + ' cadastros)' : '') + '</button>'; }).join('');
+          return bts ? '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">' + bts + '</div>' : '';
+        })()
       + '<div id="imp-vends-list">' + vendsOpts + '</div>'
       + '</div>'
       + '<div style="display:flex;gap:10px;justify-content:flex-end">'
@@ -41853,6 +41859,17 @@ console.log('[PATCH] versão ' + Date.now() + ' carregado');
             try { window._gerarImpressaoComissoes(); } catch (err) { try { console.error('[IMPRIMIR] erro:', err && err.message); } catch (_) {} }
           }, true);
         } catch (_) {}
+      });
+      Array.prototype.slice.call(overlay.querySelectorAll('.imp-so')).forEach(function (b) {
+        b.addEventListener('click', function (e) {
+          e.preventDefault(); var k = b.getAttribute('data-so');
+          Array.prototype.slice.call(document.querySelectorAll('#imp-vends-list input[type=checkbox]')).forEach(function (cb) { cb.checked = String(cb.getAttribute('data-vendedor') || '').trim().split(/\s+/)[0].toUpperCase() === k; });
+          document.getElementById('imp-todos').checked = false;
+        });
+      });
+      document.getElementById('imp-vends-list').addEventListener('change', function () {
+        var cbs = Array.prototype.slice.call(document.querySelectorAll('#imp-vends-list input[type=checkbox]'));
+        document.getElementById('imp-todos').checked = cbs.length > 0 && cbs.every(function (c) { return c.checked; });
       });
       document.getElementById('imp-todos').addEventListener('change', function() {
         Array.prototype.slice.call(document.querySelectorAll('#imp-vends-list input[type=checkbox]')).forEach(function(cb) {
@@ -41912,6 +41929,8 @@ console.log('[PATCH] versão ' + Date.now() + ' carregado');
     });
     var impTodos = document.getElementById('imp-todos');
     var todosSel = (impTodos ? impTodos.checked : true) !== false;
+    try { var _cbsAll = document.querySelectorAll('#imp-vends-list input[type=checkbox]'); if (_cbsAll.length && checked.length < _cbsAll.length) todosSel = false; } catch (_) {}
+    if (!todosSel && !checked.length) { try { alert('Marque pelo menos um vendedor.'); } catch (_) {} return; }
 
     var fmtLocal = function(v) {
       return 'R$\u00a0' + Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -41946,15 +41965,20 @@ console.log('[PATCH] versão ' + Date.now() + ' carregado');
     var nomeMes = meses[Math.max(0, (parseInt(mes, 10) || 1) - 1)] || mes;
 
     var agora = new Date();
+    var _somaV = function (k) { return vends.reduce(function (s, v) { return s + (Number(v && v[k] || 0) || 0); }, 0); };
+    var cTotV = todosSel ? _comAuditPickTotalVendido(data) : _somaV('total');
+    var cTotC = todosSel ? data.total_comissao : _somaV('comissao_rs');
+    var cTotO = todosSel ? (_comAuditPickTotalOfs(data) || 0) : _somaV('ofs');
+    var tituloVend = todosSel ? '' : ' — ' + vends.map(function (v) { return String(v && v.nome || ''); }).join(' + ');
     var html = '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Comissões ' + nomeMes + '/' + ano + '</title>'
       + '<style>*{box-sizing:border-box;margin:0;padding:0}body{font-family:Arial,sans-serif;font-size:12px;color:#000;padding:20px}h1{font-size:20px;margin-bottom:4px}h2{font-size:13px;color:#666;font-weight:normal;margin-bottom:20px}.cards{display:flex;gap:16px;margin-bottom:24px;flex-wrap:wrap}.card{border:1px solid #ddd;border-radius:6px;padding:12px 18px;min-width:140px}.lbl{font-size:10px;color:#888;text-transform:uppercase;margin-bottom:3px}.val{font-size:16px;font-weight:700}.green{color:#16a34a}table{width:100%;border-collapse:collapse;margin-bottom:24px;font-size:11px}th{background:#f0f0f0;padding:7px 8px;text-align:left;border-bottom:2px solid #ccc;font-size:10px;text-transform:uppercase}td{padding:6px 8px;border-bottom:1px solid #eee}.vh{background:#1a1a2e;color:#fff;padding:8px 12px;border-radius:4px;margin:16px 0 8px;font-weight:700;font-size:12px}.ch{background:#eef2ff;color:#1e293b;padding:7px 10px 7px 20px;border-left:4px solid #6366f1;margin:6px 0 4px;font-weight:700;font-size:11px;border-radius:3px}.ct{font-weight:700;background:#faf5ff;color:#475569;font-size:11px}.tf{font-weight:700;background:#f5f5f5}@media print{body{padding:0}}</style>'
       + '</head><body>'
-      + '<h1>Relatório de Comissões — ' + nomeMes + '/' + ano + '</h1>'
+      + '<h1>Relatório de Comissões' + tituloVend + ' — ' + nomeMes + '/' + ano + '</h1>'
       + '<h2>Italy Embalagens · Gerado em ' + agora.toLocaleDateString('pt-BR') + ' às ' + agora.toLocaleTimeString('pt-BR') + ' · Agrupamento: ' + modoLabel + '</h2>'
       + '<div class="cards">'
-      + '<div class="card"><div class="lbl">Total Vendido</div><div class="val">' + fmtLocal(_comAuditPickTotalVendido(data)) + '</div></div>'
-      + '<div class="card"><div class="lbl">Total Comissão</div><div class="val green">' + fmtLocal(data.total_comissao) + '</div></div>'
-      + '<div class="card"><div class="lbl">Total OFs</div><div class="val">' + String(_comAuditPickTotalOfs(data) || 0) + '</div></div>'
+      + '<div class="card"><div class="lbl">' + (todosSel ? 'Total Vendido' : 'Total Vendido (vendedor)') + '</div><div class="val">' + fmtLocal(cTotV) + '</div></div>'
+      + '<div class="card"><div class="lbl">Total Comissão</div><div class="val green">' + fmtLocal(cTotC) + '</div></div>'
+      + '<div class="card"><div class="lbl">Total OFs</div><div class="val">' + String(cTotO) + '</div></div>'
       + '</div>'
       + '<h3 style="margin-bottom:8px;font-size:13px">Resumo por Vendedor</h3>'
       + '<table><thead><tr><th>Vendedor</th><th>OFs</th><th style="text-align:right">Total Vendido</th><th style="text-align:center">%</th><th style="text-align:right">Comissão R$</th></tr></thead><tbody>'
