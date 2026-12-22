@@ -5,7 +5,7 @@
 <style id="ds-boot-css0">html:not(.ds-pronto) body>*:not(#ds-boot){visibility:hidden!important}html:not(.ds-pronto),html:not(.ds-pronto) body{background:#0E0F11}html[data-theme="light"]:not(.ds-pronto),html[data-theme="light"]:not(.ds-pronto) body{background:#F7F7F8}#ds-boot{position:fixed;inset:0;z-index:2147483646;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;background:#0E0F11;color:#ECEDEE;font-family:Arial,Helvetica,sans-serif;text-align:center;padding:20px}html[data-theme="light"] #ds-boot{background:#F7F7F8;color:#18181B}html.ds-pronto #ds-boot{display:none!important}#ds-boot .rd{width:38px;height:38px;border:4px solid rgba(62,123,250,.25);border-top-color:#3E7BFA;border-radius:50%;animation:dsgira .9s linear infinite}@keyframes dsgira{to{transform:rotate(360deg)}}#ds-boot b{font-size:18px}#ds-boot small{font-size:13.5px;opacity:.75;max-width:460px}#ds-boot button{min-height:46px;padding:0 22px;border:0;border-radius:10px;background:#2563EB;color:#fff;font-size:15px;font-weight:700;cursor:pointer}@media (min-width:769px){body:not([data-device="mobile"]) #mobile-bottom-nav{display:none!important}}</style>
 <script>/* 09/11/2026: vigia de versão — o app (principalmente no celular, que fica aberto em segundo plano por dias) nunca fica numa versão antiga */
 (function(){try{
-var V=('/patch.js?v=20261222162438'.split('=')[1]||'');window.__DS_VERSAO=V;
+var V=('/patch.js?v=20261222164429'.split('=')[1]||'');window.__DS_VERSAO=V;
 var ult=0,banner=null;
 function visivel(e){try{if(!e||!e.getClientRects().length)return false;var cs=getComputedStyle(e);return cs.display!=='none'&&cs.visibility!=='hidden';}catch(x){return false;}}
 function editando(){try{var a=document.activeElement;
@@ -4202,8 +4202,9 @@ function abrirNovaOfRapida(){
     : `<option value="">Sem vendedor</option><option value="">Roni Venda Cheia</option><option value="">Eleomar</option><option value="">Roni Meia Venda</option><option value="">Vendedor 03</option>`;
 
   const hoje = new Date().toISOString().split('T')[0];
-  const em3 = new Date(Date.now() + 3*864e5).toISOString().split('T')[0];
-  const em5 = new Date(Date.now() + 5*864e5).toISOString().split('T')[0];
+  const _emPula = (n) => { const d = new Date(Date.now() + n*864e5); let g = 0; while(__dsParado(d) && g++ < 400) d.setDate(d.getDate() + 1); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); };
+  const em3 = _emPula(3);
+  const em5 = _emPula(5);
 
   modal.innerHTML = `
     <div style="width:34px;height:4px;background:rgba(255,255,255,0.15);border-radius:2px;margin:12px auto 0"></div>
@@ -6856,18 +6857,32 @@ function subtrairDiasUteis(dataStr, dias){
     while(count < alvo){
       dt.setDate(dt.getDate() - 1);
       const dow = dt.getDay();
-      if(dow !== 0 && dow !== 6) count++;
+      if(dow !== 0 && dow !== 6 && !__dsParado(dt)) count++;
     }
     return dt.toISOString().slice(0, 10);
   }catch(e){
     return '';
   }
 }
+// 22/12/2026: DIAS SEM PRODUÇÃO (férias coletivas / feriados) — config "dias_sem_producao" [{de, ate, motivo}].
+// Todas as contas de "dia útil" pulam esses dias, além de sábado e domingo.
+function __dsParado(d){
+  try{
+    var L = window.__dsDiasParados;
+    if(!L){ try{ L = JSON.parse(localStorage.getItem('ds_dias_parados') || '[]'); }catch(_){ L = []; } window.__dsDiasParados = L; }
+    if(!Array.isArray(L) || !L.length) return false;
+    var dt = (d instanceof Date) ? d : new Date(String(d||'').length === 10 ? String(d) + 'T12:00:00' : String(d||''));
+    if(isNaN(dt.getTime())) return false;
+    var iso = dt.getFullYear() + '-' + String(dt.getMonth()+1).padStart(2,'0') + '-' + String(dt.getDate()).padStart(2,'0');
+    for(var i=0;i<L.length;i++){ var x=L[i]; if(x && x.de && x.ate && iso >= String(x.de).slice(0,10) && iso <= String(x.ate).slice(0,10)) return true; }
+  }catch(_){}
+  return false;
+}
 function ehDiaUtil(data){
   const d = (data instanceof Date) ? new Date(data) : new Date(String(data||''));
   if(isNaN(d.getTime())) return false;
   const diaSem = d.getDay();
-  return diaSem !== 0 && diaSem !== 6;
+  return diaSem !== 0 && diaSem !== 6 && !__dsParado(d);
 }
 function proximoDiaUtil(data){
   let d;
@@ -6878,7 +6893,7 @@ function proximoDiaUtil(data){
     return new Date();
   }
   let seguranca = 0;
-  while((d.getDay() === 0 || d.getDay() === 6) && seguranca < 10){
+  while((d.getDay() === 0 || d.getDay() === 6 || __dsParado(d)) && seguranca < 400){
     d.setDate(d.getDate() + 1);
     seguranca++;
   }
@@ -7821,7 +7836,7 @@ function gerarRelatorioMaquina(){
     if(dtProg < hoje){
       const diaUtil = new Date(hoje);
       let seg = 0;
-      while((diaUtil.getDay() === 0 || diaUtil.getDay() === 6) && seg < 10){
+      while((diaUtil.getDay() === 0 || diaUtil.getDay() === 6 || __dsParado(diaUtil)) && seg < 400){
         diaUtil.setDate(diaUtil.getDate() + 1);
         seg++;
       }
@@ -34037,7 +34052,7 @@ try{
 try{
   if('serviceWorker' in navigator){
     window.addEventListener('load', async ()=>{
-      const swVersion = '20261222162438';
+      const swVersion = '20261222164429';
       const swPath = '/sw.js?v=' + swVersion;
       const swUrl = new URL(swPath, window.location.origin).href;
       function isNotFoundSwError(err){
@@ -36419,10 +36434,10 @@ function proximoDiaUtil(base){
   const d = base instanceof Date ? new Date(base) : new Date();
   d.setHours(0,0,0,0);
   d.setDate(d.getDate() + 1);
-  while(d.getDay() === 0 || d.getDay() === 6){
+  while(d.getDay() === 0 || d.getDay() === 6 || __dsParado(d)){
     d.setDate(d.getDate() + 1);
   }
-  return d.toISOString().slice(0,10);
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
 }
 
 async function moverOFsParaProximoDia(){
@@ -53503,8 +53518,7 @@ function agProximoDiaUtilStr(data, diasOffset) {
     return today();
   }
   d.setDate(d.getDate() + (Number(diasOffset) || 0));
-  if (d.getDay() === 6) d.setDate(d.getDate() + 2);
-  if (d.getDay() === 0) d.setDate(d.getDate() + 1);
+  { let _g = 0; while ((d.getDay() === 6 || d.getDay() === 0 || __dsParado(d)) && _g++ < 400) d.setDate(d.getDate() + 1); }
   try{
     return d.toISOString().slice(0, 10);
   }catch(_){
@@ -53748,8 +53762,7 @@ async function agAlterarStatus(id, status){
 
 function _agDiaUtilStr(dstr){
   const d = new Date(String(dstr||'').slice(0,10)+'T12:00:00');
-  if (d.getDay() === 6) d.setDate(d.getDate() + 2);
-  if (d.getDay() === 0) d.setDate(d.getDate() + 1);
+  { let _g = 0; while ((d.getDay() === 6 || d.getDay() === 0 || __dsParado(d)) && _g++ < 400) d.setDate(d.getDate() + 1); }
   return d.toISOString().slice(0,10);
 }
 
@@ -60232,8 +60245,8 @@ async function confirmarRedist(idx, ofId, maquinaAtual){
 function proximoDiaUtil(){
   var d = new Date();
   d.setDate(d.getDate() + 1);
-  while(d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1);
-  return d.toISOString().split('T')[0];
+  while(d.getDay() === 0 || d.getDay() === 6 || __dsParado(d)) d.setDate(d.getDate() + 1);
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
 }
 
 function formatarDataBR(data){
@@ -61526,7 +61539,7 @@ try{
 <style id="ds-boot-css">html:not(.ds-pronto) body>*:not(#ds-boot){visibility:hidden!important}#ds-boot{position:fixed;inset:0;z-index:2147483646;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;background:#0E0F11;color:#ECEDEE;font-family:Arial,Helvetica,sans-serif;text-align:center;padding:20px}html[data-theme="light"] #ds-boot{background:#F7F7F8;color:#18181B}html.ds-pronto #ds-boot{display:none!important}#ds-boot .rd{width:38px;height:38px;border:4px solid rgba(62,123,250,.25);border-top-color:#3E7BFA;border-radius:50%;animation:dsgira .9s linear infinite}@keyframes dsgira{to{transform:rotate(360deg)}}#ds-boot b{font-size:18px}#ds-boot small{font-size:13.5px;opacity:.75;max-width:460px}#ds-boot button{min-height:46px;padding:0 22px;border:0;border-radius:10px;background:#2563EB;color:#fff;font-size:15px;font-weight:700;cursor:pointer}</style>
 <script>
 (function(){
-  var SRC='/patch.js?v=20261222162438', tent=1, fim=false, erroJs='';
+  var SRC='/patch.js?v=20261222164429', tent=1, fim=false, erroJs='';
   var html=document.documentElement;
   function msg(t,botao){var m=document.getElementById('ds-boot-msg');if(m)m.textContent=t;var b=document.getElementById('ds-boot-btn');if(b)b.hidden=!botao;}
   function ok(){return !!(window.__DS_PATCH_FIM||html.getAttribute('data-ds')==='3');}
@@ -61550,7 +61563,7 @@ try{
   setTimeout(function(){if(!fim)msg('A internet está lenta, ainda carregando…',true);},40000);
 })();
 </script>
-<script src="/patch.js?v=20261222162438" onerror="window.__dsBootErroRede=true;window.__dsBootFalhou&&window.__dsBootFalhou()"></script>
+<script src="/patch.js?v=20261222164429" onerror="window.__dsBootErroRede=true;window.__dsBootFalhou&&window.__dsBootFalhou()"></script>
 <script>window.__dsBootConferir&&window.__dsBootConferir();</script>
 <script src="/mobile.js?v=2"></script>
 </body></html>

@@ -21450,7 +21450,7 @@ try { window.__patchDiagCheckpoint && window.__patchDiagCheckpoint(20, 'antes pa
     var d = baseDate instanceof Date ? new Date(baseDate.getTime()) : new Date(baseDate);
     if (!Number.isFinite(d.getTime())) return '';
     d.setHours(0, 0, 0, 0);
-    while (d.getDay() === 0 || d.getDay() === 6) {
+    while (d.getDay() === 0 || d.getDay() === 6 || (typeof __dsParado === 'function' && __dsParado(d))) {
       d.setDate(d.getDate() + 1);
     }
     return _isoDateOnly(d);
@@ -27476,7 +27476,7 @@ try { window.__patchDiagCheckpoint && window.__patchDiagCheckpoint(20, 'antes pa
       var d = baseDate instanceof Date ? new Date(baseDate.getTime()) : new Date(baseDate);
       if (!Number.isFinite(d.getTime())) return '';
       d.setHours(0, 0, 0, 0);
-      while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1);
+      while (d.getDay() === 0 || d.getDay() === 6 || (typeof __dsParado === 'function' && __dsParado(d))) d.setDate(d.getDate() + 1);
       return isoFromDate(d);
     }
 
@@ -73280,11 +73280,11 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
   // Dia agendado: a fila de cada máquina é distribuída pelos dias úteis conforme a capacidade (8 h/dia),
   // na ordem da sequência. Data marcada manualmente (dia_programacao no futuro) é respeitada.
   E.diaAg = {};
-  function utilIso(iso) { var d = new Date(iso + 'T12:00:00'); while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1); return d.toISOString().slice(0, 10); }
+  function utilIso(iso) { var d = new Date(iso + 'T12:00:00'); while (d.getDay() === 0 || d.getDay() === 6 || (typeof __dsParado === 'function' && __dsParado(d))) d.setDate(d.getDate() + 1); return d.toISOString().slice(0, 10); }
   function proxUtilIso(iso) { var d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + 1); return utilIso(d.toISOString().slice(0, 10)); }
   // 09/11: cada OF aparece para produzir 1 dia útil ANTES da entrega (ou do dia do caminhão da cidade, pelo roteiro).
   // Se esse dia já passou, aparece hoje. Data marcada à mão (dia_programacao no futuro) continua valendo.
-  function antUtilIso(iso) { var d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() - 1); while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() - 1); return d.toISOString().slice(0, 10); }
+  function antUtilIso(iso) { var d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() - 1); while (d.getDay() === 0 || d.getDay() === 6 || (typeof __dsParado === 'function' && __dsParado(d))) d.setDate(d.getDate() - 1); return d.toISOString().slice(0, 10); }
   function agendar(lista, maq) {
     var hoje = utilIso(hojeIso());
     lista.forEach(function (o) {
@@ -92320,4 +92320,114 @@ window.__DS_PATCH_FIM = true;
       };
     }).catch(function (e) { var b = document.getElementById('rco-b'); if (b) b.textContent = 'Não consegui carregar: ' + e.message; });
   };
+})();
+
+/* ===== 22/12/2026: FÉRIAS COLETIVAS / FERIADOS — "dias sem produção" =====
+ * Config "dias_sem_producao" = [{ de, ate, motivo }]. Todas as contas de dia útil pulam esses dias (index.html __dsParado):
+ * agenda das máquinas, mover OFs às 18h, próximo dia útil, reagendar, +3/+5 dias. Tela: OFs por Máquina › ⋯ Mais › 🏖 Férias e feriados. */
+(function () {
+  if (window.__dsFeriasMod) return; window.__dsFeriasMod = true;
+  var CH = 'dias_sem_producao';
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function br(iso) { var p = String(iso || '').slice(0, 10).split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : iso; }
+  function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function lista() { return Array.isArray(window.__dsDiasParados) ? window.__dsDiasParados : []; }
+  function aplicar(l) {
+    l = (Array.isArray(l) ? l : []).filter(function (x) { return x && x.de && x.ate; }).sort(function (a, b) { return String(a.de).localeCompare(String(b.de)); });
+    window.__dsDiasParados = l; try { localStorage.setItem('ds_dias_parados', JSON.stringify(l)); } catch (_) {}
+    try { var api = window.dsOfmaqApi; if (api && typeof api.render === 'function') api.render(); } catch (_) {}
+    return l;
+  }
+  function carregar() {
+    if (typeof window.apiFetch !== 'function') return Promise.resolve(lista());
+    return window.apiFetch('/api/configuracoes/' + CH).then(function (r) { return r.json(); }).then(function (x) {
+      var v = x && (x.data !== undefined ? x.data : x); if (v && v.valor !== undefined) v = v.valor;
+      if (typeof v === 'string') { try { v = JSON.parse(v); } catch (_) { v = []; } }
+      return aplicar(Array.isArray(v) ? v : []);
+    }).catch(function () { return lista(); });
+  }
+  function salvar(l) {
+    return window.apiFetch('/api/configuracoes/' + CH, { method: 'PUT', body: { valor: l } }).then(function (r) { return r.json().then(function (x) { if (!r.ok || (x && x.ok === false)) throw new Error((x && x.error) || 'Falha ' + r.status); return aplicar(l); }); });
+  }
+  // próximo dia de produção a partir de uma data (ela mesma se já for)
+  window.dsProximoDiaProducao = function (d0) {
+    var d = d0 instanceof Date ? new Date(d0) : new Date(String(d0 || '').slice(0, 10) + 'T12:00:00'); if (isNaN(d.getTime())) d = new Date();
+    var g = 0; while ((d.getDay() === 0 || d.getDay() === 6 || (typeof __dsParado === 'function' && __dsParado(d))) && g++ < 400) d.setDate(d.getDate() + 1);
+    return iso(d);
+  };
+  window.dsHojeSemProducao = function () { var d = new Date(); return typeof __dsParado === 'function' && __dsParado(d); };
+  window.dsFeriasRecarregar = carregar;
+  setTimeout(carregar, 2500); setInterval(carregar, 10 * 60 * 1000);
+
+  // OFs em aberto com datas dentro de um período → próximo dia de produção (agendamento, programação manual, entrega)
+  window.dsFeriasPlano = function (p) {
+    var ofs = (window.OFs || []).filter(function (o) { var s = String(o && o.status || '').toLowerCase(); return o && !o.deleted_at && !/conclu|cancel|exclu|pronto/.test(s); });
+    var dentro = function (v) { v = String(v || '').slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(v) && v >= p.de && v <= p.ate; };
+    var plano = [];
+    ofs.forEach(function (o) {
+      var mud = {};
+      ['data_agendamento', 'dia_programacao', 'data_entrega'].forEach(function (k) { if (dentro(o[k])) mud[k] = { de: String(o[k]).slice(0, 10), para: window.dsProximoDiaProducao(o[k]) }; });
+      if (Object.keys(mud).length) plano.push({ id: o.id, of: o.of, cliente: o.cliNome || o.cliente_nome || '', mud: mud });
+    });
+    return plano;
+  };
+  window.dsFeriasAplicar = function (plano) {
+    var feitos = 0, erros = 0;
+    return plano.reduce(function (pr, x) {
+      return pr.then(function () {
+        var body = {}; Object.keys(x.mud).forEach(function (k) { body[k] = x.mud[k].para; if (k === 'data_entrega') body.ent = x.mud[k].para; });
+        return window.apiFetch('/api/ofs/' + encodeURIComponent(x.id), { method: 'PUT', body: body }).then(function (r) { if (r.ok) feitos++; else erros++; }).catch(function () { erros++; });
+      });
+    }, Promise.resolve()).then(function () { return { feitos: feitos, erros: erros }; });
+  };
+
+  function abrir() {
+    var ov = document.getElementById('dsfer-ov'); if (ov) ov.remove();
+    ov = document.createElement('div'); ov.id = 'dsfer-ov';
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:99999;display:flex;align-items:center;justify-content:center;padding:12px';
+    function pintar() {
+      var l = lista(), hoje = iso(new Date());
+      ov.innerHTML = '<div style="background:var(--bg2,#14141f);color:var(--text1,#fff);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:20px;width:520px;max-width:100%;max-height:90vh;overflow:auto">'
+        + '<h3 style="margin:0 0 4px;font-size:17px">🏖 Férias e feriados</h3>'
+        + '<div style="font-size:12px;opacity:.7;margin-bottom:14px">Dias sem produção: a agenda das máquinas, o "mover OFs" das 18h e as contas de dia útil pulam esses dias.</div>'
+        + (l.length ? l.map(function (x, i) { var passou = x.ate < hoje, agora = x.de <= hoje && hoje <= x.ate; return '<div style="display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:8px;margin-bottom:6px;background:' + (agora ? 'rgba(250,204,21,.14)' : 'rgba(255,255,255,.05)') + (passou ? ';opacity:.5' : '') + '"><div style="flex:1"><b>' + br(x.de) + (x.ate !== x.de ? ' → ' + br(x.ate) : '') + '</b> · ' + esc(x.motivo || 'Sem produção') + '<div style="font-size:11px;opacity:.7">' + (agora ? 'Agora · ' : '') + 'produção volta ' + br(window.dsProximoDiaProducao(new Date(new Date(x.ate + 'T12:00:00').getTime() + 864e5))) + '</div></div><button type="button" data-rm="' + i + '" style="background:transparent;border:1px solid rgba(248,113,113,.5);color:#f87171;border-radius:6px;padding:5px 9px;cursor:pointer">Remover</button></div>'; }).join('') : '<div style="opacity:.6;font-size:13px;margin-bottom:10px">Nenhum período cadastrado.</div>')
+        + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px"><label style="font-size:11px;opacity:.75">De<input id="dsfer-de" type="date" style="width:100%;margin-top:3px;padding:8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:rgba(0,0,0,.25);color:inherit"></label><label style="font-size:11px;opacity:.75">Até (último dia parado)<input id="dsfer-ate" type="date" style="width:100%;margin-top:3px;padding:8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:rgba(0,0,0,.25);color:inherit"></label></div>'
+        + '<input id="dsfer-mot" placeholder="Motivo (ex.: Férias coletivas, Feriado de Carnaval)" style="width:100%;margin-top:8px;padding:8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:rgba(0,0,0,.25);color:inherit">'
+        + '<div id="dsfer-msg" style="font-size:12px;margin-top:8px;min-height:16px"></div>'
+        + '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button type="button" data-fechar style="padding:9px 16px;border-radius:7px;border:1px solid rgba(255,255,255,.2);background:transparent;color:inherit;cursor:pointer">Fechar</button><button type="button" data-add style="padding:9px 16px;border-radius:7px;border:none;background:#6366f1;color:#fff;font-weight:700;cursor:pointer">+ Adicionar período</button></div></div>';
+    }
+    function msg(t, c) { var m = ov.querySelector('#dsfer-msg'); if (m) { m.style.color = c || '#fbbf24'; m.innerHTML = t; } }
+    ov.addEventListener('click', function (e) {
+      if (e.target === ov || e.target.closest('[data-fechar]')) { ov.remove(); return; }
+      var rm = e.target.closest('[data-rm]');
+      if (rm) { var l = lista().slice(); var x = l[Number(rm.getAttribute('data-rm'))]; if (!x || !confirm('Remover ' + br(x.de) + ' → ' + br(x.ate) + '? Esses dias voltam a ser dias de produção.')) return; l.splice(Number(rm.getAttribute('data-rm')), 1); salvar(l).then(pintar).catch(function (er) { msg('Erro: ' + esc(er.message), '#f87171'); }); return; }
+      if (e.target.closest('[data-add]')) {
+        var de = ov.querySelector('#dsfer-de').value, ate = ov.querySelector('#dsfer-ate').value || de, mot = ov.querySelector('#dsfer-mot').value.trim();
+        if (!de) return msg('Informe a data inicial.');
+        if (ate < de) return msg('A data final é antes da inicial.');
+        var novo = { de: de, ate: ate, motivo: mot || 'Sem produção' };
+        salvar(lista().concat([novo])).then(function () {
+          pintar();
+          var plano = window.dsFeriasPlano(novo);
+          if (!plano.length) return msg('✓ Período salvo. Nenhuma OF em aberto tinha data nesses dias.', '#4ade80');
+          var txt = plano.slice(0, 15).map(function (x) { return 'OF ' + x.of + ' ' + x.cliente + ': ' + Object.keys(x.mud).map(function (k) { return ({ data_agendamento: 'agendada', dia_programacao: 'programada', data_entrega: 'entrega' })[k] + ' ' + br(x.mud[k].de) + ' → ' + br(x.mud[k].para); }).join(', '); }).join('\n');
+          if (!confirm('Período salvo. ' + plano.length + ' OF(s) em aberto têm data nesses dias. Passar para o próximo dia de produção?\n\n' + txt + (plano.length > 15 ? '\n… e mais ' + (plano.length - 15) : ''))) return msg('✓ Período salvo. As OFs ficaram com as datas que tinham.', '#4ade80');
+          msg('Movendo ' + plano.length + ' OF(s)…');
+          window.dsFeriasAplicar(plano).then(function (r) { msg('✓ ' + r.feitos + ' OF(s) passadas para o próximo dia de produção' + (r.erros ? ' · ' + r.erros + ' com erro' : '') + '.', r.erros ? '#fbbf24' : '#4ade80'); try { if (typeof carregarOFs === 'function') carregarOFs({ forcar: true }); } catch (_) {} });
+        }).catch(function (er) { msg('Erro ao salvar: ' + esc(er.message), '#f87171'); });
+      }
+    });
+    pintar(); document.body.appendChild(ov);
+    carregar().then(function () { if (document.body.contains(ov)) pintar(); });
+  }
+  window.dsAbrirFerias = abrir;
+  // item no menu "⋯ Mais" do OFs por Máquina
+  setInterval(function () {
+    document.querySelectorAll('.dom-mais-m').forEach(function (m) {
+      if (m.querySelector('[data-dsferias]')) return;
+      var b = document.createElement('button'); b.type = 'button'; b.setAttribute('data-dsferias', '1'); b.textContent = '🏖 Férias e feriados';
+      b.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); m.hidden = true; abrir(); });
+      m.appendChild(b);
+    });
+  }, 1500);
 })();
