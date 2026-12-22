@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261222161917';
-const SW_RUNTIME_VERSION = '20261222161917';
+const PATCH_RUNTIME_VERSION = '20261222162115';
+const SW_RUNTIME_VERSION = '20261222162115';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -46596,8 +46596,14 @@ async function _temposDadosCalc() {
       // precisão do previsto nos últimos 30 dias (previsto gravado na hora × tempo real)
       try {
         const desde = Date.now() - 30 * 864e5, pr = {};
-        const { data: sp } = await supabase.from('producao_sessoes').select('maquina,minutos,previsto_min,fim').eq('status', 'finalizada').gte('fim', new Date(desde).toISOString()).limit(5000);
-        (sp || []).forEach((s) => { const r = Number(s.minutos) || 0, p = Number(s.previsto_min) || 0; if (!(r > 0) || !(p > 0)) return; const k = String(s.maquina || '').trim(); const x = pr[k] || (pr[k] = { maquina: k, n: 0, ok: 0, erro: 0 }); x.n++; x.erro += Math.abs(r - p); if (Math.abs(r - p) <= 15) x.ok++; });
+        const sp = [];
+        for (let off = 0; off < 50000; off += 1000) {
+          const { data, error } = await supabase.from('producao_sessoes').select('maquina,minutos,previsto_min,fim,inicio').eq('status', 'finalizada').order('inicio', { ascending: false }).range(off, off + 999);
+          if (error || !data || !data.length) break;
+          let velho = false; data.forEach((s) => { if ((Date.parse(s.fim || s.inicio) || 0) >= desde) sp.push(s); else velho = true; });
+          if (velho || data.length < 1000) break;
+        }
+        sp.forEach((s) => { const r = Number(s.minutos) || 0, p = Number(s.previsto_min) || 0; if (!(r > 0) || !(p > 0)) return; const k = String(s.maquina || '').trim(); const x = pr[k] || (pr[k] = { maquina: k, n: 0, ok: 0, erro: 0 }); x.n++; x.erro += Math.abs(r - p); if (Math.abs(r - p) <= 15) x.ok++; });
         modeloT.precisao_30d = Object.values(pr).map((x) => ({ maquina: x.maquina, n: x.n, dentro_15: Math.round(100 * x.ok / x.n), erro_medio: Math.round(x.erro / x.n) }));
       } catch (_) {}
     } catch (eMo) { console.warn('[TEMPOS] modelo reaprendido:', eMo && eMo.message); }
@@ -46624,7 +46630,7 @@ function _tempoNCores(c) {
 // anotações de papel pesam metade; medições absurdas, fora de 2,5× do esperado, são descartadas).
 // Ajustes (em %, encolhidos quando há poucas medições): nº de cores → tipo de caixa → produto.
 // Testado (22/12) prevendo cada produção só com as anteriores: ±15 min 53% → 65%, erro médio 21,5 → 16,4 min.
-const _TEMPO_P = { hl: 90, wMan: 0.5, qref: 500, km: 3, ka: 1, out: 2.5, k: { cores: 2, tipo: 1, prod: 2 } };
+const _TEMPO_P = { hl: 90, wMan: 0.5, qref: 500, km: 3, ka: 1, out: 2.5, clamp: 3, k: { cores: 2, tipo: 1, prod: 2 } };
 function _tempoModeloTreinar(am, agora) {
   const P = _TEMPO_P;
   am.forEach((x) => { x.w = Math.pow(0.5, Math.max(0, (agora - x.t) / 864e5) / P.hl) * (x.ev ? 1 : P.wMan); });
@@ -46632,7 +46638,10 @@ function _tempoModeloTreinar(am, agora) {
     let Sw = k + ka, Sq = k * P.qref, Sy = k * (a0 + b0 * P.qref) + ka * a0, Sqq = k * P.qref * P.qref, Sqy = k * P.qref * (a0 + b0 * P.qref);
     L.forEach((x) => { Sw += x.w; Sq += x.w * x.q; Sy += x.w * x.min; Sqq += x.w * x.q * x.q; Sqy += x.w * x.q * x.min; });
     const den = Sw * Sqq - Sq * Sq; let b = den > 0 ? (Sw * Sqy - Sq * Sy) / den : b0; let a = (Sy - b * Sq) / Sw;
-    if (!(b > 0)) b = b0; a = Math.min(120, Math.max(3, a)); return { a, b };
+    if (!(b > 0)) b = b0;
+    // velocidade presa a até 3× da média geral (máquina com só pedidos parecidos não aprende a velocidade em pedido grande)
+    if (P.clamp && b0 > 0) { b = Math.min(b0 * P.clamp, Math.max(b0 / P.clamp, b)); a = (Sy - b * Sq) / Sw; }
+    a = Math.min(120, Math.max(3, a)); return { a, b };
   };
   const g = fit(am, 15, 0.1, 1, 1);
   const porM = new Map(); am.forEach((x) => { (porM.get(x.maq) || porM.set(x.maq, []).get(x.maq)).push(x); });
