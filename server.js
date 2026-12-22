@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261222162239';
-const SW_RUNTIME_VERSION = '20261222162239';
+const PATCH_RUNTIME_VERSION = '20261222162342';
+const SW_RUNTIME_VERSION = '20261222162342';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -46462,7 +46462,7 @@ async function _temposDadosCalc() {
   {
     const sess = [];
     for (let off = 0; off < 50000; off += 1000) {
-      const { data, error } = await supabase.from('producao_sessoes').select('of_id,of_numero,maquina,inicio,fim,minutos,quantidade,status,previsto_min').eq('status', 'finalizada').order('inicio', { ascending: true }).range(off, off + 999);
+      const { data, error } = await supabase.from('producao_sessoes').select('of_id,of_numero,maquina,inicio,fim,minutos,quantidade,status').eq('status', 'finalizada').order('inicio', { ascending: true }).range(off, off + 999);
       if (error) throw error;
       if (!data || !data.length) break;
       sess.push(...data);
