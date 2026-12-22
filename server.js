@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261222162115';
-const SW_RUNTIME_VERSION = '20261222162115';
+const PATCH_RUNTIME_VERSION = '20261222162239';
+const SW_RUNTIME_VERSION = '20261222162239';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -46462,7 +46462,7 @@ async function _temposDadosCalc() {
   {
     const sess = [];
     for (let off = 0; off < 50000; off += 1000) {
-      const { data, error } = await supabase.from('producao_sessoes').select('of_id,of_numero,maquina,inicio,fim,minutos,quantidade,status').eq('status', 'finalizada').order('inicio', { ascending: true }).range(off, off + 999);
+      const { data, error } = await supabase.from('producao_sessoes').select('of_id,of_numero,maquina,inicio,fim,minutos,quantidade,status,previsto_min').eq('status', 'finalizada').order('inicio', { ascending: true }).range(off, off + 999);
       if (error) throw error;
       if (!data || !data.length) break;
       sess.push(...data);
@@ -46596,14 +46596,7 @@ async function _temposDadosCalc() {
       // precisão do previsto nos últimos 30 dias (previsto gravado na hora × tempo real)
       try {
         const desde = Date.now() - 30 * 864e5, pr = {};
-        const sp = [];
-        for (let off = 0; off < 50000; off += 1000) {
-          const { data, error } = await supabase.from('producao_sessoes').select('maquina,minutos,previsto_min,fim,inicio').eq('status', 'finalizada').order('inicio', { ascending: false }).range(off, off + 999);
-          if (error || !data || !data.length) break;
-          let velho = false; data.forEach((s) => { if ((Date.parse(s.fim || s.inicio) || 0) >= desde) sp.push(s); else velho = true; });
-          if (velho || data.length < 1000) break;
-        }
-        sp.forEach((s) => { const r = Number(s.minutos) || 0, p = Number(s.previsto_min) || 0; if (!(r > 0) || !(p > 0)) return; const k = String(s.maquina || '').trim(); const x = pr[k] || (pr[k] = { maquina: k, n: 0, ok: 0, erro: 0 }); x.n++; x.erro += Math.abs(r - p); if (Math.abs(r - p) <= 15) x.ok++; });
+        sess.filter((s) => (Date.parse(s.fim || s.inicio) || 0) >= desde).forEach((s) => { const r = Number(s.minutos) || 0, p = Number(s.previsto_min) || 0; if (!(r > 0) || !(p > 0)) return; const k = String(s.maquina || '').trim(); const x = pr[k] || (pr[k] = { maquina: k, n: 0, ok: 0, erro: 0 }); x.n++; x.erro += Math.abs(r - p); if (Math.abs(r - p) <= 15) x.ok++; });
         modeloT.precisao_30d = Object.values(pr).map((x) => ({ maquina: x.maquina, n: x.n, dentro_15: Math.round(100 * x.ok / x.n), erro_medio: Math.round(x.erro / x.n) }));
       } catch (_) {}
     } catch (eMo) { console.warn('[TEMPOS] modelo reaprendido:', eMo && eMo.message); }
