@@ -92445,7 +92445,9 @@ window.__DS_PATCH_FIM = true;
     var h = hoje(), agora = l.filter(function (x) { return x.de <= h && h <= x.ate; })[0], prox = l.filter(function (x) { return x.de > h; });
     var st = agora
       ? '<div style="padding:12px;border-radius:8px;background:rgba(250,204,21,.15);border:1px solid rgba(250,204,21,.45)"><b style="color:#facc15">🟡 MODO FÉRIAS LIGADO</b><div style="margin-top:4px">' + esc(agora.motivo || 'Sem produção') + ': <b>' + br(agora.de) + ' até ' + br(agora.ate) + '</b> · produção volta <b>' + br(volta(agora.ate)) + '</b></div></div>'
-      : '<div style="padding:12px;border-radius:8px;background:rgba(74,222,128,.1);border:1px solid rgba(74,222,128,.35)"><b style="color:#4ade80">🟢 Modo férias desligado</b> — hoje é dia de produção.</div>';
+      : prox.length
+        ? '<div style="padding:12px;border-radius:8px;background:rgba(96,165,250,.12);border:1px solid rgba(96,165,250,.4)"><b style="color:#60a5fa">🔵 MODO FÉRIAS PROGRAMADO</b><div style="margin-top:4px">Hoje ainda é dia de produção. ' + esc(prox[0].motivo || 'Sem produção') + ': <b>' + br(prox[0].de) + ' até ' + br(prox[0].ate) + '</b> · produção volta <b>' + br(volta(prox[0].ate)) + '</b></div></div>'
+        : '<div style="padding:12px;border-radius:8px;background:rgba(74,222,128,.1);border:1px solid rgba(74,222,128,.35)"><b style="color:#4ade80">🟢 Modo férias desligado</b> — hoje é dia de produção.</div>';
     var lis = l.length ? '<div style="margin-top:10px;font-size:12px;opacity:.75">Períodos cadastrados:</div>' + l.map(function (x) {
       var i = (window.dsFeriasLista() || []).indexOf(x);
       return '<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;margin-top:6px;border-radius:7px;background:rgba(255,255,255,.05)"><div style="flex:1"><b>' + br(x.de) + ' até ' + br(x.ate) + '</b> · ' + esc(x.motivo || '') + (x === agora ? ' <span style="color:#facc15">(agora)</span>' : '') + '<div style="font-size:11px;opacity:.65">volta ' + br(volta(x.ate)) + '</div></div><button type="button" class="btn btn-ghost" data-fer-off="' + i + '" style="color:#f87171">Desligar</button></div>';
