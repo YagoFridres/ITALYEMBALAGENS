@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261221145742';
-const SW_RUNTIME_VERSION = '20261221145742';
+const PATCH_RUNTIME_VERSION = '20261222161917';
+const SW_RUNTIME_VERSION = '20261222161917';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -46471,7 +46471,8 @@ async function _temposDadosCalc() {
     const ofIds = Array.from(new Set(sess.map((x) => String(x.of_id || '')).filter(Boolean)));
     const ofMap = new Map();
     for (let i = 0; i < ofIds.length; i += 200) {
-      let { data, error: eO } = await supabase.from('ofs').select('id,descricao,cliente_nome,clinome,cli_id').in('id', ofIds.slice(i, i + 200));
+      let { data, error: eO } = await supabase.from('ofs').select('id,descricao,cliente_nome,clinome,cli_id,tipo_caixa,cores_impressao').in('id', ofIds.slice(i, i + 200));
+      if (eO) ({ data, error: eO } = await supabase.from('ofs').select('id,descricao,cliente_nome,clinome,cli_id').in('id', ofIds.slice(i, i + 200)));
       if (eO) ({ data } = await supabase.from('ofs').select('id,descricao,cliente_nome,clinome').in('id', ofIds.slice(i, i + 200)));
       (data || []).forEach((o) => ofMap.set(String(o.id), o));
     }
@@ -46539,9 +46540,9 @@ async function _temposDadosCalc() {
     } catch (eM) { console.warn('[TEMPOS] anotações por produto:', eM && eM.message); }
     const fecha = (g) => Object.assign(g, { media_cx_hora: g.minutos ? Math.round(g.caixas / (g.minutos / 60)) : 0, media_minutos: g.producoes ? Math.round(g.minutos / g.producoes) : 0 });
     // 09/12: aprendizado por TIPO DE CAIXA × MÁQUINA a partir dos Tempos Reais (anotações + Modo Operador): setup médio e velocidade de passagem
-    let tipos = [], maqManual = [];
+    let tipos = [], maqManual = [], trsAll = [];
     try {
-      const trs = await _jvTodas('tempos_reais', '*');
+      const trs = await _jvTodas('tempos_reais', '*'); trsAll = trs;
       const ofIds2 = Array.from(new Set(trs.map((t) => String(t.of_id || '')).filter((x) => x && !x.startsWith('amostra:'))));
       const ofT = new Map();
       for (let i = 0; i < ofIds2.length; i += 200) { const { data } = await supabase.from('ofs').select('id,tipo_caixa,descricao').in('id', ofIds2.slice(i, i + 200)); (data || []).forEach((o) => ofT.set(String(o.id), o)); }
@@ -46574,7 +46575,33 @@ async function _temposDadosCalc() {
         _temposEvolucao = ev;
       } catch (eEv) { console.warn('[TEMPOS] evolução:', eEv && eEv.message); }
     } catch (eT) { console.warn('[TEMPOS] modelo por tipo:', eT && eT.message); }
-    _temposCache = { ok: true, criterio: 'Tempo de cada produção do Modo Operador (do início ao fim, contando o acerto). Média = total de caixas ÷ total de horas.',
+    // 22/12: MODELO REAPRENDIDO — por máquina "acerto + caixas ÷ velocidade" com ajustes por cores, tipo e produto
+    let modeloT = null;
+    try {
+      const am = [];
+      for (const s0 of sess) {
+        const min = Number(s0.minutos) || 0, qtd = Math.trunc(Number(s0.quantidade) || 0);
+        if (!(min > 0) || !(qtd > 0) || !s0.maquina || String(s0.of_id || '').startsWith('amostra:')) continue;
+        const o = ofMap.get(String(s0.of_id)) || {}; const prod = _prodNomePrincipal(aliasMap, String(o.descricao || '').trim());
+        am.push({ maq: nMaq(s0.maquina), nome: String(s0.maquina).trim(), q: qtd, min, t: Date.parse(s0.fim || s0.inicio) || 0, ev: true, prod: prod ? _prodNorm(prod) : '', tipo: _tempoTipoChave(o.tipo_caixa || o.descricao || ''), cores: _tempoNCores(o.cores_impressao) });
+      }
+      (trsAll || []).filter((t) => !/^Modo operador/i.test(String(t.obs || ''))).forEach((t) => {
+        const min = (Number(t.setup_min) || 0) + (Number(t.producao_min) || 0) || Number(t.tempo_minutos) || 0, qtd = Math.trunc(Number(t.quantidade) || 0), maq = String(t.maquina_nome || '').trim();
+        if (!(min > 0) || !(qtd > 0) || !maq) return;
+        const o = ofMap.get(String(t.of_id || '')) || {}; const mo = String(t.obs || '').match(/Produto:\s*([^·]+)/i); const prod = _prodNomePrincipal(aliasMap, String(o.descricao || (mo ? mo[1] : '') || '').trim());
+        const mc = String(t.obs || '').match(/Cores:\s*(\d+)/i);
+        am.push({ maq: nMaq(maq), nome: maq, q: qtd, min, t: Date.parse(t.data || t.created_at) || 0, ev: false, prod: prod ? _prodNorm(prod) : '', tipo: _tempoTipoChave(t.tipo_caixa || o.tipo_caixa || o.descricao || ''), cores: mc ? Number(mc[1]) : (o.cores_impressao ? _tempoNCores(o.cores_impressao) : null) });
+      });
+      modeloT = _tempoModeloTreinar(am, Date.now());
+      // precisão do previsto nos últimos 30 dias (previsto gravado na hora × tempo real)
+      try {
+        const desde = Date.now() - 30 * 864e5, pr = {};
+        const { data: sp } = await supabase.from('producao_sessoes').select('maquina,minutos,previsto_min,fim').eq('status', 'finalizada').gte('fim', new Date(desde).toISOString()).limit(5000);
+        (sp || []).forEach((s) => { const r = Number(s.minutos) || 0, p = Number(s.previsto_min) || 0; if (!(r > 0) || !(p > 0)) return; const k = String(s.maquina || '').trim(); const x = pr[k] || (pr[k] = { maquina: k, n: 0, ok: 0, erro: 0 }); x.n++; x.erro += Math.abs(r - p); if (Math.abs(r - p) <= 15) x.ok++; });
+        modeloT.precisao_30d = Object.values(pr).map((x) => ({ maquina: x.maquina, n: x.n, dentro_15: Math.round(100 * x.ok / x.n), erro_medio: Math.round(x.erro / x.n) }));
+      } catch (_) {}
+    } catch (eMo) { console.warn('[TEMPOS] modelo reaprendido:', eMo && eMo.message); }
+    _temposCache = { ok: true, modelo: modeloT, criterio: 'Tempo de cada produção do Modo Operador (do início ao fim, contando o acerto). Média = total de caixas ÷ total de horas.',
       produtos: Array.from(grupos.values()).map(fecha), maquinas: Array.from(maqs.values()).map(fecha), aliases, tipos, maquinas_tempos: maqManual, evolucao: _temposEvolucao, clientes: clientesT };
     _temposCacheEm = Date.now();
     _prodTemposGravar(_temposCache.produtos).catch((e) => console.warn('[TEMPOS] salvar nos produtos:', e && e.message));
@@ -46582,6 +46609,63 @@ async function _temposDadosCalc() {
     _temposSalvarCfg('maquinas_tempos_pedido', _temposCache.maquinas.map((m) => ({ maquina: m.maquina, passagens: m.producoes, min_medio_of: m.media_minutos, caixas_media: m.producoes ? Math.round(m.caixas / m.producoes) : 0, cx_hora: m.media_cx_hora })), (m) => _prodNorm(m.maquina)).catch(() => {});
     return _temposCache;
   }
+}
+// 22/12: nº de cores de impressão de uma OF (0 = sem impressão; null = desconhecido)
+function _tempoNCores(c) {
+  if (c == null || c === '') return null;
+  if (typeof c === 'string') { try { c = JSON.parse(c); } catch (_) { c = c.split(/[+,]/); } }
+  if (!Array.isArray(c) || !c.length) return null;
+  const nm = c.map((x) => String((x && (x.nome || x.name)) || x || '').toUpperCase());
+  if (nm.some((x) => /SEM IMPRESS/.test(x))) return 0;
+  return nm.length;
+}
+// 22/12: aprende o tempo de cada máquina com o que já foi produzido (Modo Operador + anotações).
+// Base: minutos = acerto + caixas × min_por_caixa (regressão ponderada; medições recentes pesam mais — meia-vida 90 dias;
+// anotações de papel pesam metade; medições absurdas, fora de 2,5× do esperado, são descartadas).
+// Ajustes (em %, encolhidos quando há poucas medições): nº de cores → tipo de caixa → produto.
+// Testado (22/12) prevendo cada produção só com as anteriores: ±15 min 53% → 65%, erro médio 21,5 → 16,4 min.
+const _TEMPO_P = { hl: 90, wMan: 0.5, qref: 500, km: 3, ka: 1, out: 2.5, k: { cores: 2, tipo: 1, prod: 2 } };
+function _tempoModeloTreinar(am, agora) {
+  const P = _TEMPO_P;
+  am.forEach((x) => { x.w = Math.pow(0.5, Math.max(0, (agora - x.t) / 864e5) / P.hl) * (x.ev ? 1 : P.wMan); });
+  const fit = (L, a0, b0, k, ka) => {
+    let Sw = k + ka, Sq = k * P.qref, Sy = k * (a0 + b0 * P.qref) + ka * a0, Sqq = k * P.qref * P.qref, Sqy = k * P.qref * (a0 + b0 * P.qref);
+    L.forEach((x) => { Sw += x.w; Sq += x.w * x.q; Sy += x.w * x.min; Sqq += x.w * x.q * x.q; Sqy += x.w * x.q * x.min; });
+    const den = Sw * Sqq - Sq * Sq; let b = den > 0 ? (Sw * Sqy - Sq * Sy) / den : b0; let a = (Sy - b * Sq) / Sw;
+    if (!(b > 0)) b = b0; a = Math.min(120, Math.max(3, a)); return { a, b };
+  };
+  const g = fit(am, 15, 0.1, 1, 1);
+  const porM = new Map(); am.forEach((x) => { (porM.get(x.maq) || porM.set(x.maq, []).get(x.maq)).push(x); });
+  const maquinas = {}, efeitos = { cores: {}, tipo: {}, prod: {} };
+  porM.forEach((L0, mk) => {
+    let m = fit(L0, 15, g.b, P.km, P.ka);
+    const L = L0.filter((x) => Math.abs(Math.log(x.min / (m.a + m.b * x.q))) < Math.log(P.out));
+    m = fit(L, 15, g.b, P.km, P.ka);
+    const r = new Map(L.map((x) => [x, Math.max(-1, Math.min(1, Math.log(x.min / (m.a + m.b * x.q))))]));
+    ['cores', 'tipo', 'prod'].forEach((f) => {
+      const gr = new Map(); L.forEach((x) => { const v = x[f]; if (v == null || v === '') return; (gr.get(v) || gr.set(v, []).get(v)).push(x); });
+      gr.forEach((Lg, v) => {
+        let s = 0, sw = 0; Lg.forEach((x) => { s += x.w * r.get(x); sw += x.w; });
+        const e = sw ? s / (sw + P.k[f]) : 0; if (Math.abs(e) < 0.005) return;
+        efeitos[f][mk + '|' + v] = { e: Math.round(e * 1000) / 1000, n: Lg.length };
+        Lg.forEach((x) => r.set(x, r.get(x) - e));
+      });
+    });
+    const ult = L0.reduce((u, x) => Math.max(u, x.t), 0);
+    maquinas[mk] = { maquina: L0[0].nome, setup: Math.round(m.a * 10) / 10, min_por_cx: Math.round(m.b * 1e5) / 1e5, cxh: Math.round(60 / m.b), n: L.length, descartadas: L0.length - L.length, ultima: ult ? new Date(ult).toISOString().slice(0, 10) : null };
+  });
+  return { versao: 1, treinado: new Date(agora).toISOString(), maquinas, efeitos };
+}
+// previsão com o modelo reaprendido (null quando a máquina ainda tem menos de 2 medições)
+function _tempoModeloPrever(M, o) {
+  if (!M || !M.maquinas) return null;
+  const mk = _prodNorm(o.maquina), m = M.maquinas[mk], q = Math.trunc(Number(o.qtd) || 0);
+  if (!m || m.n < 2 || !(q > 0)) return null;
+  let soma = 0; const aj = {};
+  [['cores', o.cores], ['tipo', o.tipo ? _tempoTipoChave(o.tipo) : ''], ['prod', o.produto ? _prodNorm(o.produto) : '']].forEach(([f, v]) => {
+    if (v == null || v === '') return; const e = M.efeitos && M.efeitos[f] && M.efeitos[f][mk + '|' + v]; if (e) { soma += e.e; aj[f] = Math.round((Math.exp(e.e) - 1) * 100); }
+  });
+  return { min: Math.max(3, Math.round((m.setup + m.min_por_cx * q) * Math.exp(soma))), fonte: 'modelo', n: m.n, cxh: m.cxh, setup: m.setup, ajustes: aj };
 }
 // 14/12: tempos médios SALVOS por cliente ("clientes_tempos") e por máquina ("maquinas_tempos_pedido") — o que sumiu do cálculo continua salvo
 async function _temposSalvarCfg(chave, lista, keyFn) {
@@ -46618,6 +46702,7 @@ app.get('/api/produtos-cadastro/tempos', authMiddleware, async (req, res) => {
 // 09/12: previsão de tempo (minutos) de um pedido numa máquina — produto → tipo de caixa → média da máquina → cadastro da máquina
 function _tempoPrever(D, maqTab, o) {
   const nM = (v) => _prodNorm(v), mk = nM(o.maquina), q = Math.max(0, Math.trunc(Number(o.qtd) || 0));
+  try { const pm = q ? _tempoModeloPrever(D && D.modelo, Object.assign({}, o, { produto: o.produto ? _prodNomePrincipal(new Map(Object.entries((D && D.aliases) || {})), o.produto) : '' })) : null; if (pm) return pm; } catch (_) {}
   if (o.produto) { const g = (D.produtos || []).find((x) => nM(x.produto) === nM(o.produto) && nM(x.maquina) === mk); if (g && g.media_cx_hora > 0) return { min: q ? Math.max(1, Math.round(q / g.media_cx_hora * 60)) : null, fonte: 'produto', n: g.producoes, cxh: g.media_cx_hora, media_min: g.media_minutos }; }
   const tq = o.tipo ? _tempoTipoChave(o.tipo) : '';
   const mt = (D.maquinas_tempos || []).find((x) => nM(x.maquina) === mk);

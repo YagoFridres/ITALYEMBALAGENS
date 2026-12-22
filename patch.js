@@ -73147,7 +73147,7 @@ console.log('[PATCH-FIM] patch.js executou ate o fim');
   function cliOf(o) { return String(o.cliNome || o.cliente || o.cliente_nome || o.clinome || '—'); }
   function prodOf(o) { return String(o.produto || o.prodDesc || o.descricao || ''); }
   function minutosPrevistos(o, maq) {
-    try { var pv0 = typeof window.dsPrevisaoTempo === 'function' ? window.dsPrevisaoTempo(o, maq) : null; if (pv0 && (pv0.fonte === 'produto' || pv0.fonte === 'tipo' || pv0.fonte === 'maquina_tempos')) return pv0.min; } catch (_) {}
+    try { var pv0 = typeof window.dsPrevisaoTempo === 'function' ? window.dsPrevisaoTempo(o, maq) : null; if (pv0 && (pv0.fonte === 'modelo' || pv0.fonte === 'produto' || pv0.fonte === 'tipo' || pv0.fonte === 'maquina_tempos')) return pv0.min; } catch (_) {}
     var q = qtdOf(o), v = E.vel[maq];
     if (v && v.amostras >= 2 && v.cx_hora > 0 && q > 0) return Math.max(5, Math.round(q / v.cx_hora * 60));
     try { var d = typeof window.getDadosMaquina === 'function' ? window.getDadosMaquina(maq) : null; var t = typeof window.calcularTempoOf === 'function' ? Number(window.calcularTempoOf(o, d)) : 0; if (t > 0) return Math.round(t); } catch (_) {}
@@ -80013,7 +80013,7 @@ window.__perTxt = function (p) {
       (j.produtos || []).forEach(function (x) { p[norm(x.produto) + '|' + norm(x.maquina)] = x; });
       (j.maquinas || []).forEach(function (x) { m[norm(x.maquina)] = x; });
       var tp = {}, mt = {}; (j.tipos || []).forEach(function (x) { tp[norm(x.tipo) + '|' + norm(x.maquina)] = x; }); (j.maquinas_tempos || []).forEach(function (x) { mt[norm(x.maquina)] = x; });
-      T = { prod: p, maq: m, aliases: j.aliases || {}, t: Date.now(), lista: j.produtos || [], tipo: tp, maqT: mt, ev: j.evolucao || null };
+      T = { prod: p, maq: m, aliases: j.aliases || {}, t: Date.now(), lista: j.produtos || [], tipo: tp, maqT: mt, ev: j.evolucao || null, modelo: j.modelo || null };
       // 10/12: tempos reaprendidos → redesenha o OFs por Máquina (tempo de cada OF e % de ocupação das máquinas)
       try { var api = window.dsOfmaqApi, pg = document.getElementById('page-ofs-maquina') || document.querySelector('[id^="page-"][id*="maquina"]'); var ae = document.activeElement; var digitando = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName); if (api && typeof api.render === 'function' && !digitando && !document.querySelector('.dom-arrastando, .ds-dragging')) api.render(); } catch (_) {}
     }).catch(function () {});
@@ -80041,10 +80041,31 @@ window.__perTxt = function (p) {
     return '';
   }
   // previsão em minutos para uma OF numa máquina (ou null quando não há tempo real)
+  // 22/12: nº de cores da OF (0 = sem impressão; null = não sei)
+  function nCores(of) {
+    if (!of) return null; if (of.__cores != null) return of.__cores;
+    var c = of.cores_impressao || of.cores; if (c == null || c === '') return null;
+    if (typeof c === 'string') { try { c = JSON.parse(c); } catch (_) { c = c.split(/[+,]/); } }
+    if (!Array.isArray(c) || !c.length) return null;
+    var nm = c.map(function (x) { return String((x && (x.nome || x.name)) || x || '').toUpperCase(); });
+    return nm.some(function (x) { return /SEM IMPRESS/.test(x); }) ? 0 : nm.length;
+  }
+  window.dsNCores = nCores;
+  // 22/12: MODELO REAPRENDIDO (servidor) — por máquina: acerto + caixas × tempo por caixa, com ajustes por cores, tipo e produto
+  function prevModelo(of, mk, q, prod) {
+    var M = T.modelo; if (!M || !M.maquinas) return null; var m = M.maquinas[mk]; if (!m || !(m.n >= 2)) return null;
+    var tq = ''; try { tq = window.dsTempoTipoChave ? window.dsTempoTipoChave(typeof window.dsTipoEstimado === 'function' ? window.dsTipoEstimado(of) : (of && of.tipo_caixa)) : ''; } catch (_) {}
+    var soma = 0, aj = {};
+    [['cores', nCores(of)], ['tipo', norm(tq)], ['prod', prod ? principal(prod) : '']].forEach(function (p) {
+      if (p[1] == null || p[1] === '') return; var e = M.efeitos && M.efeitos[p[0]] && M.efeitos[p[0]][mk + '|' + p[1]]; if (e) { soma += e.e; aj[p[0]] = Math.round((Math.exp(e.e) - 1) * 100); }
+    });
+    return { min: Math.max(3, Math.round((m.setup + m.min_por_cx * q) * Math.exp(soma))), fonte: 'modelo', producoes: m.n, cx_hora: m.cxh, setup: m.setup, ajustes: aj };
+  }
   window.dsPrevisaoTempo = function (of, maq) {
     var q = Math.trunc(Number(of && (of.quantidade || of.qtd || of.qtd_pedida)) || 0); if (!(q > 0)) return null;
     var mk = norm(maq); if (!mk) return null;
     var prod = String(of && (of.descricao || of.produto || of.prodDesc) || '').trim();
+    try { var pm = prevModelo(of, mk, q, prod); if (pm) return pm; } catch (_) {}
     if (prod) { var g = T.prod[principal(prod) + '|' + mk]; if (g && g.producoes >= 1 && g.media_cx_hora > 0) return { min: Math.max(1, Math.round(q / g.media_cx_hora * 60)), fonte: 'produto', producoes: g.producoes, cx_hora: g.media_cx_hora }; }
     // 09/12: aprendizado por TIPO DE CAIXA nessa máquina (Tempos Reais: anotações + Modo Operador) = setup médio + caixas ÷ velocidade de passagem
     try {
@@ -80136,13 +80157,15 @@ window.__perTxt = function (p) {
   setInterval(function () {
     var mq = document.getElementById('of-r-maquina'); if (!mq || !mq.offsetParent) return;
     var sel = mq.options[mq.selectedIndex]; var maq = sel && sel.value ? (sel.text || sel.value) : '';
-    var of = { descricao: (document.getElementById('of-r-produto') || {}).value || '', quantidade: (document.getElementById('of-r-qtd') || {}).value || 0 };
+    var of = { descricao: (document.getElementById('of-r-produto') || {}).value || '', quantidade: (document.getElementById('of-r-qtd') || {}).value || 0, tipo_caixa: (document.getElementById('of-r-tipo') || {}).value || '' };
+    try { var cs = typeof coresSelecionadasOFRapida !== 'undefined' && Array.isArray(coresSelecionadasOFRapida) ? coresSelecionadasOFRapida : []; if (cs.length) { var semImp = cs.some(function (id) { var b = document.querySelector('button.btn-cor[onclick*="' + String(id) + '"]'); return b && /sem impress/i.test(b.title || b.textContent || ''); }); of.__cores = semImp ? 0 : cs.length; } } catch (_) {}
     var box = document.getElementById('dsofr-prev');
     if (!box) { box = document.createElement('div'); box.id = 'dsofr-prev'; box.style.cssText = 'margin-top:4px;font-size:12px;line-height:1.35'; var st = document.getElementById('of-r-maquina-status'); (st || mq).parentNode.insertBefore(box, st ? st.nextSibling : mq.nextSibling); }
     var txt = '';
     if (maq && Number(of.quantidade) > 0) {
       var pv = window.dsPrevisaoTempo(of, maq);
-      if (pv) txt = '<span style="color:#4ade80">⏱ Previsão: <b>' + fmtMin(pv.min) + '</b> — ' + (pv.fonte === 'produto' ? 'média real deste produto nesta máquina (' + pv.producoes + ' produç' + (pv.producoes > 1 ? 'ões' : 'ão') + ', ' + N(pv.cx_hora) + ' cx/h)' : 'média real da máquina (' + N(pv.cx_hora) + ' cx/h)') + '</span>';
+      if (pv && pv.fonte === 'modelo') { var ajT = Object.keys(pv.ajustes || {}).map(function (k) { var v = pv.ajustes[k]; return ({ cores: 'cores', tipo: 'tipo de caixa', prod: 'este produto' })[k] + ' ' + (v > 0 ? '+' : '') + v + '%'; }).join(', '); txt = '<span style="color:#4ade80">⏱ Previsão: <b>' + fmtMin(pv.min) + '</b> — aprendido com ' + pv.producoes + ' produções desta máquina (acerto ~' + Math.round(pv.setup) + ' min + ' + N(pv.cx_hora) + ' cx/h' + (ajT ? '; ' + ajT : '') + ')</span>'; }
+      else if (pv) txt = '<span style="color:#4ade80">⏱ Previsão: <b>' + fmtMin(pv.min) + '</b> — ' + (pv.fonte === 'produto' ? 'média real deste produto nesta máquina (' + pv.producoes + ' produç' + (pv.producoes > 1 ? 'ões' : 'ão') + ', ' + N(pv.cx_hora) + ' cx/h)' : 'média real da máquina (' + N(pv.cx_hora) + ' cx/h)') + '</span>';
       else {
         try { var d = window.getDadosMaquina ? window.getDadosMaquina(maq) : null; var f0 = window.calcularTempoOf && window.calcularTempoOf.__orig; var t = f0 ? f0({ quantidade: of.quantidade }, d) : 0; if (t > 0) txt = '<span style="color:rgba(255,255,255,.55)">⏱ Previsão: <b>' + fmtMin(t) + '</b> — pelos dados da máquina (ainda sem tempo real deste produto)</span>'; } catch (_) {}
       }
