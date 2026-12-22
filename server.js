@@ -1346,8 +1346,8 @@ app.get('/manifest.json', (req, res) => {
   }
 });
 
-const PATCH_RUNTIME_VERSION = '20261222162342';
-const SW_RUNTIME_VERSION = '20261222162342';
+const PATCH_RUNTIME_VERSION = '20261222162438';
+const SW_RUNTIME_VERSION = '20261222162438';
 const SW_RUNTIME_CACHE_NAME = 'italy-erp-v' + SW_RUNTIME_VERSION;
 const APP_GIT_COMMIT_SHA = String(
   process.env.RAILWAY_GIT_COMMIT_SHA ||
@@ -46593,12 +46593,7 @@ async function _temposDadosCalc() {
         am.push({ maq: nMaq(maq), nome: maq, q: qtd, min, t: Date.parse(t.data || t.created_at) || 0, ev: false, prod: prod ? _prodNorm(prod) : '', tipo: _tempoTipoChave(t.tipo_caixa || o.tipo_caixa || o.descricao || ''), cores: mc ? Number(mc[1]) : (o.cores_impressao ? _tempoNCores(o.cores_impressao) : null) });
       });
       modeloT = _tempoModeloTreinar(am, Date.now());
-      // precisão do previsto nos últimos 30 dias (previsto gravado na hora × tempo real)
-      try {
-        const desde = Date.now() - 30 * 864e5, pr = {};
-        sess.filter((s) => (Date.parse(s.fim || s.inicio) || 0) >= desde).forEach((s) => { const r = Number(s.minutos) || 0, p = Number(s.previsto_min) || 0; if (!(r > 0) || !(p > 0)) return; const k = String(s.maquina || '').trim(); const x = pr[k] || (pr[k] = { maquina: k, n: 0, ok: 0, erro: 0 }); x.n++; x.erro += Math.abs(r - p); if (Math.abs(r - p) <= 15) x.ok++; });
-        modeloT.precisao_30d = Object.values(pr).map((x) => ({ maquina: x.maquina, n: x.n, dentro_15: Math.round(100 * x.ok / x.n), erro_medio: Math.round(x.erro / x.n) }));
-      } catch (_) {}
+      // (a precisão — previsto × real, ±15 min — já aparece em Tempos Reais › "No ideal ±15 min")
     } catch (eMo) { console.warn('[TEMPOS] modelo reaprendido:', eMo && eMo.message); }
     _temposCache = { ok: true, modelo: modeloT, criterio: 'Tempo de cada produção do Modo Operador (do início ao fim, contando o acerto). Média = total de caixas ÷ total de horas.',
       produtos: Array.from(grupos.values()).map(fecha), maquinas: Array.from(maqs.values()).map(fecha), aliases, tipos, maquinas_tempos: maqManual, evolucao: _temposEvolucao, clientes: clientesT };
