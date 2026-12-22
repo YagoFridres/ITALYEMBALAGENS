@@ -92421,6 +92421,7 @@ window.__DS_PATCH_FIM = true;
     carregar().then(function () { if (document.body.contains(ov)) pintar(); });
   }
   window.dsAbrirFerias = abrir;
+  window.dsFeriasSalvar = salvar; window.dsFeriasLista = lista;
   // item no menu "⋯ Mais" do OFs por Máquina
   setInterval(function () {
     document.querySelectorAll('.dom-mais-m').forEach(function (m) {
@@ -92430,4 +92431,66 @@ window.__DS_PATCH_FIM = true;
       m.appendChild(b);
     });
   }, 1500);
+})();
+
+/* 22/12/2026: quadro "Modo férias" na tela Configurações — ligar de uma data até outra, ver se está ligado e desligar */
+(function () {
+  if (window.__dsFeriasCfg) return; window.__dsFeriasCfg = true;
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function br(iso) { var p = String(iso || '').slice(0, 10).split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : iso; }
+  function hoje() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function volta(ate) { return window.dsProximoDiaProducao ? window.dsProximoDiaProducao(new Date(new Date(ate + 'T12:00:00').getTime() + 864e5)) : ''; }
+  function pintar(box) {
+    var l = (window.dsFeriasLista ? window.dsFeriasLista() : []).filter(function (x) { return x.ate >= hoje(); });
+    var h = hoje(), agora = l.filter(function (x) { return x.de <= h && h <= x.ate; })[0], prox = l.filter(function (x) { return x.de > h; });
+    var st = agora
+      ? '<div style="padding:12px;border-radius:8px;background:rgba(250,204,21,.15);border:1px solid rgba(250,204,21,.45)"><b style="color:#facc15">🟡 MODO FÉRIAS LIGADO</b><div style="margin-top:4px">' + esc(agora.motivo || 'Sem produção') + ': <b>' + br(agora.de) + ' até ' + br(agora.ate) + '</b> · produção volta <b>' + br(volta(agora.ate)) + '</b></div></div>'
+      : '<div style="padding:12px;border-radius:8px;background:rgba(74,222,128,.1);border:1px solid rgba(74,222,128,.35)"><b style="color:#4ade80">🟢 Modo férias desligado</b> — hoje é dia de produção.</div>';
+    var lis = l.length ? '<div style="margin-top:10px;font-size:12px;opacity:.75">Períodos cadastrados:</div>' + l.map(function (x) {
+      var i = (window.dsFeriasLista() || []).indexOf(x);
+      return '<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;margin-top:6px;border-radius:7px;background:rgba(255,255,255,.05)"><div style="flex:1"><b>' + br(x.de) + ' até ' + br(x.ate) + '</b> · ' + esc(x.motivo || '') + (x === agora ? ' <span style="color:#facc15">(agora)</span>' : '') + '<div style="font-size:11px;opacity:.65">volta ' + br(volta(x.ate)) + '</div></div><button type="button" class="btn btn-ghost" data-fer-off="' + i + '" style="color:#f87171">Desligar</button></div>';
+    }).join('') : '';
+    box.querySelector('.sbox-b').innerHTML = st + lis
+      + '<div style="margin-top:14px;font-size:12px;opacity:.75">Ligar modo férias / feriado:</div>'
+      + '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:6px"><div class="mf"><label>De</label><input type="date" id="cfgfer-de"></div><div class="mf"><label>Até (último dia parado)</label><input type="date" id="cfgfer-ate"></div><div class="mf" style="flex:1;min-width:160px"><label>Motivo</label><input id="cfgfer-mot" placeholder="Férias coletivas"></div></div>'
+      + '<button type="button" class="btn btn-accent" data-fer-on style="margin-top:10px">🏖 Ativar modo férias</button>'
+      + '<div id="cfgfer-msg" style="font-size:12px;margin-top:8px;min-height:16px"></div>'
+      + '<div style="font-size:11px;opacity:.6;margin-top:6px">Nesses dias não há produção: a agenda das máquinas, o mover OFs das 18h e as contas de dia útil pulam esses dias.</div>';
+  }
+  function msg(box, t, c) { var m = box.querySelector('#cfgfer-msg'); if (m) { m.style.color = c || '#fbbf24'; m.innerHTML = t; } }
+  function montar() {
+    var pg = document.getElementById('page-configuracoes'); if (!pg) return;
+    var box = document.getElementById('cfg-ferias-box');
+    if (!box) {
+      var g = pg.querySelector('.page-body .g2') || pg.querySelector('.page-body'); if (!g) return;
+      box = document.createElement('div'); box.className = 'sbox'; box.id = 'cfg-ferias-box';
+      box.innerHTML = '<div class="sbox-h">🏖 Modo férias / feriados</div><div class="sbox-b"></div>';
+      g.insertBefore(box, g.firstChild);
+      box.addEventListener('click', function (e) {
+        var off = e.target.closest('[data-fer-off]');
+        if (off) {
+          var L = window.dsFeriasLista().slice(), i = Number(off.getAttribute('data-fer-off')), x = L[i]; if (!x) return;
+          if (!confirm('Desligar o modo férias de ' + br(x.de) + ' até ' + br(x.ate) + '? Esses dias voltam a ser dias de produção.')) return;
+          L.splice(i, 1); window.dsFeriasSalvar(L).then(function () { pintar(box); msg(box, '✓ Desligado.', '#4ade80'); }).catch(function (er) { msg(box, 'Erro: ' + esc(er.message), '#f87171'); });
+          return;
+        }
+        if (!e.target.closest('[data-fer-on]')) return;
+        var de = box.querySelector('#cfgfer-de').value, ate = box.querySelector('#cfgfer-ate').value || de, mot = box.querySelector('#cfgfer-mot').value.trim() || 'Férias coletivas';
+        if (!de) return msg(box, 'Informe a data inicial.');
+        if (ate < de) return msg(box, 'A data final é antes da inicial.');
+        var novo = { de: de, ate: ate, motivo: mot };
+        window.dsFeriasSalvar(window.dsFeriasLista().concat([novo])).then(function () {
+          pintar(box);
+          var plano = window.dsFeriasPlano ? window.dsFeriasPlano(novo) : [];
+          if (!plano.length) return msg(box, '✓ Modo férias ligado de ' + br(de) + ' até ' + br(ate) + '. Nenhuma OF em aberto tinha data nesses dias.', '#4ade80');
+          var txt = plano.slice(0, 15).map(function (x) { return 'OF ' + x.of + ' ' + x.cliente + ': ' + Object.keys(x.mud).map(function (k) { return ({ data_agendamento: 'agendada', dia_programacao: 'programada', data_entrega: 'entrega' })[k] + ' ' + br(x.mud[k].de) + ' → ' + br(x.mud[k].para); }).join(', '); }).join('\n');
+          if (!confirm('Modo férias ligado. ' + plano.length + ' OF(s) em aberto têm data nesses dias. Passar para o próximo dia de produção?\n\n' + txt + (plano.length > 15 ? '\n… e mais ' + (plano.length - 15) : ''))) return msg(box, '✓ Modo férias ligado. As OFs ficaram com as datas que tinham.', '#4ade80');
+          window.dsFeriasAplicar(plano).then(function (r) { msg(box, '✓ Modo férias ligado · ' + r.feitos + ' OF(s) passadas para o próximo dia de produção' + (r.erros ? ' · ' + r.erros + ' com erro' : '') + '.', r.erros ? '#fbbf24' : '#4ade80'); try { if (typeof carregarOFs === 'function') carregarOFs({ forcar: true }); } catch (_) {} });
+        }).catch(function (er) { msg(box, 'Erro ao salvar: ' + esc(er.message), '#f87171'); });
+      });
+      pintar(box);
+      if (window.dsFeriasRecarregar) window.dsFeriasRecarregar().then(function () { pintar(box); });
+    }
+  }
+  setInterval(function () { var pg = document.getElementById('page-configuracoes'); if (pg && pg.offsetParent !== null) montar(); }, 1000);
 })();
